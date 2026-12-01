@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * uapis每日新闻图片，接口直接返回图片
  */
-@Component
+//@Component // 跟60s返回的新闻内容一模一样，只是图片样式不一样而已
 public class UapisNewsImageProvider implements NewsImageProvider {
 
     @Override
