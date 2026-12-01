@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -45,9 +46,16 @@ public class NoticeDispatcher {
             log.info("收到通知类消息：noticeType：{}，subType：{}，groupId：{}，userId：{}",
                     event.getNoticeType(), event.getSubType(), event.getGroupId(), event.getUserId());
         }
-        boolean disableGroup = Configs.getBool(ConfigKey.BOT_SWITCH_DISABLE_GROUP);
-        if (disableGroup && event.isGroupNotice()) {
-            return;
+        if (event.isGroupNotice()) {
+            List<Long> accessGroups = Configs.getList(ConfigKey.BOT_ACCESS_GROUP, Long.class, Collections.emptyList());
+            if (!CollectionUtils.isEmpty(accessGroups) && !accessGroups.contains(event.getGroupId())) {
+                log.info("群通知事件所在群不在可访问群范围内，已忽略 noticeType：{}，subType：{}，groupId：{}",
+                        event.getNoticeType(), event.getSubType(), event.getGroupId());
+                return;
+            }
+            if (Configs.getBool(ConfigKey.BOT_SWITCH_DISABLE_GROUP)) {
+                return;
+            }
         }
         for (INoticeHandler handler : container) {
             try {
