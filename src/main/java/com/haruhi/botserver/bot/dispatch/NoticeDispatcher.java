@@ -41,7 +41,7 @@ public class NoticeDispatcher {
         if (NoticeTypeEnum.bot_offline.name().equals(event.getNoticeType())) {
             // 账号登录失效等下线通知，先标记状态，再交给处理器处理
             bot.markOffline();
-            log.warn("机器人下线通知 tag：{} message：{}", event.getTag(), event.getMessage());
+            log.info("机器人下线通知 raw:{}", event.getRawMsg());
         } else {
             log.info("收到通知类消息：noticeType：{}，subType：{}，groupId：{}，userId：{}",
                     event.getNoticeType(), event.getSubType(), event.getGroupId(), event.getUserId());
