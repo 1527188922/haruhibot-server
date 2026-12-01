@@ -80,13 +80,15 @@ public class MetaEventDispatcher {
         if (SubTypeEnum.connect.name().equals(subType) || SubTypeEnum.enable.name().equals(subType)) {
             // 刚连接成功/启动时，qq客户端会发一条生命周期事件给bot
             bot.setId(event.getSelfId());
-            log.info("收到QQ号连接：{} sessionId：{}", event.getSelfId(), bot.getSessionId());
-
-            // 刷新bot信息
-            bot.refreshSelfInfo();
+            log.info("收到QQ号连接：{} sub_type:{} sessionId：{}", event.getSelfId(),
+                    subType,
+                    bot.getSessionId());
             try {
+                // 刷新bot信息
+                bot.refreshSelfInfo();
                 // 加载群信息
                 groupInfoSqliteService.loadGroupInfo(bot);
+                // 加载好友信息
                 friendSqliteService.loadFriendInfo(bot);
             } catch (Exception e) {
                 log.error("初始加载机器人群聊异常 bot：{}", event.getSelfId(), e);

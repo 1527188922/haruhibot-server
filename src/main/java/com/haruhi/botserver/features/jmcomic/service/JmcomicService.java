@@ -1194,14 +1194,14 @@ public class JmcomicService {
      * @return
      */
     public byte[] downloadImage(String imgUrl) {
-        log.info("开始下载图片：{}", imgUrl);
+        log.debug("开始下载图片：{}", imgUrl);
         long l = System.currentTimeMillis();
         HttpRequest httpRequest = HttpRequest.get(imgUrl)
                 .setConnectionTimeout(4 * 1000)
                 .setReadTimeout(10 * 1000);
         try (HttpResponse execute = httpRequest.execute()){
             byte[] res = execute.bodyBytes();
-            log.info("下载图片完成：{} cost:{}", imgUrl, (System.currentTimeMillis() - l));
+            log.debug("下载图片完成：{} cost:{}", imgUrl, (System.currentTimeMillis() - l));
             return res;
         }catch (HttpException e){
             if (e.getCause() instanceof SocketTimeoutException) {
@@ -1221,7 +1221,7 @@ public class JmcomicService {
      * @param tmpImgFile
      */
     public void downloadImage(String imgUrl, File tmpImgFile) {
-        log.info("开始下载图片：{}", imgUrl);
+        log.debug("开始下载图片：{}", imgUrl);
         long l = System.currentTimeMillis();
         HttpRequest httpRequest = HttpUtil.createGet(imgUrl, true)
                 .setConnectionTimeout(4 * 1000)
@@ -1231,7 +1231,7 @@ public class JmcomicService {
                 return;
             }
             response.writeBody(tmpImgFile);
-            log.info("下载图片完成：{} cost:{}", imgUrl, (System.currentTimeMillis() - l));
+            log.debug("下载图片完成：{} cost:{}", imgUrl, (System.currentTimeMillis() - l));
         }catch (HttpException e){
             if (e.getCause() instanceof SocketTimeoutException) {
                 log.error("下载jm图片超时 {}", imgUrl, e);
