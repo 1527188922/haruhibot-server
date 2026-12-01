@@ -287,13 +287,13 @@ public class ChatRecordService{
         boolean aBoolean = Configs.getBool(ConfigKey.CHAT_RECORD_RAW_COMPRESS, true);
         if (aBoolean) {
             try {
-                recordExtendV2.setRawWsMessageBinary(TextCompressionUtils.compress(record.getRawWsMsg()));
+                recordExtendV2.setRawWsMessageBinary(TextCompressionUtils.compress(record.getRawMsg()));
             } catch (IOException e) {
-                recordExtendV2.setRawWsMessage(record.getRawWsMsg());
+                recordExtendV2.setRawWsMessage(record.getRawMsg());
                 log.error(StrFormatter.format("压缩raw异常：{}",e.getMessage()), e);
             }
         }else{
-            recordExtendV2.setRawWsMessage(record.getRawWsMsg());
+            recordExtendV2.setRawWsMessage(record.getRawMsg());
         }
         chatRecordExtendV2Mapper.insert(recordExtendV2);
     }

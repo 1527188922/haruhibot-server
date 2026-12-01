@@ -51,12 +51,15 @@ public class EventRouter {
                 handleMessage(bot, json, postType, raw);
             } else if (PostTypeEnum.notice.name().equals(postType)) {
                 NoticeEvent event = json.toJavaObject(NoticeEvent.class);
+                event.setRawMsg(raw);
                 submit(() -> noticeDispatcher.onEvent(bot, event), postType, raw);
             } else if (PostTypeEnum.request.name().equals(postType)) {
                 RequestEvent event = json.toJavaObject(RequestEvent.class);
+                event.setRawMsg(raw);
                 submit(() -> requestDispatcher.onEvent(bot, event), postType, raw);
             } else if (PostTypeEnum.meta_event.name().equals(postType)) {
                 MetaEvent event = json.toJavaObject(MetaEvent.class);
+                event.setRawMsg(raw);
                 submit(() -> metaEventDispatcher.onEvent(bot, event), postType, raw);
             } else {
                 log.info("未知PostType: {}，payload：{}", postType, raw);
@@ -74,7 +77,7 @@ public class EventRouter {
             json.put("message", MessageHolder.instanceText(s));
         }
         Message bean = json.toJavaObject(Message.class);
-        bean.setRawWsMsg(raw);
+        bean.setRawMsg(raw);
         if (bean.getRawMessage() == null) {
             return;
         }

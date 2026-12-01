@@ -291,6 +291,18 @@
           `create_time` DATETIME NOT NULL
         );
     </update>
+    <update id="createBotOnlineRecord">
+        CREATE TABLE IF NOT EXISTS `${tableName}` (
+          `id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+          `self_id` INTEGER NOT NULL,
+          `session_id` TEXT NOT NULL,
+          `sub_type` TEXT NOT NULL,
+          `event_time` INTEGER NOT NULL,
+          `raw` TEXT,
+          `create_time` DATETIME NOT NULL DEFAULT (datetime('now', 'localtime'))
+        );
+    </update>
+
     <update id="createBilibiliSubscribe">
         CREATE TABLE IF NOT EXISTS `${tableName}` (
             `id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,

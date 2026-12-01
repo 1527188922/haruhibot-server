@@ -25,4 +25,8 @@ public class BaseEvent implements Serializable {
      * 上报类型 message/message_sent/notice/request/meta_event
      */
     private String postType;
+    /**
+     * 原始上报payload（非协议字段，由EventRouter统一回填）
+     */
+    private String rawMsg;
 }

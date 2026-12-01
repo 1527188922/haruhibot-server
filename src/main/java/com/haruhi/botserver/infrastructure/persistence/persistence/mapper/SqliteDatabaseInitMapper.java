@@ -100,6 +100,13 @@ public interface SqliteDatabaseInitMapper {
     int createSystemLog(@Param("tableName") String tableName);
 
     /**
+     * 机器人QQ在线/离线记录表
+     * @param tableName
+     * @return
+     */
+    int createBotOnlineRecord(@Param("tableName") String tableName);
+
+    /**
      * 订阅推送表
      * @param tableName
      * @return

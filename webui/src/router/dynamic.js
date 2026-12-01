@@ -388,6 +388,16 @@ const release = [{
         component: 'views/system/log-list/index',
         children: []
     }, {
+        label: '连接记录',
+        path: '/bot-online-record',
+        icon: 'el-icon-connection',
+        iconBgColor: randomColor(),
+        component: 'views/system/bot-online-record/index',
+        meta: {
+            keepAlive: true
+        },
+        children: []
+    }, {
         label: '日志监控',
         path: '/log-monitor',
         icon: 'el-icon-monitor',

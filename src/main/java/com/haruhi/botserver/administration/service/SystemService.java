@@ -348,6 +348,9 @@ public class SystemService {
         botWebSocketInfo.setMaxConnections(Configs.getInt(ConfigKey.WS_MAX_CONNECTIONS, 0));
         botWebSocketInfo.setPath(SysConstants.WEB_SOCKET_PATH);
         botWebSocketInfo.setAccessToken(Configs.getStr(ConfigKey.WS_ACCESS_TOKEN, null));
+        java.lang.management.RuntimeMXBean runtimeMXBean = java.lang.management.ManagementFactory.getRuntimeMXBean();
+        botWebSocketInfo.setStartTime(runtimeMXBean.getStartTime());
+        botWebSocketInfo.setUptimeSeconds(runtimeMXBean.getUptime() / 1000);
         return botWebSocketInfo;
     }
 

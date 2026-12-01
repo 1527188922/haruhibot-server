@@ -38,9 +38,6 @@ public class Message extends BaseEvent implements Serializable {
     private Sender sender;
     private String messageId;
 
-    //非qq客户端接口协议字段
-    private String rawWsMsg;
-
     public String getMessageType() {
         if (StringUtils.isBlank(messageType)) {
             if (groupId != null) {

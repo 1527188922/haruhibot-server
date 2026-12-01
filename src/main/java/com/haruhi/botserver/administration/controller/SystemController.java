@@ -21,7 +21,11 @@ import com.haruhi.botserver.administration.service.SqliteDatabaseService;
 import com.haruhi.botserver.administration.service.SystemLogSqliteService;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.administration.model.BotInfoResp;
+import com.haruhi.botserver.administration.model.BotOnlineRecordQueryReq;
+import com.haruhi.botserver.administration.model.BotOnlineRecordResp;
 import com.haruhi.botserver.administration.model.BotWebSocketInfo;
+import com.haruhi.botserver.administration.persistence.entity.BotOnlineRecordSqlite;
+import com.haruhi.botserver.administration.service.BotOnlineRecordService;
 import com.haruhi.botserver.shared.model.CodeNameResp;
 import com.haruhi.botserver.administration.model.ContentFileNode;
 import com.haruhi.botserver.administration.model.DatabaseInfoNode;
@@ -79,6 +83,8 @@ public class SystemController {
     private SystemLogSqliteService systemLogSqliteService;
     @Autowired
     private EnumService enumService;
+    @Autowired
+    private BotOnlineRecordService botOnlineRecordService;
 
 
     @IgnoreAuthentication
@@ -305,13 +311,61 @@ public class SystemController {
     public HttpResp<List<BotInfoResp>> botList() {
         Map<Long, BotInfoResp> map = new LinkedHashMap<>();
         for (Bot bot : BotContainer.getBots()) {
-            if (Objects.isNull(bot.getId())) {
+            if (Objects.isNull(bot.getId()) || map.containsKey(bot.getId())) {
                 continue;
             }
-            map.putIfAbsent(bot.getId(), new BotInfoResp(bot.getId(), bot.getBotName(),
-                    CommonUtil.getAvatarUrl(bot.getId(), false)));
+            BotInfoResp resp = new BotInfoResp();
+            resp.setId(bot.getId());
+            resp.setName(bot.getBotName());
+            resp.setAvatarUrl(CommonUtil.getAvatarUrl(bot.getId(), false));
+            fillLatestOnlineRecord(resp);
+            map.put(resp.getId(), resp);
         }
         return HttpResp.success(new ArrayList<>(map.values()));
+    }
+
+    /**
+     * 机器人上下线记录分页查询
+     */
+    @PostMapping("/bot/online/search")
+    public HttpResp<IPage<BotOnlineRecordResp>> searchBotOnlineRecord(@RequestBody BotOnlineRecordQueryReq request) {
+        return HttpResp.success(botOnlineRecordService.search(request));
+    }
+
+    /**
+     * 补充机器人最近一条上下线记录及连接时长
+     * 最近记录为在线事件时，时长为已连接时长；为离线事件时，时长为上一次连接的持续时长
+     */
+    private void fillLatestOnlineRecord(BotInfoResp resp) {
+        List<BotOnlineRecordSqlite> records;
+        try {
+            records = botOnlineRecordService.listLatest(resp.getId(), 2);
+        } catch (Exception e) {
+            log.warn("查询机器人上下线记录异常 botId:{}", resp.getId(), e);
+            return;
+        }
+        if (records.isEmpty()) {
+            return;
+        }
+        BotOnlineRecordSqlite latest = records.getFirst();
+        boolean online = BotOnlineRecordService.isOnline(latest.getSubType());
+        resp.setLastSubType(latest.getSubType());
+        resp.setLastEventText(BotOnlineRecordService.eventText(latest.getSubType()));
+        resp.setLastEventTime(latest.getEventTime());
+        resp.setLastOnline(online);
+        if (online) {
+            if (latest.getEventTime() != null) {
+                resp.setConnectSeconds(Math.max(0, (System.currentTimeMillis() - latest.getEventTime()) / 1000));
+            }
+            return;
+        }
+        if (records.size() > 1) {
+            BotOnlineRecordSqlite previous = records.get(1);
+            if (BotOnlineRecordService.isOnline(previous.getSubType())
+                    && previous.getEventTime() != null && latest.getEventTime() != null) {
+                resp.setConnectSeconds(Math.max(0, (latest.getEventTime() - previous.getEventTime()) / 1000));
+            }
+        }
     }
 
     @PostMapping("/botws/opt")

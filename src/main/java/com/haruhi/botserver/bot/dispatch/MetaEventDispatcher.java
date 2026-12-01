@@ -25,13 +25,15 @@ import java.util.Map;
 public class MetaEventDispatcher {
 
     private final List<IMetaEventHandler> container = new ArrayList<>();
+    private final DebounceSupport debounceSupport;
 
     @Autowired
     private GroupInfoSqliteService groupInfoSqliteService;
     @Autowired
     private FriendSqliteService friendSqliteService;
 
-    public MetaEventDispatcher(Map<String, IMetaEventHandler> handlerMap) {
+    public MetaEventDispatcher(Map<String, IMetaEventHandler> handlerMap, DebounceSupport debounceSupport) {
+        this.debounceSupport = debounceSupport;
         if (!CollectionUtils.isEmpty(handlerMap)) {
             container.addAll(handlerMap.values());
             log.info("加载了{}个元事件处理类", container.size());
@@ -56,9 +58,16 @@ public class MetaEventDispatcher {
         // 前置处理完成后，交给处理器做后续逻辑
         for (IMetaEventHandler handler : container) {
             try {
-                if (handler.support(event)) {
-                    handler.onMetaEvent(bot, event);
+                if (!handler.support(event)) {
+                    continue;
                 }
+                // 元事件按连接会话隔离，会话id作为防抖的额外维度
+                if (debounceSupport.isDebounced(handler, event, bot.getSessionId())) {
+                    log.info("【触发防抖】元事件重复，已忽略 handler：{}，metaEventType：{}，subType：{}",
+                            handler.getClass().getSimpleName(), metaEventType, event.getSubType());
+                    continue;
+                }
+                handler.onMetaEvent(bot, event);
             } catch (Exception e) {
                 log.error("处理元事件异常 metaEventType:{} subType:{} handler:{}",
                         metaEventType, event.getSubType(), handler.getClass().getSimpleName(), e);

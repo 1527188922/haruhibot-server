@@ -202,6 +202,12 @@ public class SqliteDatabaseService{
                 "trace_id",
                 false);
 
+        sqliteDatabaseInitMapper.createBotOnlineRecord(DataBaseConst.T_BOT_ONLINE_RECORD);
+        sqliteDatabaseInitMapper.createIndexEnhance(DataBaseConst.T_BOT_ONLINE_RECORD,
+                StrFormatter.format("{}_time_self_idx",DataBaseConst.T_BOT_ONLINE_RECORD),
+                "event_time,self_id",
+                false);
+
         sqliteDatabaseInitMapper.createBilibiliSubscribe(DataBaseConst.T_BILIBILI_SUBSCRIBE);
         this.addColumnIfNotExists(DataBaseConst.T_BILIBILI_SUBSCRIBE,"uname","TEXT",false,null);
         this.addColumnIfNotExists(DataBaseConst.T_BILIBILI_SUBSCRIBE,"face","TEXT",false,null);

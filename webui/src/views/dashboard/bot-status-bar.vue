@@ -11,6 +11,10 @@
         <span class="status-divider"></span>
         <span class="status-meta">连接数 <b>{{ connectionText }}</b></span>
         <span class="status-meta">控制台实时通道 <b :class="wsStatusClass">{{ wsStatusText }}</b></span>
+        <span class="status-divider"></span>
+        <el-tooltip :content="startTimeTip" placement="top" :disabled="!startTimeTip">
+          <span class="status-meta">运行时长 <b>{{ uptimeText }}</b></span>
+        </el-tooltip>
       </div>
       <div class="status-actions">
         <div class="access-control">
@@ -84,7 +88,11 @@ export default {
       tokenVisible: false,
       wsStatus: this.$ws.getStatus(),
       wsStatusOff: null,
-      restartTimer: null
+      restartTimer: null,
+      uptimeBase: null,
+      uptimeBaseAt: 0,
+      nowTick: Date.now(),
+      clockTimer: null
     }
   },
   computed: {
@@ -120,6 +128,18 @@ export default {
       if (this.wsStatus === 'connecting') return 'is-warning'
       if (this.wsStatus === 'closed') return 'is-danger'
       return 'is-muted'
+    },
+    uptimeText() {
+      if (this.uptimeBase == null) return '—'
+      const elapsed = Math.floor((this.nowTick - this.uptimeBaseAt) / 1000)
+      return this.formatDuration(this.uptimeBase + Math.max(0, elapsed))
+    },
+    startTimeTip() {
+      if (!this.info.startTime) return ''
+      const date = new Date(this.info.startTime)
+      if (Number.isNaN(date.getTime())) return ''
+      const pad = value => String(value).padStart(2, '0')
+      return `启动于 ${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
     }
   },
   mounted() {
@@ -129,8 +149,13 @@ export default {
   },
   activated() {
     this.loadInfo()
+    this.startClock()
+  },
+  deactivated() {
+    this.stopClock()
   },
   beforeDestroy() {
+    this.stopClock()
     if (this.wsStatusOff) {
       this.wsStatusOff()
       this.wsStatusOff = null
@@ -153,6 +178,9 @@ export default {
           this.info = data || {}
           this.loaded = true
           this.accessEnabled = !!this.info.running
+          this.uptimeBase = typeof this.info.uptimeSeconds === 'number' ? this.info.uptimeSeconds : null
+          this.uptimeBaseAt = Date.now()
+          this.nowTick = this.uptimeBaseAt
         })
         .catch(() => {
           // 异常已由 http 拦截器统一提示，这里只吞掉 rejection
@@ -160,6 +188,29 @@ export default {
         .finally(() => {
           this.loading = false
         })
+    },
+    startClock() {
+      this.stopClock()
+      this.nowTick = Date.now()
+      this.clockTimer = setInterval(() => {
+        this.nowTick = Date.now()
+      }, 1000)
+    },
+    stopClock() {
+      if (this.clockTimer) {
+        clearInterval(this.clockTimer)
+        this.clockTimer = null
+      }
+    },
+    formatDuration(seconds) {
+      if (seconds == null || seconds < 0) return '—'
+      const total = Math.floor(seconds)
+      if (total < 60) return `${total}秒`
+      const minutes = Math.floor(total / 60)
+      if (minutes < 60) return `${minutes}分`
+      const hours = Math.floor(minutes / 60)
+      if (hours < 24) return `${hours}小时${minutes % 60}分`
+      return `${Math.floor(hours / 24)}天${hours % 24}小时`
     },
     handleAccessChange(value) {
       if (value) {

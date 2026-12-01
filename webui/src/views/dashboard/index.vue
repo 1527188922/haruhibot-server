@@ -26,7 +26,7 @@
       <el-card ref="botCard" class="dash-card dashboard-card" shadow="never">
         <div class="card-head">
           <span class="card-title">Bot 实例</span>
-          <span class="card-extra">{{ botLoaded ? bots.length + ' 个在线' : '—' }}</span>
+          <span class="card-extra">{{ botLoaded ? bots.length + ' 个连接' : '—' }}</span>
         </div>
 
         <div v-if="botLoading" class="card-empty">加载中...</div>
@@ -43,8 +43,17 @@
             <div class="bot-main">
               <div class="bot-name">{{ bot.name || '未命名 Bot' }}</div>
               <div class="bot-meta">QQ {{ bot.id }}</div>
+              <div v-if="bot.lastEventTime" class="bot-record">
+                <span>{{ formatEventTime(bot.lastEventTime) }} {{ bot.lastEventText }}</span>
+                <span v-if="bot.connectSeconds != null" class="bot-duration">
+                  {{ bot.lastOnline ? '已连接' : '上次连接' }} {{ formatDuration(liveConnectSeconds(bot)) }}
+                </span>
+              </div>
+              <div v-else class="bot-record">暂无上下线记录</div>
             </div>
-            <span class="bot-state"><i></i>在线</span>
+            <span class="bot-state" :class="{ 'is-offline': bot.lastOnline === false }">
+              <i></i>{{ botStateText(bot) }}
+            </span>
           </li>
         </ul>
 
@@ -113,6 +122,9 @@ export default {
       overviewTimer: null,
       overviewLoadedOnce: false,
       refreshing: false,
+      nowTick: Date.now(),
+      botsLoadedAt: Date.now(),
+      clockTimer: null,
       quickEntries: [
         { label: '聊天记录', path: '/chat-record', icon: 'el-icon-chat-dot-round' },
         { label: '群聊查询', path: '/group-list', icon: 'el-icon-user' },
@@ -175,12 +187,15 @@ export default {
     this.loadOverview(this.overviewLoadedOnce)
     this.overviewLoadedOnce = true
     this.startAutoRefresh()
+    this.startClock()
   },
   deactivated() {
     this.stopAutoRefresh()
+    this.stopClock()
   },
   beforeDestroy() {
     this.stopAutoRefresh()
+    this.stopClock()
   },
   methods: {
     loadOverview(silent = false) {
@@ -205,6 +220,7 @@ export default {
             return
           }
           this.bots = data || []
+          this.botsLoadedAt = Date.now()
           this.botLoaded = true
           this.botError = false
         })
@@ -283,6 +299,51 @@ export default {
         clearInterval(this.overviewTimer)
         this.overviewTimer = null
       }
+    },
+    startClock() {
+      this.stopClock()
+      this.nowTick = Date.now()
+      this.clockTimer = setInterval(() => {
+        this.nowTick = Date.now()
+      }, 1000)
+    },
+    stopClock() {
+      if (this.clockTimer) {
+        clearInterval(this.clockTimer)
+        this.clockTimer = null
+      }
+    },
+    botStateText(bot) {
+      // 无记录时机器人仍处于连接中，按在线展示
+      return bot.lastOnline === false ? '离线' : '在线'
+    },
+    liveConnectSeconds(bot) {
+      if (bot.connectSeconds == null) return null
+      if (bot.lastOnline === false) return bot.connectSeconds
+      const elapsed = Math.floor((this.nowTick - this.botsLoadedAt) / 1000)
+      return bot.connectSeconds + Math.max(0, elapsed)
+    },
+    formatEventTime(timestamp) {
+      if (!timestamp) return ''
+      const date = new Date(timestamp)
+      if (Number.isNaN(date.getTime())) return ''
+      const pad = value => String(value).padStart(2, '0')
+      const now = new Date()
+      const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`
+      const sameDay = date.getFullYear() === now.getFullYear()
+        && date.getMonth() === now.getMonth()
+        && date.getDate() === now.getDate()
+      return sameDay ? time : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${time}`
+    },
+    formatDuration(seconds) {
+      if (seconds == null || seconds < 0) return '—'
+      const total = Math.floor(seconds)
+      if (total < 60) return `${total}秒`
+      const minutes = Math.floor(total / 60)
+      if (minutes < 60) return `${minutes}分`
+      const hours = Math.floor(minutes / 60)
+      if (hours < 24) return `${hours}小时${minutes % 60}分`
+      return `${Math.floor(hours / 24)}天${hours % 24}小时`
     },
     avatarText(bot) {
       const name = bot.name || String(bot.id || '?')
@@ -460,6 +521,21 @@ export default {
   color: #909399;
 }
 
+.bot-record {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.bot-duration {
+  color: #606266;
+  font-variant-numeric: tabular-nums;
+}
+
 .bot-state {
   flex: none;
   display: inline-flex;
@@ -473,6 +549,14 @@ export default {
     height: 6px;
     border-radius: 50%;
     background: #67c23a;
+  }
+
+  &.is-offline {
+    color: #909399;
+
+    i {
+      background: #c0c4cc;
+    }
   }
 }
 

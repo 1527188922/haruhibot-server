@@ -91,3 +91,14 @@ export const systemUsage = () => request({
     url: baseUrl + '/sys/system/usage',
     method: 'get'
 })
+
+/**
+ * 机器人上下线记录分页查询
+ * @param data {selfId,subType,startTime,endTime,currentPage,pageSize}
+ * @returns {AxiosPromise}
+ */
+export const searchBotOnlineRecord = (data) => request({
+    url: baseUrl + '/sys/bot/online/search',
+    method: 'post',
+    data
+})
