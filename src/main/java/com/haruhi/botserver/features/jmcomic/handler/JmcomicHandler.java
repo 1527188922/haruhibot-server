@@ -213,7 +213,7 @@ public class JmcomicHandler implements IAllMessageHandler {
         albumInfoBuilder.append("\n");
         albumInfoBuilder.append(album.getName());
         String tags = album.getTags() != null ? album.getTags().stream().filter(StringUtils::isNotBlank).distinct().collect(Collectors.joining("/")) : null;
-        if (StringUtils.isNotBlank(tags)) {
+        if (StringUtils.isNotBlank(tags) && message.isPrivateMsg()) {
             albumInfoBuilder.append("\n");
             albumInfoBuilder.append("标签："+tags);
         }

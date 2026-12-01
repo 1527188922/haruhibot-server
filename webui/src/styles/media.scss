@@ -285,14 +285,6 @@
     max-width: 88vw !important;
   }
 
-  .raw-message-alert {
-    min-width: 0 !important;
-
-    p {
-      max-height: 50vh;
-    }
-  }
-
   /* ---------- 抽屉：手机上一律全屏，并把 flex 高度链锁死 ---------- */
   .el-drawer {
     // 内联 height/width:100% 不带 !important，这里统一覆盖为全屏，

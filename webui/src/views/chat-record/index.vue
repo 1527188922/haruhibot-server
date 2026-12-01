@@ -138,6 +138,7 @@
         <el-pagination v-bind="responsivePagination(pagination)" @size-change="sizeChange" @current-change="currentChange" />
       </div>
     </basic-container>
+    <raw-message-dialog ref="rawMessageDialog"></raw-message-dialog>
     <chat-view ref="chatView"></chat-view>
     <chat-context-drawer ref="chatContextDrawer"></chat-context-drawer>
   </div>
@@ -149,13 +150,15 @@ import { getStore,setStore } from "@/util/store.js";
 import MultiCell from "@/components/multi-cell.vue";
 import GroupSelect from "@/components/select/group-select.vue";
 import ChatContextDrawer from "./chat-context-drawer.vue";
+import RawMessageDialog from "@/components/dialog/raw-message-dialog.vue";
 export default {
   name:'ChatRecord',
   components:{
     MultiCell,
     ChatView,
     GroupSelect,
-    ChatContextDrawer
+    ChatContextDrawer,
+    RawMessageDialog
   },
   data(){
     return{
@@ -320,13 +323,9 @@ export default {
         messageType:row.messageType,
         selfId:row.selfId,
       }).then(({data:{data}})=>{
-        this.$alert(data.rawWsMessage, {
-          customClass:"raw-message-alert",
-          confirmButtonText:'关闭'
-        })
-        console.log(JSON.parse(data.rawWsMessage))
+        this.$refs.rawMessageDialog.open(data ? data.rawWsMessage : null)
       }).catch(e =>{
-        alert(e.toString())
+        this.$message.error(e.toString())
       })
     },
     view(row){

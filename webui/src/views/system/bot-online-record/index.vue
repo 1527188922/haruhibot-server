@@ -79,12 +79,14 @@
         <el-pagination v-bind="responsivePagination(pagination)" @size-change="sizeChange" @current-change="currentChange" />
       </div>
     </basic-container>
+    <raw-message-dialog ref="rawMessageDialog"></raw-message-dialog>
   </div>
 </template>
 
 <script>
 import { searchBotOnlineRecord } from '@/api/system'
 import MultiCell from '@/components/multi-cell.vue'
+import RawMessageDialog from '@/components/dialog/raw-message-dialog.vue'
 
 const WEEK_MILLIS = 7 * 24 * 60 * 60 * 1000
 
@@ -97,7 +99,8 @@ function buildRecentRange(offset) {
 export default {
   name: 'BotOnlineRecord',
   components: {
-    MultiCell
+    MultiCell,
+    RawMessageDialog
   },
   data() {
     return {
@@ -211,28 +214,7 @@ export default {
       return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
     },
     showRaw(row) {
-      const content = this.formatRaw(row && row.raw)
-      this.$alert(`<pre class="bot-online-record-detail">${this.escapeHtml(content || '无原始数据')}</pre>`, '原始事件', {
-        dangerouslyUseHTMLString: true,
-        customClass: 'bot-online-record-detail-alert',
-        confirmButtonText: '关闭'
-      })
-    },
-    formatRaw(raw) {
-      if (!raw) return ''
-      try {
-        return JSON.stringify(JSON.parse(raw), null, 2)
-      } catch (e) {
-        return raw
-      }
-    },
-    escapeHtml(text) {
-      return String(text)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#39;')
+      this.$refs.rawMessageDialog.open(row && row.raw, '原始事件')
     }
   }
 }
@@ -243,24 +225,6 @@ export default {
   .form-date-picker {
     width: 372px;
     max-width: 100%;
-  }
-}
-</style>
-
-<style lang="scss">
-.bot-online-record-detail-alert {
-  width: 720px;
-  max-width: 92%;
-
-  .bot-online-record-detail {
-    margin: 0;
-    max-height: 60vh;
-    overflow: auto;
-    white-space: pre-wrap;
-    word-break: break-all;
-    font-family: Consolas, Monaco, 'Courier New', monospace;
-    font-size: 12px;
-    line-height: 1.6;
   }
 }
 </style>

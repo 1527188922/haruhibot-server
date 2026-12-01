@@ -164,26 +164,16 @@ a{
 .info-form-item{
   margin-bottom: 0 !important;
 }
-.raw-message-alert{
-  min-width: 520px;
-  p{
+.raw-message-dialog{
+  .raw-message-detail{
+    margin: 0;
+    max-height: 60vh;
+    overflow: auto;
+    white-space: pre-wrap;
     word-break: break-all;
-    //white-space: pre-wrap;
-
-    max-height: 600px;
-    overflow-y: auto;
-
-    // 盒模型优化
-    box-sizing: border-box;     // 包含padding在高度计算中
-
-    // 滚动条样式美化
-    //&::-webkit-scrollbar {
-    //  width: 5px;
-    //}
-    //&::-webkit-scrollbar-thumb {
-    //  background: #888;
-    //  border-radius: 3px;
-    //}
+    font-family: Consolas, Monaco, 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.6;
   }
 }
 .adaptive-width-autocomplete-popper{
