@@ -7,6 +7,8 @@ import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.bot.dispatch.EventRouter;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
+import com.haruhi.botserver.shared.context.EventContext;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.logging.log4j.util.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +50,7 @@ public class BotWsHandler extends TextWebSocketHandler {
     @Override
     public void handleTextMessage(final WebSocketSession session, final TextMessage message) throws Exception {
         final String s = message.getPayload();
-        DbLog.debug(BusinessModuleEnum.BOT_WS,"[ws server]收到消息 {}",s);
+        DbLog.debug(BusinessModuleEnum.BOT_WS,"[ws server]收到消息 length:{}",s.length());
         try {
             Bot bot = BotContainer.getBotBySession(session);
 
@@ -65,7 +67,16 @@ public class BotWsHandler extends TextWebSocketHandler {
             }
             eventRouter.route(bot, jsonObject, s);
         }catch (Exception e){
-            DbLog.error(BusinessModuleEnum.BOT_WS,"解析payload异常:{}",s,e);
+            // 解析失败时没有具体事件对象，用原始payload兜底设置上下文，dblog仍能记录raw_msg
+            BaseEvent context = new BaseEvent();
+            context.setRawMsg(s);
+            BaseEvent previous = EventContext.get();
+            EventContext.set(context);
+            try {
+                DbLog.error(BusinessModuleEnum.BOT_WS,"解析payload异常",e);
+            } finally {
+                EventContext.set(previous);
+            }
         }
     }
 
