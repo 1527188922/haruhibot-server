@@ -29,9 +29,8 @@ public class RequestDispatcher {
     }
 
     public void onEvent(Bot bot, RequestEvent event) {
-        log.info("收到请求事件：requestType：{}，subType：{}，userId：{}，groupId：{}，flag：{}，comment：{}",
-                event.getRequestType(), event.getSubType(), event.getUserId(), event.getGroupId(),
-                event.getFlag(), event.getComment());
+        log.info("收到请求事件：requestType：{}，subType：{}，flag：{}，comment：{}",
+                event.getRequestType(), event.getSubType(), event.getFlag(), event.getComment());
         for (IRequestHandler handler : container) {
             try {
                 if (handler.support(event)) {

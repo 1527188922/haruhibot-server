@@ -118,7 +118,7 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
                 log.info("群聊记录excel上传完成 cost:{} resp:{}",(System.currentTimeMillis()-l5),JSONObject.toJSONString(syncResponse));
             });
         }catch (Exception e){
-            log.info("导出群聊记录异常 groupId:{}",message.getGroupId(), e);
+            log.info("导出群聊记录异常", e);
             String err = "导出群聊记录异常\n"+ "群号："+ message.getGroupId() + "\n"+e.getMessage();
             bot.sendGroupMessage(message.getGroupId(),
                     MessageHolder.instanceText(err));

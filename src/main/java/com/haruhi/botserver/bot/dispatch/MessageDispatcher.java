@@ -159,8 +159,8 @@ public class MessageDispatcher {
                     }
                 }
             } catch (Exception e) {
-                log.error("处理群消息异常 handler：{}，UID：{}，GID：{}",
-                        element.getClass().getSimpleName(), message.getUserId(), message.getGroupId(), e);
+                log.error("处理群消息异常 handler：{}",
+                        element.getClass().getSimpleName(), e);
             }
         }
     }
@@ -187,15 +187,15 @@ public class MessageDispatcher {
                     }
                 }
             } catch (Exception e) {
-                log.error("处理私聊消息异常 handler：{}，UID：{}",
-                        element.getClass().getSimpleName(), message.getUserId(), e);
+                log.error("处理私聊消息异常 handler：{}",
+                        element.getClass().getSimpleName(), e);
             }
         }
     }
 
     private void printLog(String fnName,String messageType, Message message){
-        log.info("[触发Handler][{}][{}][UID:{}][GID:{}] {}",
-                messageType, fnName, message.getUserId(), message.getGroupId(), message.getRawMessage());
+        log.info("[触发Handler][{}][{}] {}",
+                messageType, fnName, message.getRawMessage());
     }
 
     /**
@@ -210,8 +210,8 @@ public class MessageDispatcher {
             return true;
         }
         if (debounceSupport.isDebounced(handler, message)) {
-            log.info("【触发防抖】消息事件重复，已忽略 handler：{}，UID：{}，GID：{}",
-                    handler.getClass().getSimpleName(), message.getUserId(), message.getGroupId());
+            log.info("【触发防抖】消息事件重复，已忽略 handler：{}",
+                    handler.getClass().getSimpleName());
             return true;
         }
         return false;

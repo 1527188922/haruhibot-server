@@ -43,14 +43,14 @@ public class NoticeDispatcher {
             bot.markOffline();
             log.info("机器人下线通知 raw:{}", event.getRawMsg());
         } else {
-            log.info("收到通知类消息：noticeType：{}，subType：{}，groupId：{}，userId：{}",
-                    event.getNoticeType(), event.getSubType(), event.getGroupId(), event.getUserId());
+            log.info("收到通知类消息：noticeType：{}，subType：{}",
+                    event.getNoticeType(), event.getSubType());
         }
         if (event.isGroupNotice()) {
             List<Long> accessGroups = Configs.getList(ConfigKey.BOT_ACCESS_GROUP, Long.class, Collections.emptyList());
             if (!CollectionUtils.isEmpty(accessGroups) && !accessGroups.contains(event.getGroupId())) {
-                log.info("群通知事件所在群不在可访问群范围内，已忽略 noticeType：{}，subType：{}，groupId：{}",
-                        event.getNoticeType(), event.getSubType(), event.getGroupId());
+                log.info("群通知事件所在群不在可访问群范围内，已忽略 noticeType：{}，subType：{}",
+                        event.getNoticeType(), event.getSubType());
                 return;
             }
             if (Configs.getBool(ConfigKey.BOT_SWITCH_DISABLE_GROUP)) {
@@ -63,9 +63,8 @@ public class NoticeDispatcher {
                     continue;
                 }
                 if (debounceSupport.isDebounced(handler, event)) {
-                    log.info("【触发防抖】通知事件重复，已忽略 handler：{}，noticeType：{}，subType：{}，groupId：{}，userId：{}",
-                            handler.getClass().getSimpleName(), event.getNoticeType(), event.getSubType(),
-                            event.getGroupId(), event.getUserId());
+                    log.info("【触发防抖】通知事件重复，已忽略 handler：{}，noticeType：{}，subType：{}",
+                            handler.getClass().getSimpleName(), event.getNoticeType(), event.getSubType());
                     continue;
                 }
                 handler.onNotice(bot, event);

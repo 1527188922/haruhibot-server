@@ -42,7 +42,7 @@ public class AiSendService {
             return;
         }
         if (current != null && !rateLimiter.allow(key, current)) {
-            DbLog.debug(BusinessModuleEnum.AI_CHAT, "AI发送被限流 key:{} userId:{}", key.cacheKey(), current.getUserId());
+            DbLog.debug(BusinessModuleEnum.AI_CHAT, "AI发送被限流 key:{}", key.cacheKey());
             return;
         }
         long generation = state.generation();
