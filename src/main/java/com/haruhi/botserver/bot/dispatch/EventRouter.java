@@ -4,9 +4,11 @@ import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.infrastructure.concurrent.ThreadPoolUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.PostTypeEnum;
+import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
 import com.haruhi.botserver.integration.onebot.model.event.MetaEvent;
 import com.haruhi.botserver.integration.onebot.model.event.NoticeEvent;
 import com.haruhi.botserver.integration.onebot.model.event.RequestEvent;
@@ -52,15 +54,15 @@ public class EventRouter {
             } else if (PostTypeEnum.notice.name().equals(postType)) {
                 NoticeEvent event = json.toJavaObject(NoticeEvent.class);
                 event.setRawMsg(raw);
-                submit(() -> noticeDispatcher.onEvent(bot, event), postType, raw);
+                submit(() -> noticeDispatcher.onEvent(bot, event), postType, raw, event);
             } else if (PostTypeEnum.request.name().equals(postType)) {
                 RequestEvent event = json.toJavaObject(RequestEvent.class);
                 event.setRawMsg(raw);
-                submit(() -> requestDispatcher.onEvent(bot, event), postType, raw);
+                submit(() -> requestDispatcher.onEvent(bot, event), postType, raw, event);
             } else if (PostTypeEnum.meta_event.name().equals(postType)) {
                 MetaEvent event = json.toJavaObject(MetaEvent.class);
                 event.setRawMsg(raw);
-                submit(() -> metaEventDispatcher.onEvent(bot, event), postType, raw);
+                submit(() -> metaEventDispatcher.onEvent(bot, event), postType, raw, event);
             } else {
                 log.info("未知PostType: {}，payload：{}", postType, raw);
             }
@@ -81,19 +83,23 @@ public class EventRouter {
         if (bean.getRawMessage() == null) {
             return;
         }
-        submit(() -> messageDispatcher.onEvent(bot, bean), postType, raw);
+        submit(() -> messageDispatcher.onEvent(bot, bean), postType, raw, bean);
     }
 
     /**
      * 非消息类事件放到线程池处理，避免阻塞 ws 读取线程
+     * 任务体内设置本次上报事件的日志上下文，虚拟线程执行期间日志与 dblog 都能取到群号/QQ/原始payload
      */
-    private void submit(Runnable task, String postType, String raw) {
+    private void submit(Runnable task, String postType, String raw, BaseEvent event) {
         ThreadPoolUtil.getHandleCommandPool().execute(() -> {
             try {
+                EventContext.set(event);
                 task.run();
             } catch (Exception e) {
                 DbLog.error(BusinessModuleEnum.BOT_WS,
                         "处理事件异常 postType:" + postType + " payload:" + raw, e);
+            } finally {
+                EventContext.clear();
             }
         });
     }

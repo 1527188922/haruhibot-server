@@ -85,13 +85,13 @@ public class DeepSeekChatHandler implements IAllMessageHandler, IDebounceable<Me
             AiTriggerDecision decision = triggerPolicy.decide(bot, message, incoming);
 
             if (incoming.isAtOnly()) {
-                chatService.enqueue(key, turn(bot, incoming, decision, true));
+                chatService.enqueue(key, turn(bot, message, incoming, decision, true));
                 return true;
             }
             if (!decision.triggered()) {
                 return false;
             }
-            chatService.enqueue(key, turn(bot, incoming, decision, decision.direct()));
+            chatService.enqueue(key, turn(bot, message, incoming, decision, decision.direct()));
             return true;
         } catch (Exception e) {
             DbLog.error(BusinessModuleEnum.AI_CHAT, "AI聊天入口处理异常 msgId:{}",
@@ -100,11 +100,12 @@ public class DeepSeekChatHandler implements IAllMessageHandler, IDebounceable<Me
         }
     }
 
-    private AiTurn turn(Bot bot, AiIncoming incoming, AiTriggerDecision decision, boolean direct) {
+    private AiTurn turn(Bot bot, Message message, AiIncoming incoming, AiTriggerDecision decision, boolean direct) {
         long now = System.currentTimeMillis();
         AiTurn turn = new AiTurn();
         turn.setBot(bot);
         turn.setIncoming(incoming);
+        turn.setSourceEvent(message);
         turn.setDirect(direct);
         turn.setNotBefore(now + Math.max(0, decision.waitMillis()));
         long cap = decision.atOnly() ? AiChatSettings.mentionCapMillis() : AiChatSettings.debounceMaxWaitMillis();

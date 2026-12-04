@@ -9,6 +9,7 @@ import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.features.pixiv.persistence.entity.PixivSqlite;
 import com.haruhi.botserver.infrastructure.scheduling.AbstractJob;
+import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.features.pixiv.service.PixivSqliteService;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -50,7 +51,7 @@ public class DownloadPixivJob extends AbstractJob {
 
         int taskSize = 2;
         int r18TaskSize = 1;
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()){
+        try (ExecutorService executor = EventContext.wrap(Executors.newVirtualThreadPerTaskExecutor())){
             List<DownloadTask> downloadTasks = new ArrayList<>();
             for (int i = 0; i < taskSize; i++) {
                 DownloadTask downloadTask = new DownloadTask(param);

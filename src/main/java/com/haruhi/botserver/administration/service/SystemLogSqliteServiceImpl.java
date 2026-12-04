@@ -7,11 +7,13 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.haruhi.botserver.administration.persistence.entity.SystemLogSqlite;
 import com.haruhi.botserver.administration.persistence.mapper.SystemLogSqliteMapper;
 import com.haruhi.botserver.administration.model.SystemLogQueryReq;
+import com.haruhi.botserver.shared.util.CommonUtil;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class SystemLogSqliteServiceImpl extends ServiceImpl<SystemLogSqliteMapper, SystemLogSqlite>
@@ -23,6 +25,8 @@ public class SystemLogSqliteServiceImpl extends ServiceImpl<SystemLogSqliteMappe
                 .eq(StringUtils.isNotBlank(request.getTraceId()), SystemLogSqlite::getTraceId, request.getTraceId())
                 .eq(StringUtils.isNotBlank(request.getLevel()), SystemLogSqlite::getLevel, request.getLevel())
                 .like(StringUtils.isNotBlank(request.getBusinessModule()), SystemLogSqlite::getBusinessModule, request.getBusinessModule())
+                .eq(Objects.nonNull(request.getGroupId()), SystemLogSqlite::getGroupId, request.getGroupId())
+                .eq(Objects.nonNull(request.getUserId()), SystemLogSqlite::getUserId, request.getUserId())
                 .like(StringUtils.isNotBlank(request.getLoggerName()), SystemLogSqlite::getLoggerName, request.getLoggerName())
                 .like(StringUtils.isNotBlank(request.getClassName()), SystemLogSqlite::getClassName, request.getClassName())
                 .like(StringUtils.isNotBlank(request.getMethodName()), SystemLogSqlite::getMethodName, request.getMethodName())
@@ -39,7 +43,16 @@ public class SystemLogSqliteServiceImpl extends ServiceImpl<SystemLogSqliteMappe
         applyTimeRange(queryWrapper, request.getDatetimerange());
         queryWrapper.orderByDesc(SystemLogSqlite::getCreateTime).orderByDesc(SystemLogSqlite::getId);
 
-        return this.page(new Page<>(request.getCurrentPage(), request.getPageSize()), queryWrapper);
+        IPage<SystemLogSqlite> page = this.page(new Page<>(request.getCurrentPage(), request.getPageSize()), queryWrapper);
+        page.getRecords().forEach(log -> {
+            if (log.getGroupId() != null) {
+                log.setGroupAvatarUrl(CommonUtil.getGroupAvatarUrl(log.getGroupId(), false));
+            }
+            if (log.getUserId() != null) {
+                log.setUserAvatarUrl(CommonUtil.getAvatarUrl(log.getUserId(), false));
+            }
+        });
+        return page;
     }
 
     private void applyTimeRange(LambdaQueryWrapper<SystemLogSqlite> queryWrapper, List<String> datetimerange) {

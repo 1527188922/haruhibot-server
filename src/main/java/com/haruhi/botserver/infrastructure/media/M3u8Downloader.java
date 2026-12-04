@@ -1,6 +1,7 @@
 package com.haruhi.botserver.infrastructure.media;
 
 import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.context.EventContext;
 
 import cn.hutool.core.util.CharsetUtil;
 import cn.hutool.http.HttpRequest;
@@ -168,7 +169,7 @@ public class M3u8Downloader {
 
     private static List<MutablePair<String, File>> downloadTs(List<MutablePair<String, File>> needDownload, int downloadThreads) {
         List<MutablePair<String, File>> failed = new ArrayList<>();
-        try (ExecutorService executorService = Executors.newVirtualThreadPerTaskExecutor()){
+        try (ExecutorService executorService = EventContext.wrap(Executors.newVirtualThreadPerTaskExecutor())){
             CountDownLatch countDownLatch = new CountDownLatch(needDownload.size());
             for (MutablePair<String, File> mutablePair : needDownload) {
                 executorService.execute(() -> {

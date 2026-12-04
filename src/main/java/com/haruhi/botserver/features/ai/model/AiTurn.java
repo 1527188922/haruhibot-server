@@ -1,6 +1,7 @@
 package com.haruhi.botserver.features.ai.model;
 
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
 import lombok.Data;
 
 /**
@@ -11,6 +12,10 @@ public class AiTurn {
 
     private Bot bot;
     private AiIncoming incoming;
+    /**
+     * 触发本轮的上报事件，worker 线程按轮次恢复日志上下文
+     */
+    private BaseEvent sourceEvent;
     /**
      * 最早可开始处理的时间（提及等待/合并窗口）。
      */

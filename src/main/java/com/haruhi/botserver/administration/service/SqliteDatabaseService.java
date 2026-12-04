@@ -189,6 +189,10 @@ public class SqliteDatabaseService{
                 false);
 
         sqliteDatabaseInitMapper.createSystemLog(DataBaseConst.T_SYSTEM_LOG);
+        // 上报事件上下文：群号、用户QQ、原始payload（私聊无群号，非事件线程为空）
+        this.addColumnIfNotExists(DataBaseConst.T_SYSTEM_LOG,"group_id","INTEGER",false,null);
+        this.addColumnIfNotExists(DataBaseConst.T_SYSTEM_LOG,"user_id","INTEGER",false,null);
+        this.addColumnIfNotExists(DataBaseConst.T_SYSTEM_LOG,"raw_msg","TEXT",false,null);
         sqliteDatabaseInitMapper.createIndexEnhance(DataBaseConst.T_SYSTEM_LOG,
                 StrFormatter.format("{}_module_time_idx",DataBaseConst.T_SYSTEM_LOG),
                 "business_module,create_time",

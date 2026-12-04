@@ -27,6 +27,7 @@ import com.haruhi.botserver.integration.onebot.model.SendMsgResp;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.shared.context.EventContext;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -71,17 +72,17 @@ public class Bot implements Closeable {
 
     private static final int SEND_TIME_LIMIT_MILLIS = 10 * 1000;
     private static final int BUFFER_SIZE_LIMIT_BYTES = 512 * 1024;
-    private static final ExecutorService UPLOAD_FILE_VIRTUAL_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
+    private static final ExecutorService UPLOAD_FILE_VIRTUAL_EXECUTOR = EventContext.wrap(Executors.newVirtualThreadPerTaskExecutor());
 
     private final ExecutorService uploadFileQueue;
 
     public Bot(Long id, WebSocketSession session) {
         this.id = id;
-        this.uploadFileQueue = Executors.newSingleThreadExecutor(r -> {
+        this.uploadFileQueue = EventContext.wrap(Executors.newSingleThreadExecutor(r -> {
             Thread thread = new Thread(r, "bot-upload-file-queue-" + session.getId());
             thread.setDaemon(true);
             return thread;
-        });
+        }));
         setSession(session);
     }
 

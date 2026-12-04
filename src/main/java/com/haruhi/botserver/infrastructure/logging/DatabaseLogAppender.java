@@ -9,6 +9,8 @@ import ch.qos.logback.core.UnsynchronizedAppenderBase;
 import com.haruhi.botserver.administration.persistence.entity.SystemLogSqlite;
 import com.haruhi.botserver.administration.persistence.mapper.SystemLogSqliteMapper;
 import com.haruhi.botserver.bootstrap.ApplicationContextProvider;
+import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
+import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Marker;
@@ -92,10 +94,16 @@ public class DatabaseLogAppender extends UnsynchronizedAppenderBase<ILoggingEven
     private SystemLogSqlite convert(ILoggingEvent event) {
         Map<String, String> mdc = event.getMDCPropertyMap();
         StackTraceElement caller = firstCaller(event);
+        BaseEvent source = EventContext.get();
 
         SystemLogSqlite systemLog = new SystemLogSqlite();
         systemLog.setTraceId(mdc.get(MDC_TRACE_ID));
         systemLog.setBusinessModule(mdc.get(DbLog.MDC_KEY_BUSINESS_MODULE));
+        if (source != null) {
+            systemLog.setGroupId(source.getGroupId());
+            systemLog.setUserId(source.getUserId());
+            systemLog.setRawMsg(source.getRawMsg());
+        }
         systemLog.setLevel(event.getLevel().toString());
         systemLog.setLoggerName(event.getLoggerName());
         systemLog.setClassName(StringUtils.defaultIfBlank(mdc.get(DbLog.MDC_KEY_LOG_CLASS_NAME),

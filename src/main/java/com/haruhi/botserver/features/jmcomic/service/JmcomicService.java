@@ -35,6 +35,7 @@ import com.haruhi.botserver.features.jmcomic.util.JmLineCatalog;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.RetryUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -1052,7 +1053,7 @@ public class JmcomicService {
         reportStage("下载漫画图片");
         int chapterTotal = album.getSeries().size();
         int chapterIndex = 0;
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()){
+        try (ExecutorService executor = EventContext.wrap(Executors.newVirtualThreadPerTaskExecutor())){
             executor.execute(() -> {
                 this.downloadCoverImage(album.getId(), albumPath, null, 4);
             });

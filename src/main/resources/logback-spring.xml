@@ -6,13 +6,15 @@
 	<!-- DbLog 在 lambda 里调用 slf4j，%C/%M 会打印成 DbLog.lambda$xxx$n，这里改为取真实调用方：优先 MDC，其次调用栈 -->
 	<conversionRule conversionWord="logClass" class="com.haruhi.botserver.infrastructure.logging.LogClassConverter"/>
 	<conversionRule conversionWord="logMethod" class="com.haruhi.botserver.infrastructure.logging.LogMethodConverter"/>
+	<!-- 上报事件上下文：群聊输出 [GID:xx][UID:yy]，私聊只输出 [UID:yy]，非事件线程输出空串 -->
+	<conversionRule conversionWord="userContext" class="com.haruhi.botserver.infrastructure.logging.UserContextConverter"/>
 	
 	
 	<!-- 输出到控制台的日志配置 -->
 	<appender name="consoleAppender" class="ch.qos.logback.core.ConsoleAppender">
 		<encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
 			<!--格式化输出，详细请参考log4j API -->
-			<pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %levelColor(%p) [%thread] %logClass.%logMethod: %messageColor(%m%n)</pattern>
+			<pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %levelColor(%p) [%thread]%userContext %logClass.%logMethod: %messageColor(%m%n)</pattern>
 		</encoder>
 	</appender>
 
@@ -27,7 +29,7 @@
             <maxHistory>10</maxHistory>
 		</rollingPolicy>
 		<encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-			<pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %p [%thread] %logClass.%logMethod: %m%n</pattern>
+			<pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %p [%thread]%userContext %logClass.%logMethod: %m%n</pattern>
 		</encoder>
 	</appender>
 

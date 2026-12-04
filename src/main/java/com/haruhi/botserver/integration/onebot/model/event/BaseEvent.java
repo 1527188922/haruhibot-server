@@ -29,4 +29,18 @@ public class BaseEvent implements Serializable {
      * 原始上报payload（非协议字段，由EventRouter统一回填）
      */
     private String rawMsg;
+
+    /**
+     * 事件关联的群号，私聊事件与元事件返回 null
+     */
+    public Long getGroupId() {
+        return null;
+    }
+
+    /**
+     * 事件关联的用户QQ，元事件返回 null
+     */
+    public Long getUserId() {
+        return null;
+    }
 }

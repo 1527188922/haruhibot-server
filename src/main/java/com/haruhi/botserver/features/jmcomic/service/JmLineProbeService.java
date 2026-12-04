@@ -2,6 +2,7 @@ package com.haruhi.botserver.features.jmcomic.service;
 
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.features.jmcomic.util.JmLineCatalog;
+import com.haruhi.botserver.shared.context.EventContext;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -99,12 +100,12 @@ public class JmLineProbeService {
         }
 
         int threads = Math.min(targets.size(), MAX_PARALLEL);
-        ExecutorService pool = Executors.newFixedThreadPool(threads, runnable -> {
+        ExecutorService pool = EventContext.wrap(Executors.newFixedThreadPool(threads, runnable -> {
             Thread thread = new Thread(runnable, "jm-line-probe");
             // 测速是页面上的旁路操作，不要因为它阻止进程退出
             thread.setDaemon(true);
             return thread;
-        });
+        }));
         try {
             List<Future<JmLineProbeResult>> futures = new ArrayList<>(targets.size());
             for (JmLineCatalog.Line line : targets) {

@@ -11,6 +11,8 @@ public class SystemLogQueryReq extends PageReq {
 
     private String traceId;
     private String businessModule;
+    private Long groupId;
+    private Long userId;
     private String level;
     private String loggerName;
     private String className;

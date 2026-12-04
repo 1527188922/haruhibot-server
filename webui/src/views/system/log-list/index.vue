@@ -15,6 +15,12 @@
               </el-option>
             </el-select>
           </el-form-item>
+          <el-form-item prop="groupId">
+            <el-input placeholder="群号" v-model="queryFormObj.groupId" class="form-input" maxlength="20" clearable></el-input>
+          </el-form-item>
+          <el-form-item prop="userId">
+            <el-input placeholder="QQ" v-model="queryFormObj.userId" class="form-input" maxlength="20" clearable></el-input>
+          </el-form-item>
           <el-form-item prop="traceId">
             <el-input placeholder="TraceId" v-model="queryFormObj.traceId" class="form-input" maxlength="100" clearable></el-input>
           </el-form-item>
@@ -57,14 +63,15 @@
 
     <basic-container>
       <mobile-record-list v-if="isMobileView" :rows="tableData" :loading="tableLoading"
-          title-field="businessModule" fallback-field="level"
-          :fields="[{label:'记录时间',prop:'createTime'},{label:'用户',prop:'userName'}]"
+          title-field="businessModule" fallback-field="level" avatar-field="userAvatarUrl"
+          :fields="[{label:'记录时间',prop:'createTime'},{label:'群号',prop:'groupId'},{label:'QQ',prop:'userId'},{label:'用户',prop:'userName'}]"
           :detail-fields="[{label:'TraceId',prop:'traceId'},{label:'请求',format:formatRequest},{label:'客户端IP',prop:'clientIp'},{label:'线程',prop:'threadName'},{label:'记录器',prop:'loggerName'},{label:'类方法',format:formatClassMethod},{label:'处理器',format:formatHandler}]">
         <template #header="{row}"><el-tag :type="levelTagType(row.level)">{{row.level}}</el-tag></template>
         <template #summary="{row}"><div class="log-message-cell">{{row.message}}</div></template>
         <template #actions="{row}">
           <el-button size="small" @click="showDetail('日志内容', row.message)">完整日志</el-button>
           <el-button v-if="row.throwable" size="small" @click="showDetail('异常堆栈', row.throwable)">异常堆栈</el-button>
+          <el-button v-if="row.rawMsg" size="small" @click="showDetail('原始上报', row.rawMsg)">原始上报</el-button>
         </template>
       </mobile-record-list>
       <el-table v-show="!isMobileView" tooltip-effect="light" :data="tableData" v-loading="tableLoading" border
@@ -79,6 +86,18 @@
         </el-table-column>
         <el-table-column label="记录时间" prop="createTime" min-width="165" align="center" show-tooltip-when-overflow/>
         <el-table-column label="业务模块" prop="businessModule" min-width="110" align="center" show-tooltip-when-overflow/>
+        <el-table-column label="群号" min-width="150" align="center">
+          <template slot-scope="{row}">
+            <multi-cell v-if="row.groupId" :image-url="row.groupAvatarUrl" :text-list="[String(row.groupId)]"/>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="QQ" min-width="150" align="center">
+          <template slot-scope="{row}">
+            <multi-cell v-if="row.userId" :image-url="row.userAvatarUrl" :text-list="[String(row.userId)]"/>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="日志内容" prop="message" min-width="420">
           <template slot-scope="{row}">
             <div class="log-message-cell" @click="showDetail('日志内容', row.message)">
@@ -89,6 +108,11 @@
         <el-table-column label="异常" prop="throwable" min-width="120" align="center">
           <template slot-scope="{row}">
             <el-button v-if="row.throwable" type="text" size="small" @click="showDetail('异常堆栈', row.throwable)">查看</el-button>
+          </template>
+        </el-table-column>
+        <el-table-column label="原始上报" min-width="100" align="center">
+          <template slot-scope="{row}">
+            <el-button v-if="row.rawMsg" type="text" size="small" @click="showDetail('原始上报', row.rawMsg)">查看</el-button>
           </template>
         </el-table-column>
         <el-table-column label="TraceId" prop="traceId" min-width="180" show-tooltip-when-overflow/>
@@ -121,6 +145,7 @@
 
 <script>
 import {enumList, searchSystemLog} from "@/api/log";
+import MultiCell from "@/components/multi-cell.vue";
 
 function buildRecentRange(offset) {
   const end = new Date();
@@ -130,6 +155,7 @@ function buildRecentRange(offset) {
 
 export default {
   name: 'SystemLogList',
+  components: {MultiCell},
   data() {
     return {
       tableLoading: false,
@@ -138,6 +164,8 @@ export default {
       queryFormObj: {
         traceId: '',
         businessModule: '',
+        groupId: '',
+        userId: '',
         level: '',
         loggerName: '',
         message: '',
@@ -240,8 +268,12 @@ export default {
     },
     selectTableData() {
       this.tableLoading = true
+      // 群号/QQ为空时传null，避免空字符串被后端当作数字解析
+      const params = {...this.queryFormObj}
+      params.groupId = params.groupId === '' ? null : params.groupId
+      params.userId = params.userId === '' ? null : params.userId
       searchSystemLog({
-        ...this.queryFormObj,
+        ...params,
         currentPage: this.pagination.currentPage,
         pageSize: this.pagination.pageSize
       }).then(({data: {code, message, data}}) => {

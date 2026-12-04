@@ -1,6 +1,7 @@
 package com.haruhi.botserver.infrastructure.wordcloud;
 
 import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.context.EventContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.CollectionUtils;
 
@@ -49,7 +50,7 @@ public class WordSlicesTask implements Callable<List<String>> {
         int limit = CommonUtil.averageAssignNum(corpus.size(), availableProcessors + 1);
         List<List<String>> lists = CommonUtil.averageAssignList(corpus, limit);
         int poolSize = lists.size();
-        try (ExecutorService executor = Executors.newFixedThreadPool(poolSize)){
+        try (ExecutorService executor = EventContext.wrap(Executors.newFixedThreadPool(poolSize))){
             List<FutureTask<List<String>>> futureTasks = new ArrayList<>(poolSize);
             for (List<String> list : lists) {
                 FutureTask<List<String>> listFutureTask = new FutureTask<>(new WordSlicesTask(list));

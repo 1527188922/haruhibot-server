@@ -4,6 +4,8 @@ import com.haruhi.botserver.features.jmcomic.model.JmTaskAction;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskInfo;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskSnapshot;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskStatusEnum;
+import com.haruhi.botserver.shared.context.EventContext;
+import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
@@ -154,7 +156,7 @@ public class JmTaskQueue {
      * @return 任务id
      */
     public String enqueue(String aid, JmTaskAction action, String albumName, String coverUrl, TaskBody body) {
-        JmTask task = new JmTask(aid, action, albumName, coverUrl, body, JmTaskStatusEnum.QUEUED);
+        JmTask task = new JmTask(aid, action, albumName, coverUrl, body, JmTaskStatusEnum.QUEUED, EventContext.capture());
         synchronized (lock) {
             pending.addLast(task);
             tasksById.put(task.taskId, task);
@@ -170,7 +172,7 @@ public class JmTaskQueue {
      * 并行模式：登记为运行中并立即在当前线程执行
      */
     public TaskResult runNow(String aid, JmTaskAction action, String albumName, String coverUrl, TaskBody body) {
-        JmTask task = new JmTask(aid, action, albumName, coverUrl, body, JmTaskStatusEnum.RUNNING);
+        JmTask task = new JmTask(aid, action, albumName, coverUrl, body, JmTaskStatusEnum.RUNNING, EventContext.capture());
         synchronized (lock) {
             task.startTime = System.currentTimeMillis();
             running.put(task.taskId, task);
@@ -336,7 +338,8 @@ public class JmTaskQueue {
             TaskResult result = null;
             try {
                 JmTaskContext.set(task);
-                result = task.body.run();
+                // 队列任务由常驻线程执行，按入队时保存的事件恢复日志上下文
+                result = EventContext.callWith(task.sourceEvent, task.body::run);
             } catch (Throwable t) {
                 log.error("JM任务执行异常 aid:{} action:{}", task.aid, task.action.getActionName(), t);
                 result = TaskResult.fail(task.action.getActionName() + "异常：" + t.getMessage());
@@ -434,6 +437,10 @@ public class JmTaskQueue {
         private final String aid;
         private final JmTaskAction action;
         private final TaskBody body;
+        /**
+         * 入队时的上报事件，用于工作线程恢复日志上下文
+         */
+        private final BaseEvent sourceEvent;
         private final long enqueueTime = System.currentTimeMillis();
         private final AtomicInteger imageDownloaded = new AtomicInteger(0);
 
@@ -449,13 +456,14 @@ public class JmTaskQueue {
         private volatile String chapterTitle;
         private volatile Integer imageTotal;
 
-        private JmTask(String aid, JmTaskAction action, String albumName, String coverUrl, TaskBody body, JmTaskStatusEnum status) {
+        private JmTask(String aid, JmTaskAction action, String albumName, String coverUrl, TaskBody body, JmTaskStatusEnum status, BaseEvent sourceEvent) {
             this.aid = aid;
             this.action = action;
             this.albumName = albumName;
             this.coverUrl = coverUrl;
             this.body = body;
             this.status = status;
+            this.sourceEvent = sourceEvent;
         }
 
         @Override

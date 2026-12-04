@@ -4,6 +4,7 @@ import com.kennycason.kumo.CollisionMode;
 import com.kennycason.kumo.Word;
 import com.kennycason.kumo.WordCloud;
 import com.kennycason.kumo.WordFrequency;
+import com.haruhi.botserver.shared.context.EventContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,7 +55,7 @@ public class ConcurrentWordCloud extends WordCloud {
         Set<Word> skippedWords = ConcurrentHashMap.newKeySet();
         AtomicInteger currentWord = new AtomicInteger(1);
 
-        try (ExecutorService executor = Executors.newFixedThreadPool(poolSize)) {
+        try (ExecutorService executor = EventContext.wrap(Executors.newFixedThreadPool(poolSize))) {
             List<Future<?>> futures = new ArrayList<>(words.size());
             for (Word word : words) {
                 Point point = this.wordStartStrategy.getStartingPoint(this.dimension, word);

@@ -20,6 +20,7 @@ import com.haruhi.botserver.features.ai.support.protocol.AiReplyParser;
 import com.haruhi.botserver.features.ai.support.protocol.AiReplySanitizer;
 import com.haruhi.botserver.infrastructure.concurrent.ThreadPoolUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -133,6 +134,8 @@ public class AiChatService {
             a.setHasImage(true);
         }
         target.setDirect(target.isDirect() || incoming.isDirect());
+        // 合并后按最新一条上报事件记录日志上下文
+        target.setSourceEvent(incoming.getSourceEvent());
         long now = System.currentTimeMillis();
         long debounce = AiChatSettings.debounceWaitMillis();
         long cap = target.getDeadline() > 0 ? target.getDeadline() : now + AiChatSettings.debounceMaxWaitMillis();
@@ -169,7 +172,8 @@ public class AiChatService {
                     queue.pending.pollFirst();
                 }
                 try {
-                    process(key, turn);
+                    // 同一会话worker会连续处理不同用户的消息，按轮次恢复上下文，避免日志串号
+                    EventContext.runWith(turn.getSourceEvent(), () -> process(key, turn));
                 } catch (Exception e) {
                     DbLog.error(BusinessModuleEnum.AI_CHAT, "处理AI会话轮次异常 key:{}", key.cacheKey(), e);
                 }
