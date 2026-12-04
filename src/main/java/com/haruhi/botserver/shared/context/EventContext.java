@@ -47,23 +47,34 @@ public final class EventContext {
         return HOLDER.get();
     }
 
-    public static void runWith(BaseEvent event, Runnable runnable) {
+    /**
+     * 临时切换上下文的作用域，close() 时还原切换前的值。
+     * 适合只在一段代码内需要事件上下文、又不想引入 lambda 的场景，保证日志调用方类名/方法名不变。
+     */
+    public interface Scope extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    /**
+     * 切换到指定事件上下文，返回的作用域关闭时自动还原
+     * 用法：try (EventContext.Scope ignored = EventContext.open(event)) { ... }
+     */
+    public static Scope open(BaseEvent event) {
         BaseEvent previous = HOLDER.get();
         set(event);
-        try {
+        return () -> set(previous);
+    }
+
+    public static void runWith(BaseEvent event, Runnable runnable) {
+        try (Scope ignored = open(event)) {
             runnable.run();
-        } finally {
-            set(previous);
         }
     }
 
     public static <T> T callWith(BaseEvent event, Supplier<T> supplier) {
-        BaseEvent previous = HOLDER.get();
-        set(event);
-        try {
+        try (Scope ignored = open(event)) {
             return supplier.get();
-        } finally {
-            set(previous);
         }
     }
 

@@ -70,12 +70,8 @@ public class BotWsHandler extends TextWebSocketHandler {
             // 解析失败时没有具体事件对象，用原始payload兜底设置上下文，dblog仍能记录raw_msg
             BaseEvent context = new BaseEvent();
             context.setRawMsg(s);
-            BaseEvent previous = EventContext.get();
-            EventContext.set(context);
-            try {
+            try (EventContext.Scope ignored = EventContext.open(context)) {
                 DbLog.error(BusinessModuleEnum.BOT_WS,"解析payload异常",e);
-            } finally {
-                EventContext.set(previous);
             }
         }
     }

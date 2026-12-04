@@ -237,10 +237,13 @@ public class JmTaskQueue {
             pruneLocked();
         }
         String message = "【JM" + task.aid + "】" + task.action.getActionName() + "已取消";
-        try {
-            task.body.onCancelled(message);
-        } catch (Exception e) {
-            log.error("JM任务取消回调异常 taskId:{}", taskId, e);
+        // 取消回调同样按任务入队时的事件恢复上下文
+        try (EventContext.Scope ignored = EventContext.open(task.sourceEvent)) {
+            try {
+                task.body.onCancelled(message);
+            } catch (Exception e) {
+                log.error("JM任务取消回调异常 taskId:{}", taskId, e);
+            }
         }
         notifyChange();
         return true;
@@ -341,8 +344,11 @@ public class JmTaskQueue {
                 // 队列任务由常驻线程执行，按入队时保存的事件恢复日志上下文
                 result = EventContext.callWith(task.sourceEvent, task.body::run);
             } catch (Throwable t) {
-                log.error("JM任务执行异常 aid:{} action:{}", task.aid, task.action.getActionName(), t);
                 result = TaskResult.fail(task.action.getActionName() + "异常：" + t.getMessage());
+                // 异常日志同样带上任务的事件上下文
+                try (EventContext.Scope ignored = EventContext.open(task.sourceEvent)) {
+                    log.error("JM任务执行异常 aid:{} action:{}", task.aid, task.action.getActionName(), t);
+                }
             } finally {
                 JmTaskContext.clear();
             }
@@ -352,10 +358,13 @@ public class JmTaskQueue {
     }
 
     private void notifyComplete(JmTask task, TaskResult result) {
-        try {
-            task.body.complete(result);
-        } catch (Exception e) {
-            log.error("JM任务完成回调异常 taskId:{}", task.taskId, e);
+        // 完成回调（发送结果、上传文件等）在run之外的线程执行，同样需要恢复任务的事件上下文
+        try (EventContext.Scope ignored = EventContext.open(task.sourceEvent)) {
+            try {
+                task.body.complete(result);
+            } catch (Exception e) {
+                log.error("JM任务完成回调异常 taskId:{}", task.taskId, e);
+            }
         }
     }
 

@@ -175,7 +175,10 @@ public class AiChatService {
                     // 同一会话worker会连续处理不同用户的消息，按轮次恢复上下文，避免日志串号
                     EventContext.runWith(turn.getSourceEvent(), () -> process(key, turn));
                 } catch (Exception e) {
-                    DbLog.error(BusinessModuleEnum.AI_CHAT, "处理AI会话轮次异常 key:{}", key.cacheKey(), e);
+                    // runWith已将上下文还原为worker创建时的消息，这里按失败轮次重新设置
+                    try (EventContext.Scope ignored = EventContext.open(turn.getSourceEvent())) {
+                        DbLog.error(BusinessModuleEnum.AI_CHAT, "处理AI会话轮次异常 key:{}", key.cacheKey(), e);
+                    }
                 }
             }
         } catch (Exception e) {
