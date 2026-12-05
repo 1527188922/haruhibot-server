@@ -407,14 +407,8 @@ public class BaiduExpressService {
     /**
      * 接口票据，字段均为URL编码后的原始值
      */
-    private static final class Ticket {
-        private final String queryFromSrcid;
-        private final String tokenV2;
+    private record Ticket(String queryFromSrcid, String tokenV2) {
 
-        private Ticket(String queryFromSrcid, String tokenV2) {
-            this.queryFromSrcid = queryFromSrcid;
-            this.tokenV2 = tokenV2;
-        }
     }
 
     /**
@@ -423,6 +417,6 @@ public class BaiduExpressService {
      * @param detailUrl         详情接口地址，已带 query_from_srcid 与 tokenV2
      * @param officialQueryUrls 只能跳官网查询的快递公司：code -> 官方查询地址
      */
-        private record Card(String detailUrl, Map<String, String> officialQueryUrls) {
+    private record Card(String detailUrl, Map<String, String> officialQueryUrls) {
     }
 }
