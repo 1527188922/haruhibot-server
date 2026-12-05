@@ -232,10 +232,14 @@ public class ExpressQueryHandler implements IAllMessageHandler {
     }
 
     /**
-     * 官网查询地址拼单号：末尾是 = 或以smartapps小程序地址结尾的直接拼，否则用 / 连接（与百度卡片一致）
+     * 官网查询地址拼单号：
+     * 末尾是 = 或以smartapps小程序地址结尾的直接拼；否则用 / 连接，url已带 / 时不重复添加（与百度卡片一致）
      */
     private static String appendTrackingNo(String url, String nu) {
-        return url.contains("smartapps") || url.endsWith("=") ? url + nu : url + "/" + nu;
+        if (url.contains("smartapps") || url.endsWith("=")) {
+            return url + nu;
+        }
+        return url.endsWith("/") ? url + nu : url + "/" + nu;
     }
 
     private void reply(Bot bot, Message message, String text) {

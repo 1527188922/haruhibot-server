@@ -418,7 +418,7 @@ public class HtmlToImageUtils {
 //                Duration.ofMinutes(3).toMillis());
 
         String s = FileUtil.readString(new File(
-                com.haruhi.botserver.shared.util.FileUtil.getTemplateDir() + File.separator + "test3.html"
+                com.haruhi.botserver.shared.util.FileUtil.getTemplateDir() + File.separator + "test1.html"
         ), StandardCharsets.UTF_8);
         HashMap<String, Object> param = new HashMap<>();
         param.put("imgurl", " ");
