@@ -1,7 +1,24 @@
 <template>
   <div id="BilibiliSubscribe">
     <basic-container>
-      <el-alert v-if="jobInfo" class="job-alert" :type="jobAlert.type" :title="jobAlert.title"
+      <div class="job-bar">
+        <div class="job-bar__main">
+          <span class="job-bar__title">BILIBILI 直播推送定时任务</span>
+          <el-tag v-if="jobInfo" size="mini" :type="jobInfo.enable ? 'success' : 'info'" effect="plain">
+            {{ jobInfo.enable ? '已开启' : '已关闭' }}
+          </el-tag>
+          <span v-if="jobInfo && jobInfo.enable && jobInfo.cron" class="job-bar__cron">cron：{{ jobInfo.cron }}</span>
+          <span class="job-bar__key">job.properties · job.bilibiliLive.enable</span>
+        </div>
+        <div class="job-bar__ops">
+          <el-switch v-model="jobEnabled"
+                     :loading="jobSwitchLoading"
+                     :disabled="jobSwitchLoading"
+                     @change="changeJobEnable"></el-switch>
+          <el-button size="mini" plain icon="el-icon-setting" @click="openJobConfig">详细配置</el-button>
+        </div>
+      </div>
+      <el-alert v-if="jobAlert" class="job-alert" :type="jobAlert.type" :title="jobAlert.title"
                 :description="jobAlert.description" :closable="false" show-icon></el-alert>
       <el-row>
         <query-form :model="queryFormObj" inline ref="queryForm" size="small">
@@ -205,6 +222,7 @@ import EditDialog from "./edit-dialog.vue";
 import TargetDialog from "./target-dialog.vue";
 import {search as searchApi, update as updateApi, updateTargets, deleteBatch, jobInfo as jobInfoApi}
   from "@/api/bilibili-subscribe";
+import {save as saveConfig} from "@/api/config";
 import {parseIds} from "@/util/bili-subscribe";
 
 export default {
@@ -222,6 +240,8 @@ export default {
       nowTs: Math.floor(Date.now() / 1000),
       timer:null,
       jobInfo:null,
+      jobEnabled:false,
+      jobSwitchLoading:false,
       statusOptions:[
         {label:'启用',value:1},
         {label:'禁用',value:0}
@@ -243,13 +263,13 @@ export default {
     jobAlert(){
       const info = this.jobInfo
       if(!info){
-        return {type:'info', title:'', description:''}
+        return null
       }
       if(!info.enable){
         return {
           type:'warning',
           title:'BILIBILI直播推送定时任务未开启',
-          description:'配置 job.bilibiliLive.enable 未设置为 1，订阅不会推送开播/下播消息'
+          description:'订阅不会推送开播/下播消息，可使用上方开关直接开启'
         }
       }
       if(!info.registered){
@@ -259,11 +279,7 @@ export default {
           description:'配置 job.bilibiliLive.enable = 1，但定时任务未注册到调度器，请检查启动日志'
         }
       }
-      return {
-        type:'success',
-        title:'BILIBILI直播推送定时任务已开启',
-        description: info.cron ? `cron表达式：${info.cron}` : '未配置cron表达式(job.bilibiliLive.cron)'
-      }
+      return null
     }
   },
   mounted() {
@@ -311,6 +327,35 @@ export default {
           return
         }
         this.jobInfo = data
+        this.jobEnabled = !!(data && data.enable)
+      })
+    },
+    /** 直接切换 job.properties 的 job.bilibiliLive.enable 定时任务开关 */
+    changeJobEnable(value){
+      this.jobSwitchLoading = true
+      saveConfig({
+        key:'job.bilibiliLive.enable',
+        fileName:'job.properties',
+        value: value ? 'true' : 'false'
+      }).then(({data:{code,message}})=>{
+        if(code !== 200){
+          this.jobEnabled = !value
+          return this.$message.error(message)
+        }
+        this.$message.success(message)
+        this.loadJobInfo()
+      }).catch(e=>{
+        this.jobEnabled = !value
+        this.$message.error(e.message)
+      }).finally(()=>{
+        this.jobSwitchLoading = false
+      })
+    },
+    /** 跳转到配置管理并定位 job.bilibiliLive.enable */
+    openJobConfig(){
+      this.$router.push({
+        path:'/system/config',
+        query:{file:'job.properties', key:'job.bilibiliLive.enable'}
       })
     },
     targetTitle(t, type){
@@ -474,6 +519,44 @@ export default {
   .mobile-record .target-chip { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
   .job-alert{
     margin-bottom: 10px;
+  }
+  .job-bar{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    background: #f5f7fa;
+    border: 1px solid #ebeef5;
+    border-radius: 4px;
+
+    &__main{
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+    &__title{
+      font-size: 13px;
+      font-weight: 600;
+      color: #303133;
+    }
+    &__cron{
+      font-size: 12px;
+      color: #909399;
+    }
+    &__key{
+      font-size: 11px;
+      color: #a8abb2;
+    }
+    &__ops{
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
   }
   .switch-line{
     display: flex;

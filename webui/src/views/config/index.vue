@@ -146,7 +146,6 @@
 import {
   list as listApi,
   fileContent as fileContentApi,
-  save as saveApi,
   batchSave as batchSaveApi,
   reset as resetApi,
   refresh as refreshApi,
@@ -169,6 +168,10 @@ export default {
       allLoading: false,
       // 移动端文件列表抽屉；桌面端恒为 false（文件列表常驻左侧）
       mobileAsideOpen: false,
+      // 深链定位：?file=xxx.properties&key=xxx 时高亮的配置项
+      focusKey: '',
+      focusTimer: null,
+      appliedDeepLink: '',
       fileDialog: {
         visible: false,
         title: '',
@@ -187,6 +190,26 @@ export default {
   mounted() {
     this.load()
   },
+  activated() {
+    // keep-alive：从其他页面带参数跳转过来时重新定位
+    if (this.files.length) {
+      this.applyDeepLink()
+    }
+  },
+  deactivated() {
+    this.appliedDeepLink = ''
+    this.clearFocus()
+  },
+  beforeDestroy() {
+    this.clearFocusTimer()
+  },
+  watch: {
+    '$route.query'() {
+      if (this.files.length) {
+        this.applyDeepLink()
+      }
+    }
+  },
   methods: {
     load(keepFile) {
       this.tableLoading = true
@@ -195,15 +218,83 @@ export default {
           return this.$message.error(message)
         }
         this.files = data || []
+        const link = this.deepLink()
         const target = keepFile
           ? this.files.find(e => e.fileName === keepFile)
-          : (this.current && this.files.find(e => e.fileName === this.current.fileName)) || this.files[0]
+          : (link && this.files.find(e => e.fileName === link.file))
+            || (this.current && this.files.find(e => e.fileName === this.current.fileName))
+            || this.files[0]
         this.selectFile(target, true)
+        this.applyDeepLink()
       }).catch(e => {
         this.$message.error(e.message)
       }).finally(() => {
         this.tableLoading = false
       })
+    },
+
+    // ==================== 深链定位 ====================
+    /** 路由上的定位参数（?file=xxx.properties&key=xxx），没有 file 时返回 null */
+    deepLink() {
+      const query = this.$route.query || {}
+      if (!query.file) {
+        return null
+      }
+      return {
+        file: String(query.file),
+        key: query.key ? String(query.key) : ''
+      }
+    },
+    /** 切到目标文件并高亮、滚动到目标配置项 */
+    applyDeepLink() {
+      const link = this.deepLink()
+      if (!link) {
+        return
+      }
+      const signature = link.file + '|' + link.key
+      if (signature === this.appliedDeepLink) {
+        return
+      }
+      const file = this.files.find(e => e.fileName === link.file)
+      if (!file) {
+        return
+      }
+      this.appliedDeepLink = signature
+      if (!this.current || this.current.fileName !== file.fileName) {
+        this.selectFile(file)
+      }
+      this.focusKey = link.key
+      this.startFocusTimer()
+      // 等表格/卡片渲染完成后再滚动
+      this.$nextTick(() => {
+        setTimeout(() => this.scrollToFocused(), 60)
+      })
+    },
+    scrollToFocused() {
+      if (!this.focusKey) {
+        return
+      }
+      const el = this.$el.querySelector('.config-row--focus, .config-item--focus')
+      if (el && el.scrollIntoView) {
+        el.scrollIntoView({block: 'center', behavior: 'smooth'})
+      }
+    },
+    startFocusTimer() {
+      this.clearFocusTimer()
+      this.focusTimer = setTimeout(() => {
+        this.focusKey = ''
+        this.focusTimer = null
+      }, 5000)
+    },
+    clearFocusTimer() {
+      if (this.focusTimer) {
+        clearTimeout(this.focusTimer)
+        this.focusTimer = null
+      }
+    },
+    clearFocus() {
+      this.clearFocusTimer()
+      this.focusKey = ''
     },
 
     // ==================== 文件切换 ====================
@@ -252,11 +343,25 @@ export default {
       row.dirty = row.editValue !== row.originValue
     },
     rowClass({row}) {
-      return row.dirty ? 'config-row--dirty' : ''
+      const classes = []
+      if (row.dirty) {
+        classes.push('config-row--dirty')
+      }
+      if (this.focusKey && row.key === this.focusKey) {
+        classes.push('config-row--focus')
+      }
+      return classes.join(' ')
     },
-    /** 移动端卡片：未保存的配置项整卡高亮，与表格的 config-row--dirty 对齐 */
+    /** 移动端卡片：未保存/深链定位的配置项整卡高亮，与表格的 config-row--dirty 对齐 */
     dirtyRowClass(row) {
-      return row.dirty ? 'config-item--dirty' : ''
+      const classes = []
+      if (row.dirty) {
+        classes.push('config-item--dirty')
+      }
+      if (this.focusKey && row.key === this.focusKey) {
+        classes.push('config-item--focus')
+      }
+      return classes.join(' ')
     },
     itemSourceText(row) {
       return row.source === 'FILE' ? '来自' + this.current.fileName : '默认值'
@@ -412,6 +517,21 @@ export default {
 .config-manage ::v-deep .mobile-record.config-item--dirty {
   border-color: #f0c78a;
   background: #fdf6ec;
+}
+
+// 深链定位（?file=&key=）的配置项高亮，放在 dirty 之后保证定位项优先显示
+.config-manage ::v-deep .config-row--focus {
+  background: #ecf5ff !important;
+
+  td {
+    background: #ecf5ff !important;
+  }
+}
+
+.config-manage ::v-deep .mobile-record.config-item--focus {
+  border-color: #409eff;
+  background: #ecf5ff;
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, .15);
 }
 
 .aside-title {

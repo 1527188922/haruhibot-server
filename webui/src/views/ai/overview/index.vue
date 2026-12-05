@@ -6,7 +6,17 @@
           <div class="page-title">AI 概览</div>
           <div class="page-desc">今日用量、运行状态与账户余额</div>
         </div>
-        <el-button size="small" icon="el-icon-refresh" :loading="loading || usageLoading" @click="refresh">刷新</el-button>
+        <div class="page-actions">
+          <div class="master-switch">
+            <span class="master-switch__label">AI 聊天总开关</span>
+            <el-switch v-model="enabled"
+                       :loading="switchLoading"
+                       :disabled="switchLoading"
+                       @change="changeEnabled"></el-switch>
+          </div>
+          <el-button size="small" icon="el-icon-setting" @click="openConfig">详细配置</el-button>
+          <el-button size="small" icon="el-icon-refresh" :loading="loading || usageLoading" @click="refresh">刷新</el-button>
+        </div>
       </div>
 
       <el-alert v-if="!runtime.enabled"
@@ -15,7 +25,7 @@
                 :closable="false"
                 show-icon
                 class="page-alert">
-        <div slot="default">当前不会接管群聊/私聊。可前往「系统管理 → 配置管理 → ai.properties」开启。</div>
+        <div slot="default">当前不会接管群聊/私聊。可直接使用右上角开关开启，或前往「系统管理 → 配置管理 → ai.properties」调整。</div>
       </el-alert>
 
       <div class="stat-grid">
@@ -204,6 +214,7 @@
 
 <script>
 import { overview, usageTrend, usageBreakdown } from '@/api/ai';
+import { save as saveConfig } from '@/api/config';
 import { sessionAvatarUrl } from '@/util/avatar';
 
 export default {
@@ -212,6 +223,9 @@ export default {
     return {
       loading: false,
       usageLoading: false,
+      switchLoading: false,
+      enabled: false,
+      firstActivated: true,
       rangeDays: 7,
       rankScene: 'group',
       data: {
@@ -315,6 +329,14 @@ export default {
     this.load();
     this.loadUsage();
   },
+  activated() {
+    // 页面被keep-alive缓存，重新进入时同步总开关状态
+    if (this.firstActivated) {
+      this.firstActivated = false;
+      return;
+    }
+    this.load();
+  },
   methods: {
     refresh() {
       this.load();
@@ -327,10 +349,39 @@ export default {
           return this.$message.error(message || '加载失败');
         }
         this.data = data || { today: {}, runtime: {}, balance: {} };
+        this.enabled = !!this.runtime.enabled;
       }).catch(() => {
         this.$message.error('加载 AI 概览失败');
       }).finally(() => {
         this.loading = false;
+      });
+    },
+    /** 直接切换 ai.properties 的 ds.chat.enable 总开关 */
+    changeEnabled(value) {
+      this.switchLoading = true;
+      saveConfig({
+        key: 'ds.chat.enable',
+        fileName: 'ai.properties',
+        value: value ? 'true' : 'false'
+      }).then(({ data: { code, message } }) => {
+        if (code !== 200) {
+          this.enabled = !value;
+          return this.$message.error(message || '保存失败');
+        }
+        this.$message.success(message || '保存成功');
+        this.load();
+      }).catch(() => {
+        this.enabled = !value;
+        this.$message.error('保存 AI 聊天总开关失败');
+      }).finally(() => {
+        this.switchLoading = false;
+      });
+    },
+    /** 跳转到配置管理并定位 ds.chat.enable */
+    openConfig() {
+      this.$router.push({
+        path: '/system/config',
+        query: { file: 'ai.properties', key: 'ds.chat.enable' }
       });
     },
     loadUsage() {
@@ -384,6 +435,26 @@ export default {
     margin-top: 4px;
     font-size: 12px;
     color: #909399;
+  }
+
+  .page-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .master-switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 4px;
+    font-size: 13px;
+    color: #606266;
+  }
+
+  .master-switch__label {
+    white-space: nowrap;
   }
 
   .page-alert {
@@ -554,6 +625,11 @@ export default {
   }
 
   @media (max-width: 768px) {
+    .page-header {
+      flex-wrap: wrap;
+      row-gap: 10px;
+    }
+
     .stat-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
