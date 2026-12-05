@@ -1,7 +1,9 @@
 package com.haruhi.botserver.features.ai.handler;
 
+import com.haruhi.botserver.bot.handler.DebounceParam;
 import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 
+import com.haruhi.botserver.bot.handler.IDebounceable;
 import com.haruhi.botserver.configuration.service.Configs;
 
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
@@ -20,6 +22,7 @@ import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.util.MatchResult;
 import com.haruhi.botserver.bot.session.Bot;
 import com.simplerobot.modules.utils.KQCodeUtils;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -38,13 +41,30 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 @Component
-public class QingyunkeChatHandler implements IAllMessageHandler {
+@RequiredArgsConstructor
+public class QingyunkeChatHandler implements IAllMessageHandler, IDebounceable<Message> {
+
+    /**
+     * 防抖窗口（毫秒）
+     */
+    private static final long DEBOUNCE_WINDOW_MILLIS = 1000L;
 
     private final AiScopeService aiScopeService;
 
-    public QingyunkeChatHandler(AiScopeService aiScopeService) {
-        this.aiScopeService = aiScopeService;
+
+    @Override
+    public DebounceParam debounceParam(Message event) {
+        if (event == null || event.getUserId() == null) {
+            return null;
+        }
+        // 群消息：群号:用户号:机器人号
+        // 私聊：用户号:机器人号
+        String key = event.isGroupMsg()
+                ? event.getGroupId() + ":" + event.getUserId() + ":" + event.getSelfId()
+                : event.getUserId() + ":" + event.getSelfId();
+        return new DebounceParam(key, DEBOUNCE_WINDOW_MILLIS);
     }
+
 
     @Override
     public int weight() {
