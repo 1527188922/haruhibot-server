@@ -1,0 +1,329 @@
+package com.haruhi.botserver.features.express.service;
+
+import cn.hutool.core.util.URLUtil;
+import cn.hutool.http.HttpRequest;
+import cn.hutool.http.HttpResponse;
+import cn.hutool.http.HttpUtil;
+import com.alibaba.fastjson.JSONObject;
+import com.haruhi.botserver.features.express.client.model.baidu.ExpressCompanyResp;
+import com.haruhi.botserver.features.express.client.model.baidu.ExpressDetailResp;
+import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 百度快递查询接口封装
+ * <p>
+ * 接口流程：
+ * <ol>
+ *     <li>{@code get_com?num=单号} 识别快递公司，返回的 company 直接作为下一步的 com 入参</li>
+ *     <li>{@code get_detail?query_from_srcid=&tokenV2=&appid=4001&nu=&com=} 查询物流详情</li>
+ * </ol>
+ * 其中 query_from_srcid、tokenV2 是百度搜索页服务端渲染快递卡片时下发的票据，
+ * 无法在客户端计算，只能从搜索结果页 HTML 的 clickDetailUrl 里解析，见 {@link #refreshTicket()}。
+ * 首次请求使用代码里写死的票据，票据过期时会自动匿名刷新后重试，不需要任何配置。
+ */
+@Service
+public class BaiduExpressService {
+
+    private static final int TIMEOUT_MILLIS = 10 * 1000;
+    private static final int SEARCH_TIMEOUT_MILLIS = 15 * 1000;
+    /**
+     * 搜索页请求头完全对齐浏览器（Edge 158）：实测这套头匿名请求可以稳定命中快递卡片，
+     * 其中 Accept 是硬性门槛（缺了会被302到安全验证页），sec-ch-ua / Sec-Fetch-* 用于伪装成真实导航
+     */
+    private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0";
+    private static final String ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,"
+            + "image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
+    private static final String ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6";
+    private static final String SEC_CH_UA = "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Microsoft Edge\";v=\"158\"";
+    /**
+     * 匿名刷新票据的最大尝试次数。
+     * 百度并非每次都下发快递卡片（实测单次成功率约40%，同一IP连续请求时更低），
+     * 属于每请求随机的服务端分流，所以多试几次：4次约能把成功率提到85%以上
+     */
+    private static final int REFRESH_MAX_ATTEMPTS = 4;
+    /** 重试间隔 */
+    private static final long REFRESH_RETRY_INTERVAL_MILLIS = 2500;
+    /** 刷新失败后的冷却时间，避免票据过期时每个查询都去请求百度、把频率风控越踩越深 */
+    private static final long REFRESH_FAIL_COOLDOWN_MILLIS = 5 * 60 * 1000;
+
+    private static final String GET_COM_URL = "https://alayn.baidu.com/express/appdetail/get_com?num=";
+    private static final String GET_DETAIL_URL = "https://alayn.baidu.com/express/appdetail/get_detail";
+
+    /** 用于解析票据的百度搜索结果页 */
+    private static final String SEARCH_URL = "https://www.baidu.com/s?wd=%E6%9F%A5%E5%BF%AB%E9%80%92";
+    /** 初始票据：首次请求直接使用，刷新成功后会被解析到的新值覆盖 */
+    private static final String DEFAULT_QUERY_FROM_SRCID = "51151";
+    private static final String DEFAULT_TOKEN_V2 =
+            "ZRWg4JT249XdlNCy%2FnesThJ2H3zwyjr%2FBXnN9LZ2AQdO0IHp3GwAFq2wBy2038D%2F";
+
+    /**
+     * 详情接口只校验cookie中存在非空的BAIDUID，不校验其值（实测伪造值同样放行），
+     * 因此固定使用占位值，避免把搜索页的真实cookie带到业务接口上
+     */
+    private static final String DETAIL_COOKIE = "BAIDUID=0123456789ABCDEF0123456789ABCDEF";
+
+    /** 搜索页快递卡片数据块中的详情地址，形如 "clickDetailUrl":"https://alayn...&tokenV2=xxx" */
+    private static final Pattern CLICK_DETAIL_URL = Pattern.compile("\"clickDetailUrl\":\"([^\"]+)\"");
+
+    /** 票据过期时接口返回的msg关键字 */
+    private static final String MSG_EXPIRED = "过期";
+
+    private volatile Ticket ticket;
+    /** 上次刷新失败的时间戳，用于失败冷却 */
+    private volatile long lastRefreshFailAt;
+
+    /**
+     * 根据单号识别快递公司
+     *
+     * @return 快递公司code（如yunda、zhongtong），识别不出返回null
+     */
+    public String queryCompany(String nu) {
+        String url = GET_COM_URL + URLUtil.encode(nu);
+        try (HttpResponse response = HttpUtil.createGet(url)
+                .header("User-Agent", USER_AGENT)
+                .timeout(TIMEOUT_MILLIS)
+                .execute()) {
+            String body = response.body();
+            ExpressCompanyResp resp = JSONObject.parseObject(body, ExpressCompanyResp.class);
+            if (resp == null || !Integer.valueOf(0).equals(resp.getCode()) || resp.getData() == null) {
+                DbLog.warn(BusinessModuleEnum.EXPRESS, "识别快递公司失败 nu:{} body:{}",
+                        nu, StringUtils.abbreviate(body, 200));
+                return null;
+            }
+            return StringUtils.trimToNull(resp.getData().getCompany());
+        } catch (Exception e) {
+            DbLog.error(BusinessModuleEnum.EXPRESS, "识别快递公司异常 nu:" + nu, e);
+            return null;
+        }
+    }
+
+    /**
+     * 查询物流详情，票据过期时自动刷新一次并重试
+     *
+     * @return 接口响应，网络异常或响应无法解析时返回null
+     */
+    public ExpressDetailResp queryDetail(String nu, String com) {
+        ExpressDetailResp resp = requestDetail(nu, com, currentTicket());
+        if (resp != null && isTicketExpired(resp) && refreshTicket()) {
+            resp = requestDetail(nu, com, currentTicket());
+        }
+        return resp;
+    }
+
+    /**
+     * 从百度搜索结果页重新解析 query_from_srcid 与 tokenV2
+     * <p>
+     * 不需要cookie：百度这个卡片对匿名用户就开放（和人工打开百度搜索"查快递"一致），
+     * 请求头与浏览器一致即可拿到卡片。
+     * <p>
+     * 百度对同一IP的高频请求会不下发卡片（页面正常返回但里面没有快递卡片），所以这里做了少量重试；
+     * 正常情况下低频调用（票据过期才刷新）首次即可成功。
+     *
+     * @return 是否刷新成功
+     */
+    public synchronized boolean refreshTicket() {
+        if (System.currentTimeMillis() - lastRefreshFailAt < REFRESH_FAIL_COOLDOWN_MILLIS) {
+            DbLog.warn(BusinessModuleEnum.EXPRESS, "上次刷新票据失败，冷却中（{}分钟），跳过本次刷新",
+                    REFRESH_FAIL_COOLDOWN_MILLIS / 60000);
+            return false;
+        }
+        for (int attempt = 0; attempt < REFRESH_MAX_ATTEMPTS; attempt++) {
+            if (attempt > 0) {
+                try {
+                    Thread.sleep(REFRESH_RETRY_INTERVAL_MILLIS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            String detailUrl = requestClickDetailUrl();
+            if (detailUrl == null) {
+                continue;
+            }
+            String queryFromSrcid = rawQueryParam(detailUrl, "query_from_srcid");
+            String tokenV2 = rawQueryParam(detailUrl, "tokenV2");
+            if (StringUtils.isAnyBlank(queryFromSrcid, tokenV2)) {
+                DbLog.warn(BusinessModuleEnum.EXPRESS, "刷新快递票据失败：未解析出票据字段 {}",
+                        StringUtils.abbreviate(detailUrl, 200));
+                continue;
+            }
+            this.ticket = new Ticket(queryFromSrcid, tokenV2);
+            this.lastRefreshFailAt = 0;
+            DbLog.info(BusinessModuleEnum.EXPRESS, "刷新快递票据成功 query_from_srcid:{} 第{}次尝试",
+                    queryFromSrcid, attempt + 1);
+            return true;
+        }
+        this.lastRefreshFailAt = System.currentTimeMillis();
+        DbLog.warn(BusinessModuleEnum.EXPRESS, "刷新快递票据失败：{}次尝试均未拿到快递卡片", REFRESH_MAX_ATTEMPTS);
+        return false;
+    }
+
+    /**
+     * 请求百度搜索页并取出快递卡片的详情地址
+     *
+     * @return clickDetailUrl，未下发卡片或请求异常返回null
+     */
+    private String requestClickDetailUrl() {
+        HttpRequest request = HttpUtil.createGet(SEARCH_URL)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", ACCEPT)
+                .header("Accept-Language", ACCEPT_LANGUAGE)
+                .header("Cache-Control", "max-age=0")
+                .header("Connection", "keep-alive")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Site", "none")
+                .header("Sec-Fetch-User", "?1")
+                .header("Upgrade-Insecure-Requests", "1")
+                .header("sec-ch-ua", SEC_CH_UA)
+                .header("sec-ch-ua-mobile", "?0")
+                .header("sec-ch-ua-platform", "\"Windows\"")
+                .timeout(SEARCH_TIMEOUT_MILLIS);
+        try (HttpResponse response = request.execute()) {
+            String html = response.body();
+            Matcher matcher = CLICK_DETAIL_URL.matcher(StringUtils.defaultString(html));
+            if (!matcher.find()) {
+                DbLog.warn(BusinessModuleEnum.EXPRESS, "搜索页未下发快递卡片，页面长度:{}", html == null ? 0 : html.length());
+                return null;
+            }
+            return matcher.group(1).replace("&amp;", "&");
+        } catch (Exception e) {
+            DbLog.error(BusinessModuleEnum.EXPRESS, "请求百度搜索页异常", e);
+            return null;
+        }
+    }
+
+    private ExpressDetailResp requestDetail(String nu, String com, Ticket ticket) {
+        String url = GET_DETAIL_URL
+                + "?query_from_srcid=" + ticket.queryFromSrcid
+                + "&tokenV2=" + ticket.tokenV2
+                + "&appid=4001"
+                + "&nu=" + URLUtil.encode(nu)
+                + "&com=" + URLUtil.encode(com);
+        try (HttpResponse response = HttpUtil.createGet(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Cookie", DETAIL_COOKIE)
+                .timeout(TIMEOUT_MILLIS)
+                .execute()) {
+            String body = response.body();
+            ExpressDetailResp resp = JSONObject.parseObject(body, ExpressDetailResp.class);
+            if (resp == null) {
+                DbLog.warn(BusinessModuleEnum.EXPRESS, "查询物流详情返回空 nu:{} body:{}",
+                        nu, StringUtils.abbreviate(body, 200));
+            }
+            return resp;
+        } catch (Exception e) {
+            DbLog.error(BusinessModuleEnum.EXPRESS, "查询物流详情异常 nu:" + nu, e);
+            return null;
+        }
+    }
+
+    private Ticket currentTicket() {
+        Ticket current = this.ticket;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (this.ticket == null) {
+                this.ticket = new Ticket(DEFAULT_QUERY_FROM_SRCID, DEFAULT_TOKEN_V2);
+            }
+            return this.ticket;
+        }
+    }
+
+    private boolean isTicketExpired(ExpressDetailResp resp) {
+        return "-3".equals(resp.getStatus()) && StringUtils.contains(resp.getMsg(), MSG_EXPIRED);
+    }
+
+    /**
+     * 取url中参数的原始值（保持原有的URL编码，不解码，避免二次编码）
+     */
+    private static String rawQueryParam(String url, String name) {
+        String flag = name + "=";
+        int start = url.indexOf(flag);
+        if (start < 0) {
+            return null;
+        }
+        start += flag.length();
+        int end = url.indexOf('&', start);
+        return end < 0 ? url.substring(start) : url.substring(start, end);
+    }
+
+    /**
+     * 本地联调：跑一遍「刷新票据 -> 识别快递公司 -> 查询物流详情」
+     * <p>
+     * 用法：
+     * <pre>
+     * java com.haruhi.botserver.features.express.service.BaiduExpressService              使用配置里的票据
+     * java ...BaiduExpressService refresh                                  先匿名刷新票据再查
+     * java ...BaiduExpressService 435470336917036                          指定单号
+     * java ...BaiduExpressService refresh 435470336917036                  刷新票据并指定单号
+     * </pre>
+     */
+    public static void main(String[] args) {
+        boolean refresh = args.length > 0 && "refresh".equalsIgnoreCase(args[0]);
+        String nu = args.length > (refresh ? 1 : 0) ? args[refresh ? 1 : 0] : "435470336917036";
+        BaiduExpressService service = new BaiduExpressService();
+
+        System.out.println("默认query_from_srcid = " + DEFAULT_QUERY_FROM_SRCID);
+        System.out.println("默认tokenV2          = " + DEFAULT_TOKEN_V2);
+
+        if (refresh) {
+            long start = System.currentTimeMillis();
+            boolean success = service.refreshTicket();
+            System.out.println("refreshTicket = " + success + "，耗时" + (System.currentTimeMillis() - start) + "ms");
+            if (!success) {
+                return;
+            }
+        }
+
+        String com = service.queryCompany(nu);
+        System.out.println("queryCompany(" + nu + ") = " + com);
+        if (StringUtils.isBlank(com)) {
+            System.out.println("未识别到快递公司，结束");
+            return;
+        }
+
+        ExpressDetailResp resp = service.queryDetail(nu, com);
+        if (resp == null) {
+            System.out.println("queryDetail 返回 null");
+            return;
+        }
+        System.out.println("status = " + resp.getStatus() + ", msg = " + resp.getMsg());
+
+        List<ExpressDetailResp.ContextItem> context = resp.getData() == null ? null : resp.getData().getContext();
+        if (context == null || context.isEmpty()) {
+            System.out.println("无物流信息");
+            return;
+        }
+        System.out.println("共 " + context.size() + " 条物流信息：");
+        for (int i = 0; i < context.size(); i++) {
+            ExpressDetailResp.ContextItem item = context.get(i);
+            String time = item.getTime() == null ? ""
+                    : DateTimeUtil.dateTimeFormat(item.getTime() * 1000, DateTimeUtil.PatternEnum.yyyyMMddHHmmss);
+            System.out.println((i + 1) + ". " + time + " " + item.getDesc());
+        }
+    }
+
+    /**
+     * 接口票据，字段均为URL编码后的原始值
+     */
+    private static final class Ticket {
+        private final String queryFromSrcid;
+        private final String tokenV2;
+
+        private Ticket(String queryFromSrcid, String tokenV2) {
+            this.queryFromSrcid = queryFromSrcid;
+            this.tokenV2 = tokenV2;
+        }
+    }
+}

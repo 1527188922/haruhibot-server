@@ -31,6 +31,7 @@ public enum RegexEnum {
     GROUP_DISABLE_FUNCTION("群禁用功能|群关闭功能"),
     GROUP_ENABLE_FUNCTION("群开启功能|群启用功能"),
     SEE_TODAY_NEWS("今日新闻|今日要闻|看新闻|今日热点"),
+    EXPRESS_QUERY("查快递|查询快递|快递查询"),
     UN_SUBSCRIBE_NEWS("取消订阅新闻"),
     GAME_RUSSIAN_ROULETTE("发起俄罗斯轮盘|发起俄罗斯转盘"),
     MUSIC_CARD("点歌 "),

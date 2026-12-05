@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>快递查询</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #f4f6f8;
+            color: #1f2329;
+            font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+        }
+
+        .page {
+            width: 1000px;
+            min-height: 100vh;
+            padding: 34px 42px 40px;
+            background:
+                    linear-gradient(135deg, rgba(24, 144, 255, 0.10), transparent 45%),
+                    #ffffff;
+        }
+
+        .header {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #1f2329;
+        }
+
+        .company {
+            font-size: 34px;
+            font-weight: 800;
+            line-height: 1.2;
+        }
+
+        .nu {
+            margin-top: 8px;
+            color: #5d6570;
+            font-size: 18px;
+            letter-spacing: 1px;
+        }
+
+        .count {
+            min-width: 132px;
+            padding: 10px 14px;
+            border: 2px solid #1f2329;
+            background: #f7f9fc;
+            text-align: center;
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .list {
+            margin-top: 28px;
+        }
+
+        .item {
+            position: relative;
+            padding: 0 0 24px 30px;
+            border-left: 2px solid #dfe4ea;
+        }
+
+        .item:last-child {
+            border-left-color: transparent;
+            padding-bottom: 0;
+        }
+
+        .item .dot {
+            position: absolute;
+            left: -7px;
+            top: 5px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #c3cad4;
+        }
+
+        .item.first .dot {
+            background: #1890ff;
+            box-shadow: 0 0 0 4px rgba(24, 144, 255, 0.18);
+        }
+
+        .item .time {
+            color: #8b939e;
+            font-size: 15px;
+        }
+
+        .item .desc {
+            margin-top: 6px;
+            font-size: 17px;
+            line-height: 1.62;
+            color: #1f2329;
+        }
+
+        .item.first .desc {
+            font-weight: 700;
+            color: #0f5fbf;
+        }
+
+        .footer {
+            margin-top: 30px;
+            padding-top: 14px;
+            border-top: 1px dashed #dfe4ea;
+            color: #9aa2ad;
+            font-size: 14px;
+            text-align: right;
+        }
+    </style>
+</head>
+<body>
+<main class="page">
+    <section class="header">
+        <div>
+            <div class="company">#(company)</div>
+            <div class="nu">运单号 #(nu)</div>
+        </div>
+        <div class="count">共 #(count) 条</div>
+    </section>
+
+    <section class="list">
+        #for(item : items)
+        <div class="item #(item.cssClass)">
+            <span class="dot"></span>
+            <div class="time">#(item.time)</div>
+            <div class="desc">#(item.desc)</div>
+        </div>
+        #end
+    </section>
+
+    <div class="footer">#(note)</div>
+</main>
+</body>
+</html>

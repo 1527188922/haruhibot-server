@@ -24,6 +24,7 @@ public enum BusinessModuleEnum {
     MSG_HANDLE("QQ消息处理"),
     AI_CHAT("AI聊天"),
     HTML_TO_IMAGE("HTML转图片"),
+    EXPRESS("快递查询"),
     ;
 
     private final String name;
