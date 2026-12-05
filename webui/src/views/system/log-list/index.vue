@@ -79,7 +79,7 @@
         <el-table-column :fixed="!isMobileView" label="序号" width="45" align="center">
           <template slot-scope="scope">{{ scope.$index + 1 }}</template>
         </el-table-column>
-        <el-table-column :fixed="!isMobileView" label="级别 / 记录时间 / 业务模块 / 线程" width="320">
+        <el-table-column :fixed="!isMobileView" label="级别 / 记录时间 / 业务模块 / 线程" width="240">
           <template slot-scope="{row}">
             <div class="log-meta-cell">
               <div class="log-meta-cell__row">
@@ -90,6 +90,22 @@
                 <span class="log-meta-cell__module" :title="row.businessModule">{{ row.businessModule || '-' }}</span>
                 <span class="log-meta-cell__thread" :title="row.threadName">{{ row.threadName || '-' }}</span>
               </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="记录器 / 类方法 / 处理器" min-width="300">
+          <template slot-scope="{row}">
+            <div class="log-source-cell">
+              <div v-if="row.loggerName" class="log-source-cell__line" :title="row.loggerName">
+                <span class="log-source-cell__label">记录器</span>{{ simplifyClassName(row.loggerName) }}
+              </div>
+              <div v-if="formatClassMethod(row)" class="log-source-cell__line" :title="fullClassMethod(row)">
+                <span class="log-source-cell__label">类方法</span>{{ formatClassMethod(row) }}
+              </div>
+              <div v-if="formatHandler(row)" class="log-source-cell__line" :title="fullHandler(row)">
+                <span class="log-source-cell__label">处理器</span>{{ formatHandler(row) }}
+              </div>
+              <span v-if="!row.loggerName && !formatClassMethod(row) && !formatHandler(row)">-</span>
             </div>
           </template>
         </el-table-column>
@@ -130,22 +146,6 @@
         </el-table-column>
         <el-table-column label="用户" prop="userName" min-width="100" align="center" show-tooltip-when-overflow/>
         <el-table-column label="客户端IP" prop="clientIp" min-width="120" align="center" show-tooltip-when-overflow/>
-        <el-table-column label="记录器 / 类方法 / 处理器" min-width="300">
-          <template slot-scope="{row}">
-            <div class="log-source-cell">
-              <div v-if="row.loggerName" class="log-source-cell__line" :title="row.loggerName">
-                <span class="log-source-cell__label">记录器</span>{{ simplifyClassName(row.loggerName) }}
-              </div>
-              <div v-if="formatClassMethod(row)" class="log-source-cell__line" :title="fullClassMethod(row)">
-                <span class="log-source-cell__label">类方法</span>{{ formatClassMethod(row) }}
-              </div>
-              <div v-if="formatHandler(row)" class="log-source-cell__line" :title="fullHandler(row)">
-                <span class="log-source-cell__label">处理器</span>{{ formatHandler(row) }}
-              </div>
-              <span v-if="!row.loggerName && !formatClassMethod(row) && !formatHandler(row)">-</span>
-            </div>
-          </template>
-        </el-table-column>
       </el-table>
       <div class="pagination-box">
         <el-pagination v-bind="responsivePagination(pagination)" @size-change="sizeChange" @current-change="currentChange" />

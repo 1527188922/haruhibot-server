@@ -72,7 +72,7 @@
     <basic-container>
       <mobile-record-list v-if="isMobileView" :rows="tableData" :loading="tableLoading"
           title-field="nickname" fallback-field="userId" avatar-field="userAvatarUrl"
-          :fields="[{label:'发送时间',prop:'time'},{label:'发送人',prop:'userId'},{label:isQueryGroup ? '群名称' : '对话人',prop:isQueryGroup ? 'groupName' : 'targetId'}]"
+          :fields="[{label:'发送时间',format:row=>this.formatSendTime(row.time)},{label:'发送人',prop:'userId'},{label:isQueryGroup ? '群名称' : '对话人',prop:isQueryGroup ? 'groupName' : 'targetId'}]"
           :detail-fields="[{label:'群号',prop:'groupId'},{label:'群内昵称',prop:'card'},{label:'机器人',prop:'selfId'},{label:'消息类型',format:row=>typeMap[row.messageType]}]">
         <template #summary="{row}"><div class="mobile-record-text">{{row.content}}</div></template>
         <template #actions="{row}">
@@ -99,7 +99,14 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="发送时间" prop="time" min-width="140" align="center" show-tooltip-when-overflow/>
+        <el-table-column label="发送时间" min-width="170" align="center">
+          <template slot-scope="{row}">
+            <div class="send-time-cell">
+              <div>{{ formatSendDateTime(row.time) }}</div>
+              <div class="send-time-cell__days-ago">{{ formatSendDaysAgo(row.time) }}</div>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="发送人" prop="userId" min-width="190" align="center" show-tooltip-when-overflow >
           <template slot-scope="{row}">
             <multi-cell :image-url="row.userAvatarUrl" :text-list="[row.userId,row.nickname]"
@@ -151,6 +158,7 @@ import MultiCell from "@/components/multi-cell.vue";
 import GroupSelect from "@/components/select/group-select.vue";
 import ChatContextDrawer from "./chat-context-drawer.vue";
 import RawMessageDialog from "@/components/dialog/raw-message-dialog.vue";
+import {formatDateTime, formatDaysAgo} from "@/util/date";
 export default {
   name:'ChatRecord',
   components:{
@@ -270,6 +278,18 @@ export default {
     },
   },
   methods:{
+    /** 发送时间原值：yyyy-MM-dd HH:mm:ss */
+    formatSendDateTime(value){
+      return formatDateTime(value)
+    },
+    /** 发送时间相对文案：今天/昨天/X天前 */
+    formatSendDaysAgo(value){
+      return formatDaysAgo(value)
+    },
+    /** 移动端卡片：原值与相对天数分两行展示 */
+    formatSendTime(value){
+      return [this.formatSendDateTime(value), this.formatSendDaysAgo(value)].filter(Boolean).join('\n')
+    },
     handleMessageTypeChange(){
       if (!this.isQueryGroup) {
         this.queryFormObj.groupId = ''
@@ -369,6 +389,15 @@ export default {
   .form-date-picker{
     width: 372px;
     max-width: 100%;
+  }
+  // 发送时间：原值 + 相对天数分两行展示
+  .send-time-cell{
+    line-height: 18px;
+
+    &__days-ago{
+      font-size: 12px;
+      color: #909399;
+    }
   }
 }
 </style>

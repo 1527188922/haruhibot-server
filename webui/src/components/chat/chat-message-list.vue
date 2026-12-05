@@ -15,7 +15,7 @@
             <cq-content :content="item.content" :preview-offset="previewData.offsets[index] || 0" @image-error="handleImageError(item, index)" @image-preview="openImagePreview"/>
           </div>
           <div class="alignment alignment-other" v-if="item.time">
-            <span>{{ item.time }}</span>
+            <span>{{ formatTime(item.time) }}</span>
           </div>
         </el-col>
       </el-row>
@@ -31,7 +31,7 @@
             <cq-content :content="item.content" :preview-offset="previewData.offsets[index] || 0" @image-error="handleImageError(item, index)" @image-preview="openImagePreview"/>
           </div>
           <div class="alignment alignment-self" v-if="item.time">
-            <span>{{ item.time }}</span>
+            <span>{{ formatTime(item.time) }}</span>
           </div>
         </el-col>
         <el-col :span="3" class="self-avatar-col">
@@ -46,6 +46,7 @@
 import CqContent from '@/components/chat/cq-content'
 import ChatImageViewer from '@/components/chat/chat-image-viewer'
 import { isSingleImageContent, parseCqContent } from '@/util/cq'
+import { formatDateTimeWithDaysAgo } from '@/util/date'
 
 /**
  * 左右区分的聊天消息列表（纯展示）
@@ -108,6 +109,10 @@ export default {
     }
   },
   methods: {
+    /** 消息时间：yyyy-MM-dd HH:mm:ss（今天/昨天/X天前） */
+    formatTime (value) {
+      return formatDateTimeWithDaysAgo(value, false)
+    },
     messageKey (item, index) {
       return item.id !== null && item.id !== undefined ? item.id : 'index-' + index
     },
