@@ -10,17 +10,17 @@
 
         body {
             margin: 0;
-            background: #f4f6f8;
+            background: #ffffff;
             color: #1f2329;
             font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
         }
 
         .page {
-            width: 1000px;
+            width: 100%;
             min-height: 100vh;
-            padding: 34px 42px 40px;
+            padding: 24px 28px 30px;
             background:
-                    linear-gradient(135deg, rgba(24, 144, 255, 0.10), transparent 45%),
+                    linear-gradient(135deg, rgba(24, 144, 255, 0.09), transparent 45%),
                     #ffffff;
         }
 
@@ -28,40 +28,42 @@
             display: flex;
             align-items: flex-end;
             justify-content: space-between;
-            padding-bottom: 20px;
+            padding-bottom: 14px;
             border-bottom: 2px solid #1f2329;
         }
 
         .company {
-            font-size: 34px;
+            font-size: 26px;
             font-weight: 800;
             line-height: 1.2;
         }
 
         .nu {
-            margin-top: 8px;
+            margin-top: 6px;
             color: #5d6570;
-            font-size: 18px;
+            font-size: 14px;
             letter-spacing: 1px;
         }
 
         .count {
-            min-width: 132px;
-            padding: 10px 14px;
+            flex-shrink: 0;
+            margin-left: 12px;
+            padding: 6px 10px;
             border: 2px solid #1f2329;
             background: #f7f9fc;
             text-align: center;
-            font-size: 18px;
+            font-size: 14px;
             font-weight: 700;
+            white-space: nowrap;
         }
 
         .list {
-            margin-top: 28px;
+            margin-top: 22px;
         }
 
         .item {
             position: relative;
-            padding: 0 0 24px 30px;
+            padding: 0 0 20px 24px;
             border-left: 2px solid #dfe4ea;
         }
 
@@ -72,29 +74,30 @@
 
         .item .dot {
             position: absolute;
-            left: -7px;
-            top: 5px;
-            width: 12px;
-            height: 12px;
+            left: -6px;
+            top: 4px;
+            width: 10px;
+            height: 10px;
             border-radius: 50%;
             background: #c3cad4;
         }
 
         .item.first .dot {
             background: #1890ff;
-            box-shadow: 0 0 0 4px rgba(24, 144, 255, 0.18);
+            box-shadow: 0 0 0 3px rgba(24, 144, 255, 0.18);
         }
 
         .item .time {
             color: #8b939e;
-            font-size: 15px;
+            font-size: 13px;
         }
 
         .item .desc {
-            margin-top: 6px;
-            font-size: 17px;
+            margin-top: 5px;
+            font-size: 14px;
             line-height: 1.62;
             color: #1f2329;
+            word-break: break-all;
         }
 
         .item.first .desc {
@@ -103,11 +106,11 @@
         }
 
         .footer {
-            margin-top: 30px;
-            padding-top: 14px;
+            margin-top: 24px;
+            padding-top: 12px;
             border-top: 1px dashed #dfe4ea;
             color: #9aa2ad;
-            font-size: 14px;
+            font-size: 12px;
             text-align: right;
         }
     </style>

@@ -4,6 +4,7 @@ import cn.hutool.core.util.URLUtil;
 import cn.hutool.http.HttpRequest;
 import cn.hutool.http.HttpResponse;
 import cn.hutool.http.HttpUtil;
+import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.features.express.client.model.baidu.ExpressCompanyResp;
 import com.haruhi.botserver.features.express.client.model.baidu.ExpressDetailResp;
@@ -13,9 +14,9 @@ import com.haruhi.botserver.shared.util.DateTimeUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Map;
 
 /**
  * 百度快递查询接口封装
@@ -71,13 +72,25 @@ public class BaiduExpressService {
      */
     private static final String DETAIL_COOKIE = "BAIDUID=0123456789ABCDEF0123456789ABCDEF";
 
-    /** 搜索页快递卡片数据块中的详情地址，形如 "clickDetailUrl":"https://alayn...&tokenV2=xxx" */
-    private static final Pattern CLICK_DETAIL_URL = Pattern.compile("\"clickDetailUrl\":\"([^\"]+)\"");
+    /** 搜索页快递卡片的数据块标记，形如 &lt;!--s-data:{"clickDetailUrl":...}--&gt; */
+    private static final String S_DATA_FLAG = "<!--s-data:";
 
     /** 票据过期时接口返回的msg关键字 */
     private static final String MSG_EXPIRED = "过期";
 
+    /**
+     * 不支持直接查询、只能跳官网的快递兜底：code -> 官网查询地址（末尾带 = 或 /，直接拼单号）
+     * <p>
+     * 正常由搜索页卡片下发的 jumpOfficialList 动态覆盖，这里只是刷新失败/未刷新时的兜底
+     */
+    private static final Map<String, String> DEFAULT_OFFICIAL_QUERY_URLS = Map.of(
+            "shunfeng", "https://www.sf-express.com/chn/sc/waybill/waybill-detail/",
+            "jd", "https://www.jdl.com/orderSearch/?waybillCodes="
+    );
+
     private volatile Ticket ticket;
+    /** 快递公司code -> 官方查询地址，随票据一起从搜索页卡片刷新 */
+    private volatile Map<String, String> officialQueryUrls = DEFAULT_OFFICIAL_QUERY_URLS;
     /** 上次刷新失败的时间戳，用于失败冷却 */
     private volatile long lastRefreshFailAt;
 
@@ -145,21 +158,22 @@ public class BaiduExpressService {
                     return false;
                 }
             }
-            String detailUrl = requestClickDetailUrl();
-            if (detailUrl == null) {
+            Card card = requestCard();
+            if (card == null) {
                 continue;
             }
-            String queryFromSrcid = rawQueryParam(detailUrl, "query_from_srcid");
-            String tokenV2 = rawQueryParam(detailUrl, "tokenV2");
+            String queryFromSrcid = rawQueryParam(card.detailUrl, "query_from_srcid");
+            String tokenV2 = rawQueryParam(card.detailUrl, "tokenV2");
             if (StringUtils.isAnyBlank(queryFromSrcid, tokenV2)) {
                 DbLog.warn(BusinessModuleEnum.EXPRESS, "刷新快递票据失败：未解析出票据字段 {}",
-                        StringUtils.abbreviate(detailUrl, 200));
+                        StringUtils.abbreviate(card.detailUrl, 200));
                 continue;
             }
             this.ticket = new Ticket(queryFromSrcid, tokenV2);
+            this.officialQueryUrls = card.officialQueryUrls;
             this.lastRefreshFailAt = 0;
-            DbLog.info(BusinessModuleEnum.EXPRESS, "刷新快递票据成功 query_from_srcid:{} 第{}次尝试",
-                    queryFromSrcid, attempt + 1);
+            DbLog.info(BusinessModuleEnum.EXPRESS, "刷新快递票据成功 query_from_srcid:{} 跳转查询的公司:{} 第{}次尝试",
+                    queryFromSrcid, card.officialQueryUrls.keySet(), attempt + 1);
             return true;
         }
         this.lastRefreshFailAt = System.currentTimeMillis();
@@ -168,11 +182,23 @@ public class BaiduExpressService {
     }
 
     /**
-     * 请求百度搜索页并取出快递卡片的详情地址
+     * 该快递公司是否不支持直接查询、需要跳官网，返回官网查询地址（末尾带 = 或 /，直接拼单号即可）
      *
-     * @return clickDetailUrl，未下发卡片或请求异常返回null
+     * @return 跳转地址，支持直接查询时返回null
      */
-    private String requestClickDetailUrl() {
+    public String officialQueryUrl(String com) {
+        if (StringUtils.isBlank(com)) {
+            return null;
+        }
+        return officialQueryUrls.get(com.trim().toLowerCase());
+    }
+
+    /**
+     * 请求百度搜索页并解析快递卡片数据
+     *
+     * @return 卡片数据，未下发卡片或请求异常返回null
+     */
+    private Card requestCard() {
         HttpRequest request = HttpUtil.createGet(SEARCH_URL)
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", ACCEPT)
@@ -190,16 +216,80 @@ public class BaiduExpressService {
                 .timeout(SEARCH_TIMEOUT_MILLIS);
         try (HttpResponse response = request.execute()) {
             String html = response.body();
-            Matcher matcher = CLICK_DETAIL_URL.matcher(StringUtils.defaultString(html));
-            if (!matcher.find()) {
+            JSONObject data = findCardData(html);
+            if (data == null) {
                 DbLog.warn(BusinessModuleEnum.EXPRESS, "搜索页未下发快递卡片，页面长度:{}", html == null ? 0 : html.length());
                 return null;
             }
-            return matcher.group(1).replace("&amp;", "&");
+            String detailUrl = data.getString("clickDetailUrl");
+            if (StringUtils.isBlank(detailUrl)) {
+                DbLog.warn(BusinessModuleEnum.EXPRESS, "快递卡片未下发clickDetailUrl");
+                return null;
+            }
+            return new Card(detailUrl.replace("&amp;", "&"), parseOfficialQueryUrls(data));
         } catch (Exception e) {
             DbLog.error(BusinessModuleEnum.EXPRESS, "请求百度搜索页异常", e);
             return null;
         }
+    }
+
+    /**
+     * 从搜索页html中找到快递卡片的数据块（形如 &lt;!--s-data:{...}--&gt;）
+     */
+    private static JSONObject findCardData(String html) {
+        if (StringUtils.isBlank(html)) {
+            return null;
+        }
+        int from = 0;
+        while (true) {
+            int start = html.indexOf(S_DATA_FLAG, from);
+            if (start < 0) {
+                return null;
+            }
+            int jsonStart = start + S_DATA_FLAG.length();
+            int jsonEnd = html.indexOf("-->", jsonStart);
+            if (jsonEnd < 0) {
+                return null;
+            }
+            from = jsonEnd;
+            String json = html.substring(jsonStart, jsonEnd);
+            if (!json.contains("\"clickDetailUrl\"")) {
+                continue;
+            }
+            try {
+                return JSONObject.parseObject(json);
+            } catch (Exception e) {
+                DbLog.warn(BusinessModuleEnum.EXPRESS, "解析快递卡片数据失败:{}", e.getMessage());
+                return null;
+            }
+        }
+    }
+
+    /**
+     * 解析卡片里的 jumpOfficialList：不支持直接查询、只能跳官网的快递公司
+     *
+     * @return code -> 官方查询地址，兜底项始终保留
+     */
+    private static Map<String, String> parseOfficialQueryUrls(JSONObject cardData) {
+        Map<String, String> urls = new HashMap<>(DEFAULT_OFFICIAL_QUERY_URLS);
+        JSONArray list = cardData.getJSONArray("jumpOfficialList");
+        if (list == null || list.isEmpty()) {
+            return urls;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            JSONObject item = list.getJSONObject(i);
+            if (item == null) {
+                continue;
+            }
+            String code = StringUtils.trimToNull(item.getString("com"));
+            String jumpUrl = StringUtils.trimToNull(item.getString("jumpQueryUrl"));
+            if (code != null && jumpUrl != null) {
+                urls.put(code.toLowerCase(), jumpUrl);
+            }
+        }
+        // 兜底项优先，避免卡片下发改动后顺丰链接失效
+        urls.putAll(DEFAULT_OFFICIAL_QUERY_URLS);
+        return urls;
     }
 
     private ExpressDetailResp requestDetail(String nu, String com, Ticket ticket) {
@@ -325,5 +415,14 @@ public class BaiduExpressService {
             this.queryFromSrcid = queryFromSrcid;
             this.tokenV2 = tokenV2;
         }
+    }
+
+    /**
+     * 搜索页快递卡片数据
+     *
+     * @param detailUrl         详情接口地址，已带 query_from_srcid 与 tokenV2
+     * @param officialQueryUrls 只能跳官网查询的快递公司：code -> 官方查询地址
+     */
+        private record Card(String detailUrl, Map<String, String> officialQueryUrls) {
     }
 }

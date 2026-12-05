@@ -51,8 +51,8 @@ public class ExpressQueryHandler implements IAllMessageHandler {
 
     private static final String TEMPLATE_FILE = "express-detail.html";
     private static final String IMAGE_DIR = "express";
-    /** 图片宽度，高度自适应 */
-    private static final int IMAGE_WIDTH = 1000;
+    /** 图片宽度，高度随内容自适应 */
+    private static final int IMAGE_WIDTH = 640;
 
     private static final String USAGE = "用法：查快递 快递单号\n例：查快递 435470336917036";
 
@@ -120,6 +120,13 @@ public class ExpressQueryHandler implements IAllMessageHandler {
             String com = expressService.queryCompany(nu);
             if (StringUtils.isBlank(com)) {
                 reply(bot, message, "未识别到该单号所属的快递公司，请检查单号：" + nu);
+                return;
+            }
+            String jumpUrl = expressService.officialQueryUrl(com);
+            if (jumpUrl != null) {
+                // 顺丰/京东等公司百度不提供物流轨迹，只能跳官网查询
+                reply(bot, message, companyName(com) + "暂不支持直接查询，请打开官网查询：\n"
+                        + appendTrackingNo(jumpUrl, nu));
                 return;
             }
             ExpressDetailResp resp = expressService.queryDetail(nu, com);
@@ -222,6 +229,13 @@ public class ExpressQueryHandler implements IAllMessageHandler {
 
     private String htmlEscape(String text) {
         return StringUtils.isNotBlank(text) ? Entities.escape(text) : "";
+    }
+
+    /**
+     * 官网查询地址拼单号：末尾是 = 或以smartapps小程序地址结尾的直接拼，否则用 / 连接（与百度卡片一致）
+     */
+    private static String appendTrackingNo(String url, String nu) {
+        return url.contains("smartapps") || url.endsWith("=") ? url + nu : url + "/" + nu;
     }
 
     private void reply(Bot bot, Message message, String text) {
