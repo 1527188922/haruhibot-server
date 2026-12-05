@@ -16,7 +16,7 @@
             </el-select>
           </el-form-item>
           <el-form-item prop="groupId">
-            <el-input placeholder="群号" v-model="queryFormObj.groupId" class="form-input" maxlength="20" clearable></el-input>
+            <group-select v-model="queryFormObj.groupId" width="180px" placeholder="输入群号或群名" :limit="-1"/>
           </el-form-item>
           <el-form-item prop="userId">
             <el-input placeholder="QQ" v-model="queryFormObj.userId" class="form-input" maxlength="20" clearable></el-input>
@@ -64,14 +64,14 @@
     <basic-container>
       <mobile-record-list v-if="isMobileView" :rows="tableData" :loading="tableLoading"
           title-field="businessModule" fallback-field="level" avatar-field="userAvatarUrl"
-          :fields="[{label:'记录时间',prop:'createTime'},{label:'群号',prop:'groupId'},{label:'QQ',prop:'userId'},{label:'用户',prop:'userName'}]"
-          :detail-fields="[{label:'TraceId',prop:'traceId'},{label:'请求',format:formatRequest},{label:'客户端IP',prop:'clientIp'},{label:'线程',prop:'threadName'},{label:'记录器',prop:'loggerName'},{label:'类方法',format:formatClassMethod},{label:'处理器',format:formatHandler}]">
+          :fields="[{label:'记录时间',format:row=>this.formatLogTime(row.createTime)},{label:'业务模块',prop:'businessModule'},{label:'线程',prop:'threadName'},{label:'群号',prop:'groupId'},{label:'QQ',prop:'userId'},{label:'用户',prop:'userName'}]"
+          :detail-fields="[{label:'TraceId',prop:'traceId'},{label:'请求',format:formatRequest},{label:'客户端IP',prop:'clientIp'},{label:'记录器',format:row=>this.simplifyClassName(row.loggerName)},{label:'类方法',format:formatClassMethod},{label:'处理器',format:formatHandler}]">
         <template #header="{row}"><el-tag :type="levelTagType(row.level)">{{row.level}}</el-tag></template>
         <template #summary="{row}"><div class="log-message-cell">{{row.message}}</div></template>
         <template #actions="{row}">
           <el-button size="small" @click="showDetail('日志内容', row.message)">完整日志</el-button>
           <el-button v-if="row.throwable" size="small" @click="showDetail('异常堆栈', row.throwable)">异常堆栈</el-button>
-          <el-button v-if="row.rawMsg" size="small" @click="showDetail('原始上报', row.rawMsg)">原始上报</el-button>
+          <el-button v-if="row.rawMsg" size="small" @click="showRawMessage(row)">原始上报</el-button>
         </template>
       </mobile-record-list>
       <el-table v-show="!isMobileView" tooltip-effect="light" :data="tableData" v-loading="tableLoading" border
@@ -79,13 +79,20 @@
         <el-table-column :fixed="!isMobileView" label="序号" width="45" align="center">
           <template slot-scope="scope">{{ scope.$index + 1 }}</template>
         </el-table-column>
-        <el-table-column label="级别" prop="level" width="80" align="center" :fixed="!isMobileView">
+        <el-table-column :fixed="!isMobileView" label="级别 / 记录时间 / 业务模块 / 线程" width="320">
           <template slot-scope="{row}">
-            <el-tag size="mini" :type="levelTagType(row.level)" effect="plain">{{ row.level }}</el-tag>
+            <div class="log-meta-cell">
+              <div class="log-meta-cell__row">
+                <el-tag size="mini" :type="levelTagType(row.level)" effect="plain">{{ row.level }}</el-tag>
+                <span class="log-meta-cell__time">{{ formatLogTime(row.createTime) }}</span>
+              </div>
+              <div class="log-meta-cell__row log-meta-cell__sub">
+                <span class="log-meta-cell__module" :title="row.businessModule">{{ row.businessModule || '-' }}</span>
+                <span class="log-meta-cell__thread" :title="row.threadName">{{ row.threadName || '-' }}</span>
+              </div>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="记录时间" prop="createTime" min-width="165" align="center" show-tooltip-when-overflow/>
-        <el-table-column label="业务模块" prop="businessModule" min-width="110" align="center" show-tooltip-when-overflow/>
         <el-table-column label="群号" min-width="150" align="center">
           <template slot-scope="{row}">
             <multi-cell v-if="row.groupId" :image-url="row.groupAvatarUrl" :text-list="[String(row.groupId)]"/>
@@ -112,7 +119,7 @@
         </el-table-column>
         <el-table-column label="原始上报" min-width="100" align="center">
           <template slot-scope="{row}">
-            <el-button v-if="row.rawMsg" type="text" size="small" @click="showDetail('原始上报', row.rawMsg)">查看</el-button>
+            <el-button v-if="row.rawMsg" type="text" size="small" @click="showRawMessage(row)">查看</el-button>
           </template>
         </el-table-column>
         <el-table-column label="TraceId" prop="traceId" min-width="180" show-tooltip-when-overflow/>
@@ -123,16 +130,20 @@
         </el-table-column>
         <el-table-column label="用户" prop="userName" min-width="100" align="center" show-tooltip-when-overflow/>
         <el-table-column label="客户端IP" prop="clientIp" min-width="120" align="center" show-tooltip-when-overflow/>
-        <el-table-column label="线程" prop="threadName" min-width="140" show-tooltip-when-overflow/>
-        <el-table-column label="记录器" prop="loggerName" min-width="260" show-tooltip-when-overflow/>
-        <el-table-column label="类方法" min-width="260" show-tooltip-when-overflow>
+        <el-table-column label="记录器 / 类方法 / 处理器" min-width="300">
           <template slot-scope="{row}">
-            <span>{{ formatClassMethod(row) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="处理器" min-width="260" show-tooltip-when-overflow>
-          <template slot-scope="{row}">
-            <span>{{ formatHandler(row) }}</span>
+            <div class="log-source-cell">
+              <div v-if="row.loggerName" class="log-source-cell__line" :title="row.loggerName">
+                <span class="log-source-cell__label">记录器</span>{{ simplifyClassName(row.loggerName) }}
+              </div>
+              <div v-if="formatClassMethod(row)" class="log-source-cell__line" :title="fullClassMethod(row)">
+                <span class="log-source-cell__label">类方法</span>{{ formatClassMethod(row) }}
+              </div>
+              <div v-if="formatHandler(row)" class="log-source-cell__line" :title="fullHandler(row)">
+                <span class="log-source-cell__label">处理器</span>{{ formatHandler(row) }}
+              </div>
+              <span v-if="!row.loggerName && !formatClassMethod(row) && !formatHandler(row)">-</span>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -140,12 +151,16 @@
         <el-pagination v-bind="responsivePagination(pagination)" @size-change="sizeChange" @current-change="currentChange" />
       </div>
     </basic-container>
+    <raw-message-dialog ref="rawMessageDialog"></raw-message-dialog>
   </div>
 </template>
 
 <script>
 import {enumList, searchSystemLog} from "@/api/log";
 import MultiCell from "@/components/multi-cell.vue";
+import GroupSelect from "@/components/select/group-select.vue";
+import RawMessageDialog from "@/components/dialog/raw-message-dialog.vue";
+import {formatDateTimeWithDaysAgo} from "@/util/date";
 
 function buildRecentRange(offset) {
   const end = new Date();
@@ -155,7 +170,7 @@ function buildRecentRange(offset) {
 
 export default {
   name: 'SystemLogList',
-  components: {MultiCell},
+  components: {MultiCell, GroupSelect, RawMessageDialog},
   data() {
     return {
       tableLoading: false,
@@ -303,6 +318,9 @@ export default {
         confirmButtonText: '关闭'
       })
     },
+    showRawMessage(row) {
+      this.$refs.rawMessageDialog.open(row && row.rawMsg, '原始上报')
+    },
     escapeHtml(text) {
       return text
           .replace(/&/g, '&amp;')
@@ -311,23 +329,50 @@ export default {
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;')
     },
+    /** 记录时间：yyyy-MM-dd HH:mm:ss.SSS（今天/昨天/X天前） */
+    formatLogTime(value) {
+      return formatDateTimeWithDaysAgo(value, true)
+    },
+    /** 全限定类名只保留最后一段：com.foo.BilibiliService -> BilibiliService */
+    simplifyClassName(name) {
+      if (!name) {
+        return ''
+      }
+      const text = String(name)
+      const index = text.lastIndexOf('.')
+      return index === -1 ? text : text.slice(index + 1)
+    },
     formatRequest(row) {
       const method = row.requestMethod ? `[${row.requestMethod}] ` : ''
       const uri = row.requestUri || ''
       const query = row.queryString ? `?${row.queryString}` : ''
       return `${method}${uri}${query}`
     },
-    formatClassMethod(row) {
+    fullClassMethod(row) {
       if (!row.className && !row.methodName) {
         return ''
       }
       return `${row.className || ''}${row.methodName ? '#' + row.methodName : ''}`
     },
-    formatHandler(row) {
+    formatClassMethod(row) {
+      const className = this.simplifyClassName(row.className)
+      if (!className && !row.methodName) {
+        return ''
+      }
+      return `${className}${row.methodName ? '#' + row.methodName : ''}`
+    },
+    fullHandler(row) {
       if (!row.handlerClass && !row.handlerMethod) {
         return ''
       }
       return `${row.handlerClass || ''}${row.handlerMethod ? '#' + row.handlerMethod : ''}`
+    },
+    formatHandler(row) {
+      const handlerClass = this.simplifyClassName(row.handlerClass)
+      if (!handlerClass && !row.handlerMethod) {
+        return ''
+      }
+      return `${handlerClass}${row.handlerMethod ? '#' + row.handlerMethod : ''}`
     }
   }
 }
@@ -356,6 +401,68 @@ export default {
     cursor: pointer;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
+  }
+
+  // 级别/记录时间/业务模块/线程 合并单元格
+  .log-meta-cell {
+    line-height: 18px;
+    text-align: left;
+
+    &__row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    &__time {
+      font-size: 12px;
+      color: #606266;
+    }
+
+    &__sub {
+      margin-top: 2px;
+      font-size: 12px;
+      color: #909399;
+    }
+
+    &__module,
+    &__thread {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    &__module {
+      flex: 0 1 auto;
+      max-width: 45%;
+    }
+
+    &__thread {
+      flex: 1;
+    }
+  }
+
+  // 记录器/类方法/处理器 合并单元格
+  .log-source-cell {
+    font-size: 12px;
+    line-height: 18px;
+    color: #606266;
+    text-align: left;
+
+    &__line {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &__label {
+      display: inline-block;
+      width: 42px;
+      margin-right: 4px;
+      color: #a8abb2;
+    }
   }
 }
 </style>
