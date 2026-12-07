@@ -23,13 +23,13 @@ import java.util.Map;
  * 幂等：文件里没有就什么都不做；删除失败只记日志，不影响启动。
  */
 @Slf4j
-@Component
+//@Component
 public class JmLegacyPasswordConfigCleaner {
 
     /** 已被 jm.password.mode / jm.password.fixed 取代的历史配置key */
     private static final List<String> LEGACY_KEYS = List.of("jm.password.zip", "jm.password.pdf");
 
-    @PostConstruct
+//    @PostConstruct
     void removeLegacyKeys() {
         Map<String, String> values;
         try {
