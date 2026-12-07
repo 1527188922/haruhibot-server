@@ -13,7 +13,6 @@ import com.haruhi.botserver.bootstrap.SysConstants;
 import com.haruhi.botserver.bootstrap.WebResourceConfig;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.MessageTypeEnum;
 import com.haruhi.botserver.shared.model.BaseResp;
 import com.haruhi.botserver.features.jmcomic.client.model.Album;
@@ -25,10 +24,8 @@ import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.features.jmcomic.service.JmcomicService;
-import com.haruhi.botserver.shared.util.CommonUtil;
-import com.haruhi.botserver.shared.util.DateTimeUtil;
+import com.haruhi.botserver.shared.util.*;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
-import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.infrastructure.image.HtmlToImageUtils;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
@@ -69,30 +66,32 @@ public class JmcomicHandler implements IAllMessageHandler {
 
     private static final String SEARCH_RESULT_TEMPLATE = "jmcomic-search-result.html";
     private static final String SEARCH_RESULT_IMAGE_DIR = "search-result";
+    private static final String CMD_PREFIX = "jm|禁漫";
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if(!message.isTextMsgOnly()){
+        if(!message.isTextOrAtBotMsg()){
             return false;
         }
-        String aid = CommonUtil.commandReplaceFirst(message.getText(0), RegexEnum.JM_COMIC_DOWNLOAD);
-        if(StringUtils.isBlank(aid)){
+        MatchResult<List<String>> matchResult = CommandUtil.prefixArgs(message.getText(-1), CMD_PREFIX);
+        if(!matchResult.isMatched() || CollectionUtils.isEmpty(matchResult.getData())){
             return false;
         }
-        Pair<String,Boolean> pair = this.calcAid(aid);
-        if(pair == null){
+
+        String aid = matchResult.getArg(0);
+        if (StringUtils.isBlank(aid)) {
             return false;
         }
-        if (StringUtils.isBlank(pair.getKey())) {
+
+        String mode = matchResult.getArg(1);
+        if (! (mode == null || Stream.of("zip", "pdf").anyMatch(s -> s.equalsIgnoreCase(mode)))) {
             return false;
         }
-        handle(bot, message, pair);
+        handle(bot, message, aid, mode);
         return true;
     }
 
-    private void handle(Bot bot, Message message, Pair<String, Boolean> pair) {
-        String finalAid = pair.getKey();
-        Boolean isPdf = pair.getRight();
+    private void handle(Bot bot, Message message, String finalAid, String mode) {
         try {
             if (!StringUtils.isNumeric(finalAid)) {
                 // 根据名称搜索本子
@@ -106,8 +105,7 @@ public class JmcomicHandler implements IAllMessageHandler {
                 sendSearchResult(bot, message, searchResp);
                 return;
             }
-            isPdf = isPdf == null || isPdf;
-            boolean generatePdf = isPdf;
+            boolean generatePdf = mode == null || mode.equalsIgnoreCase("pdf");
             // 根据jm号下载本子
             BaseResp<Album> albumBaseResp = jmcomicService.requestAlbum(finalAid);
             if (!albumBaseResp.isSuccess()) {

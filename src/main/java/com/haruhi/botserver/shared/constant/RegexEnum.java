@@ -33,7 +33,6 @@ public enum RegexEnum {
     SEE_TODAY_NEWS("今日新闻|今日要闻|看新闻|今日热点"),
     UN_SUBSCRIBE_NEWS("取消订阅新闻"),
     GAME_RUSSIAN_ROULETTE("发起俄罗斯轮盘|发起俄罗斯转盘"),
-    MUSIC_CARD("点歌 "),
     FLUSH_CACHE("刷新缓存"),
     CHATGPT("gpt "),
     START_MONITOR_LOG("/startml|/开启监听日志"),

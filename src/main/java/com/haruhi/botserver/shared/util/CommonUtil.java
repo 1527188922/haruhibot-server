@@ -75,16 +75,6 @@ public class CommonUtil {
         return null;
     }
 
-    public static BaseResp<String> commandStartsWith(final String command, RegexEnum regexEnum){
-        String[] split = regexEnum.getValue().split("\\|");
-        for (String s : split) {
-            if (command.startsWith(s)) {
-                return BaseResp.success(command.replaceFirst(s,""));
-            }
-        }
-        return BaseResp.fail();
-    }
-
     /**
      * 根据cq码类型 参数类型 获取参数的值
      * @param message

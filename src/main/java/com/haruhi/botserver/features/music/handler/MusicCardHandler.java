@@ -4,15 +4,15 @@ import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 
 import com.haruhi.botserver.infrastructure.cache.CacheMap;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.features.music.client.model.music163.Song;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.music.service.AbstractMusicService;
 import com.haruhi.botserver.features.music.service.MusicServiceFactory;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.ibatis.javassist.tools.rmi.ObjectNotFoundException;
@@ -95,8 +95,11 @@ public class MusicCardHandler implements IAllMessageHandler {
         doSearch(bot,message,songName);
     }
 
-    private String getSongName(final String command){
-        return CommonUtil.commandReplaceFirst(command, RegexEnum.MUSIC_CARD);
+    private static String CMD_PREFIX = "点歌";
+
+    private String getSongName(String command){
+        MatchResult<List<String>> listMatchResult = CommandUtil.prefixArgs(command, CMD_PREFIX);
+        return listMatchResult.isMatched() ? listMatchResult.getArg(0) : null;
     }
 
     private void doSearch(Bot bot, Message message, String musicName) {

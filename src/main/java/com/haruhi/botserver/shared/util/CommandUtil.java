@@ -45,5 +45,6 @@ public class CommandUtil {
 
     public static void main(String[] args) {
         MatchResult<List<String>> listMatchResult = prefixArgs("jm 13  123", "jm");
+        String args1 = listMatchResult.getArg(0);
     }
 }
