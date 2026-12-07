@@ -16,10 +16,12 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.shared.util.MatchResult;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.text.StrBuilder;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -128,20 +130,24 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
     }
 
 
+    private static String EXPORT_CHAT_RECORD = "导出聊天|导出聊天记录|导出聊天记录excel|导出聊天excel|生成聊天excel";
 
     private MatchResult<Long> matches(Message message){
-        if(!message.isTextMsg()){
+        if(!message.isTextOrAtBotMsg()){
             return MatchResult.unmatched();
         }
-        BaseResp<String> baseResp = CommonUtil.commandStartsWith(message.getText(0).trim(), RegexEnum.EXPORT_CHAT_RECORD);
-        if(!BaseResp.SUCCESS_CODE.equals(baseResp.getCode())){
+
+        MatchResult<List<String>> matchResult = CommandUtil.prefixArgs(message.getText(-1), EXPORT_CHAT_RECORD);
+
+        if(!matchResult.isMatched()){
             return MatchResult.unmatched();
         }
-        if (StringUtils.isBlank(baseResp.getData())) {
+        List<String> data = matchResult.getData();
+        if (CollectionUtils.isEmpty(data)) {
             return MatchResult.matched(message.getGroupId());
         }
         try {
-            long l = Long.parseLong(baseResp.getData());
+            long l = Long.parseLong(data.getFirst());
             return MatchResult.matched(l);
         }catch (NumberFormatException e){
             return MatchResult.unmatched();
