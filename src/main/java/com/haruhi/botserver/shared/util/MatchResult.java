@@ -32,5 +32,18 @@ public class MatchResult<T> {
     public static <T> MatchResult<T> matched(T data){
         return new MatchResult<>(true, null, data);
     }
-    
+
+    /**
+     * 未命中，但带一条可直接回给用户的提示语。
+     * 用于"正则匹配上了、参数不合法"这类场景，例如错误的页码、非法的uid。
+     * <p>
+     * 不命名为 {@code unmatched(String)} 是因为它和已有的 {@code unmatched(T data)}
+     * 在 {@code T = String} 时会产生重载歧义。
+     *
+     * @param msg 提示语，例如"错误的参数[x]，请输入整数"
+     */
+    public static <T> MatchResult<T> fail(String msg){
+        return new MatchResult<>(false, msg, null);
+    }
+
 }
