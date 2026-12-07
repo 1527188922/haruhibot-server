@@ -810,11 +810,14 @@ public final class RegexUtil {
         demo.ok("[BilibiliLiveSubscribeHandler] 非法 uid 返回 null",
                 RegexUtil.match("^(?:b站订阅)\\s*(\\d+)$", "b站订阅abc").isMatched(), false);
 
-        MatchResult<RegexMatch> express = RegexUtil.command("查快递|查询快递|快递查询", "查快递 435470336917036");
-        demo.eq("[ExpressQueryHandler] 查快递 435470336917036 -> 单号",
-                express.getData().restTrimmed(), "435470336917036");
-        demo.ok("[ExpressQueryHandler] 单号格式校验",
-                RegexUtil.matches("[A-Za-z0-9]{8,25}", express.getData().restTrimmed()), true);
+        String expressRegex = "(?:查快递|查询快递|快递查询)[\\s\\u3000]*(?<nu>(?:[A-Za-z0-9][\\s\\u3000]*){8,25})";
+        demo.eq("[ExpressQueryHandler] 查快递 435 470 336 917 036 -> 单号（内嵌空格随后清掉）",
+                RegexUtil.match(expressRegex, "查快递 435 470 336 917 036").getData().group("nu")
+                        .replaceAll("[\\s\\u3000]", ""), "435470336917036");
+        demo.ok("[ExpressQueryHandler] 查快递 abc 整条不命中，格式校验并入同一条正则",
+                RegexUtil.match(expressRegex, "查快递 abc").isMatched(), false);
+        demo.ok("[ExpressQueryHandler] 只发命令也不再命中，不再回用法提示",
+                RegexUtil.match(expressRegex, "查快递").isMatched(), false);
 
         demo.eq("[FindGroupChatHandler] 聊天记录3天 -> num",
                 RegexUtil.match("聊天记录(\\d+)天", "聊天记录3天").getData().intGroup(1), 3);

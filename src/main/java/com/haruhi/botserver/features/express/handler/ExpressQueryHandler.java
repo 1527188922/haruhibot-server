@@ -14,10 +14,13 @@ import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
+import com.haruhi.botserver.shared.util.RegexFlag;
+import com.haruhi.botserver.shared.util.RegexMatch;
+import com.haruhi.botserver.shared.util.RegexUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Entities;
@@ -31,21 +34,63 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * 快递查询
  * <p>
- * 用法：查快递 快递单号
+ * 用法：{@code 查快递 快递单号}，命令与单号之间可以有空格也可以没有，
+ * {@code 查快递435470336917036} 与 {@code 查快递 435470336917036} 等价，
+ * 单号内部粘贴进来的空格会被清掉。
+ * <p>
+ * 命令与单号由同一条正则（{@link #QUERY_REGEX}）整串匹配，所以"匹配上"就意味着单号格式合法；
+ * 只发命令、或单号明显不是单号时直接不命中，交给后面的 handler，不再回用法/格式提示。
+ * <p>
  * 先调 get_com 根据单号识别快递公司，再把公司code作为 get_detail 的 com 入参查询物流详情。
  * 结果优先渲染成html再转成图片发送；转图片失败时降级为合并转发，每条物流记录一个item。
+ * <p>
+ * 本类用到的正则全部定义在下方常量区，不散落在方法体里，也不放到 {@code RegexEnum}——
+ * 这样读这个 handler 时一眼就能看到它依赖哪些正则。
  */
 @Slf4j
 @Component
 public class ExpressQueryHandler implements IAllMessageHandler {
 
-    /** 快递单号：字母数字组合 */
-    private static final Pattern TRACKING_NO = Pattern.compile("^[A-Za-z0-9]{8,25}$");
+    /* ==================================================================
+     * 本 handler 用到的正则
+     * ================================================================== */
+
+    /**
+     * 命令 + 单号，一次性整串匹配。
+     * <p>
+     * 把"命令别名"和"单号格式"合成一条正则，是为了让<b>匹配成功本身就等于单号格式合法</b>：
+     * 不再需要先 {@link RegexUtil#command} 取出剩余文本、再拿 {@code [A-Za-z0-9]{8,25}} 校验一遍，
+     * 也就没有"命令命中但参数不合格"这个中间态需要回消息提示用户。
+     * 代价是命令单独出现（只发"查快递"）、或单号格式明显不对时不再命中，
+     * 本 handler 直接让位给后面的 handler，不再回用法提示。
+     * <p>
+     * 拆解：
+     * <ul>
+     *     <li>{@code (?:查快递|查询快递|快递查询)} 别名。这三个词互不为前缀，直接交替即可；
+     *         若将来新增的别名是其他别名的前缀（{@code 查快递信息} 与 {@code 查快递}），
+     *         必须把长的写在前面——Java 的交替是"最左优先"而非"最长优先"。</li>
+     *     <li>{@code [\s]*} 命令与单号之间的空白可有可无（{@code 查快递435...} 与
+     *         {@code 查快递 435...} 等价）。Java 的 {@code \s} 默认不覆盖 U+3000 全角空格，
+     *         所以字符类里额外补了一个 U+3000。</li>
+     *     <li>{@code (?<nu>...)} 单号：8~25 位字母或数字，并允许字符之间夹空白——
+     *         用户从短信、网页复制单号时经常带空格，取出来后
+     *         {@link StringUtils#deleteWhitespace} 清掉就是干净单号。
+     *         长度范围覆盖常见纯数字单号，以及 EMS 的 {@code EA123456789CN}、
+     *         顺丰京东带字母前缀的形态。</li>
+     * </ul>
+     * 用 {@link RegexUtil#match} 做整串匹配，所以不写 {@code ^...$}；若改用 {@code contains} 就必须补锚点。
+     */
+    private static final String QUERY_REGEX =
+            "(?:查快递|查询快递|快递查询)[\\s\\u3000]*(?<nu>(?:[A-Za-z0-9][\\s\\u3000]*){8,25})";
+
+    /* ==================================================================
+     * 展示与模板
+     * ================================================================== */
+
     /** 最多展示的物流节点数 */
     private static final int MAX_SHOW = 20;
 
@@ -53,8 +98,6 @@ public class ExpressQueryHandler implements IAllMessageHandler {
     private static final String IMAGE_DIR = "express";
     /** 图片宽度，高度随内容自适应 */
     private static final int IMAGE_WIDTH = 640;
-
-    private static final String USAGE = "用法：查快递 快递单号\n例：查快递 435470336917036";
 
     private static final Map<String, String> COMPANY_NAMES = Map.ofEntries(
             Map.entry("zhongtong", "中通快递"),
@@ -98,19 +141,14 @@ public class ExpressQueryHandler implements IAllMessageHandler {
         if (StringUtils.isBlank(text)) {
             return false;
         }
-        String command = CommonUtil.commandReplaceFirst(text, RegexEnum.EXPRESS_QUERY);
-        if (command == null) {
+
+        MatchResult<RegexMatch> matched = RegexUtil.match(QUERY_REGEX, text, RegexFlag.TRIM);
+        if (!matched.isMatched()) {
             return false;
         }
-        String nu = StringUtils.deleteWhitespace(command);
-        if (StringUtils.isBlank(nu)) {
-            reply(bot, message, USAGE);
-            return true;
-        }
-        if (!TRACKING_NO.matcher(nu).matches()) {
-            reply(bot, message, "快递单号格式不正确：" + nu);
-            return true;
-        }
+
+        // 正则已保证 nu 组是 8~25 位字母数字（字符间可能夹着用户粘贴进来的空格），清掉空格即可用
+        String nu = StringUtils.deleteWhitespace(matched.getData().group("nu"));
         query(bot, message, nu);
         return true;
     }
