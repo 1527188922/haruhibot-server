@@ -810,12 +810,19 @@ public final class RegexUtil {
         demo.ok("[BilibiliLiveSubscribeHandler] 非法 uid 返回 null",
                 RegexUtil.match("^(?:b站订阅)\\s*(\\d+)$", "b站订阅abc").isMatched(), false);
 
-        String expressRegex = "(?:查快递|查询快递|快递查询)[\\s\\u3000]*(?<nu>(?:[A-Za-z0-9][\\s\\u3000]*){8,25})";
-        demo.eq("[ExpressQueryHandler] 查快递 435 470 336 917 036 -> 单号（内嵌空格随后清掉）",
-                RegexUtil.match(expressRegex, "查快递 435 470 336 917 036").getData().group("nu")
-                        .replaceAll("[\\s\\u3000]", ""), "435470336917036");
-        demo.ok("[ExpressQueryHandler] 查快递 abc 整条不命中，格式校验并入同一条正则",
-                RegexUtil.match(expressRegex, "查快递 abc").isMatched(), false);
+        String expressRegex = "(?:查快递|查询快递|快递查询)[\\s\\u3000]*(?<nu>[A-Za-z0-9]{8,25})";
+        demo.eq("[ExpressQueryHandler] 查快递 435470336917036 -> 单号（命名组直取）",
+                RegexUtil.match(expressRegex, "查快递 435470336917036").getData().group("nu"),
+                "435470336917036");
+        demo.eq("[ExpressQueryHandler] 查快递435470336917036（无分隔空格）也命中",
+                RegexUtil.match(expressRegex, "查快递435470336917036").getData().group("nu"),
+                "435470336917036");
+        demo.ok("[ExpressQueryHandler] 单号内夹空格整条不命中，不做清洗兜底",
+                RegexUtil.match(expressRegex, "查快递 435 470 336 917 036").isMatched(), false);
+        demo.ok("[ExpressQueryHandler] 单号带符号整条不命中",
+                RegexUtil.match(expressRegex, "查快递 435470336917036!").isMatched(), false);
+        demo.ok("[ExpressQueryHandler] 命令后跟多个词整条不命中",
+                RegexUtil.match(expressRegex, "查快递 435470336917036 123").isMatched(), false);
         demo.ok("[ExpressQueryHandler] 只发命令也不再命中，不再回用法提示",
                 RegexUtil.match(expressRegex, "查快递").isMatched(), false);
 
