@@ -91,7 +91,7 @@ public class ExpressQueryHandler implements IAllMessageHandler {
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (!message.isTextMsgOnly()) {
+        if (!message.isTextOrAtBotMsg()) {
             return false;
         }
         String text = message.getText(-1);

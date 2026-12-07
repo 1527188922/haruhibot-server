@@ -82,6 +82,59 @@ public class Message extends BaseEvent implements Serializable {
         return isOnly(MessageHolderTypeEnum.text);
     }
 
+    /**
+     * 消息是否「只由文本 + at机器人」组成（顺序不限），且至少有一段非空白文本。
+     * 典型场景：群聊里 [at机器人][空格][指令] ，或私聊/群聊的纯文本指令。
+     * <p>
+     * 通过的情况：
+     * <ul>
+     *     <li>[text]                     —— 即 isTextMsgOnly()</li>
+     *     <li>[at机器人][text]</li>
+     *     <li>[text][at机器人][text]</li>
+     * </ul>
+     * 不通过的情况：[at别人]、[at全体]、[image]、[reply]、[face]、[json] 等任意其它段，
+     * 以及「只有 at机器人、没有任何文本」的裸 at（如需放行请用 {@link #isTextOrAtBotMsg(boolean)}）。
+     *
+     * @return 是否只包含文本与 at 机器人（且含文本）
+     */
+    public boolean isTextOrAtBotMsg(){
+        return isTextOrAtBotMsg(true);
+    }
+
+    /**
+     * @param requireText 是否要求至少存在一段非空白文本；传 false 时「只 at 机器人、无任何内容」也返回 true
+     * @see #isTextOrAtBotMsg()
+     */
+    public boolean isTextOrAtBotMsg(boolean requireText){
+        if(CollectionUtils.isEmpty(this.message)){
+            return false;
+        }
+        Long selfId = getSelfId();
+        boolean hasText = false;
+        for (MessageHolder holder : this.message) {
+            if(holder == null || holder.getType() == null){
+                return false;
+            }
+            String type = holder.getType();
+            if(MessageHolderTypeEnum.text.name().equals(type)){
+                MessageData data = holder.getData();
+                if(data != null && StringUtils.isNotBlank(data.getText())){
+                    hasText = true;
+                }
+            }else if(MessageHolderTypeEnum.at.name().equals(type)){
+                // at 段必须全是 at 机器人；at 别人、at 全体都不放行
+                MessageData data = holder.getData();
+                if(selfId == null || data == null || !selfId.toString().equals(data.getQq())){
+                    return false;
+                }
+            }else{
+                // image / reply / face / record / video / json / music ...
+                return false;
+            }
+        }
+        return hasText || !requireText;
+    }
+
     public boolean isAtMsg(){
         return isMsg(MessageHolderTypeEnum.at);
     }
@@ -143,19 +196,51 @@ public class Message extends BaseEvent implements Serializable {
         return Collections.emptyList();
     }
 
+    /**
+     * 取文本段。
+     * <p>
+     * index >= 0 时取第 index 个 text 段（从 0 开始，只数 text 段，跳过 at/reply/image 等）；
+     * index < 0 时把全部 text 段按原顺序拼成一个字符串。
+     * 没有 text 段、或 index 超出范围时返回 null。
+     * <p>
+     * 直接遍历 message 单次扫描，不做中间 List 拷贝，也不用异常来控制越界分支。
+     *
+     * @param index 段下标，负数表示拼接
+     * @return 对应文本；不存在时 null
+     */
     public String getText(int index){
-        List<String> texts = getTexts();
-        if(CollectionUtils.isEmpty(texts)){
+        if(CollectionUtils.isEmpty(this.message)){
             return null;
         }
-        if(index >= 0){
-            try {
-                return texts.get(index);
-            }catch (IndexOutOfBoundsException e){
-                return null;
+        if(index < 0){
+            // sb 非空即代表至少存在一个 text 段
+            StringBuilder sb = null;
+            for (MessageHolder holder : this.message) {
+                if(holder == null || !MessageHolderTypeEnum.text.name().equals(holder.getType())){
+                    continue;
+                }
+                if(sb == null){
+                    sb = new StringBuilder(32);
+                }
+                MessageData data = holder.getData();
+                if(data != null && data.getText() != null){
+                    sb.append(data.getText());
+                }
             }
+            return sb == null ? null : sb.toString();
         }
-        return StringUtils.join(texts,"");
+        int current = 0;
+        for (MessageHolder holder : this.message) {
+            if(holder == null || !MessageHolderTypeEnum.text.name().equals(holder.getType())){
+                continue;
+            }
+            if(current == index){
+                MessageData data = holder.getData();
+                return data == null ? null : data.getText();
+            }
+            current++;
+        }
+        return null;
     }
 
     public List<String> getPicUrls(){
