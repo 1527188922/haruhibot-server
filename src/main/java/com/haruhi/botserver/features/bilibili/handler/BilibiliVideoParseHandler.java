@@ -16,6 +16,8 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SendMsgResp;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.features.bilibili.service.BilibiliService;
+import com.haruhi.botserver.features.bilibili.service.BilibiliVideoDownloadService;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedLock;
 import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
@@ -69,9 +71,8 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
     }
 
     private void handle(Bot bot, Message message, String bvid) {
-        final String finalBvid = bvid;
         try {
-            BilibiliBaseResp<VideoDetail> videoDetail = bilibiliService.getVideoDetail(finalBvid);
+            BilibiliBaseResp<VideoDetail> videoDetail = bilibiliService.getVideoDetail(bvid);
             if (!videoDetail.isSuccess()) {
                 return;
             }
@@ -79,7 +80,7 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
             Long cid = videoDetailData.getCidFirst();
             VideoDetail.View videoDetailDataView = videoDetailData.getView();
             if (videoDetailDataView == null) {
-//                    DbLog.error(BusinessModuleEnum.BILIBILI,"未查询到视频信息 bvid:{} resp:{}", finalBvid, videoDetail.getRaw());
+//                    DbLog.error(BusinessModuleEnum.BILIBILI,"未查询到视频信息 bvid:{} resp:{}", bvid, videoDetail.getRaw());
                 return;
             }
 
@@ -87,25 +88,38 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
 
             PlayUrlInfo playUrlInfoData = playUrlInfo.getData();
             if (playUrlInfoData == null) {
-//                    DbLog.error(BusinessModuleEnum.BILIBILI,"未查询到视频下载链接信息 bvid:{} resp:{}", finalBvid, playUrlInfo.getRaw());
+//                    DbLog.error(BusinessModuleEnum.BILIBILI,"未查询到视频下载链接信息 bvid:{} resp:{}", bvid, playUrlInfo.getRaw());
                 return;
             }
             sendInfoMessage(videoDetailDataView, message, bot);
 
             String url = playUrlInfoData.getDurlFirst();
-            File bilibiliVideoFile = new File(FileUtil.getBilibiliVideoFileName(videoDetailDataView.getBvid(), cid,"mp4"));
-            if (!bilibiliVideoFile.exists()) {
-                // 判断视频时长是否超过下载限制
-                long downloadDurationLimit = getDurationLimit(ConfigKey.BILIBILI_DOWNLOAD_VIDEO_DURATION_LIMIT);
-                if (videoDetailDataView.getDuration() > downloadDurationLimit) {
-                    log.error("视频时长超过下载限制 {} 视频时长：{} 限制时长：{}",videoDetailDataView.getBvid(),videoDetailDataView.getDuration(),downloadDurationLimit);
-                    return;
-                }
+            String videoBvid = videoDetailDataView.getBvid();
+            File bilibiliVideoFile = new File(FileUtil.getBilibiliVideoFileName(videoBvid, cid, BilibiliVideoDownloadService.VIDEO_SUFFIX));
 
-                log.info("开始下载b站视频 {}",url);
-                long l = System.currentTimeMillis();
-                bilibiliService.downloadVideo(url, bilibiliVideoFile,-1);
-                log.info("下载b站视频完成 cost:{}",(System.currentTimeMillis()-l));
+            // 同一个 bvid+cid 串行下载：等待期间若别人已经下完，下面的 exists 会直接复用文件
+            KeyedLock.Handle lock = KeyedLock.tryAcquire(BilibiliVideoDownloadService.lockKey(videoBvid, cid),
+                    BilibiliVideoDownloadService.DOWNLOAD_LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
+            if (lock == null) {
+                log.warn("等待同一视频下载超时，本次跳过 bvid:{} cid:{}", videoBvid, cid);
+                return;
+            }
+            // 下载放到锁内（上传最长5分钟，放锁外）
+            try (lock) {
+                // 锁内二次检查：等待期间可能已被其他线程/其他链路下载完成
+                if (!bilibiliVideoFile.exists()) {
+                    // 判断视频时长是否超过下载限制
+                    long downloadDurationLimit = getDurationLimit(ConfigKey.BILIBILI_DOWNLOAD_VIDEO_DURATION_LIMIT);
+                    if (videoDetailDataView.getDuration() > downloadDurationLimit) {
+                        log.error("视频时长超过下载限制 {} 视频时长：{} 限制时长：{}", videoBvid, videoDetailDataView.getDuration(), downloadDurationLimit);
+                        return;
+                    }
+
+                    log.info("开始下载b站视频 {} url:{}", videoBvid, url);
+                    long l = System.currentTimeMillis();
+                    downloadToFile(url, bilibiliVideoFile);
+                    log.info("下载b站视频完成 cost:{}", (System.currentTimeMillis() - l));
+                }
             }
 
             long uploadDurationLimit = getDurationLimit(ConfigKey.BILIBILI_UPLOAD_VIDEO_DURATION_LIMIT);
@@ -121,6 +135,31 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
 
     public long getDurationLimit(ConfigKey key) {
         return Configs.getInt(key, Integer.parseInt(key.getDefaultValue()));
+    }
+
+    /**
+     * 调用方必须已持有该视频的下载锁。
+     * <p>
+     * 先下到 {@code .downloading} 临时文件，成功后再改名成正式文件：
+     * 下载中断时正式文件不会出现，避免半成品被 {@code exists()} 当成"已下载"后上传给用户
+     */
+    private void downloadToFile(String url, File target) {
+        FileUtil.mkdirs(target.getParent());
+        File downloading = new File(target.getAbsolutePath() + "." + BilibiliVideoDownloadService.DOWNLOADING_SUFFIX);
+        if (downloading.exists() && !downloading.delete()) {
+            log.warn("删除残留的下载临时文件失败 {}", downloading.getAbsolutePath());
+        }
+        try {
+            bilibiliService.downloadVideo(url, downloading, BilibiliVideoDownloadService.DOWNLOAD_TIMEOUT_MILLIS);
+            if (!downloading.renameTo(target)) {
+                throw new IllegalStateException("视频文件重命名失败：" + target.getAbsolutePath());
+            }
+        } catch (Exception e) {
+            if (downloading.exists() && !downloading.delete()) {
+                log.warn("清理下载失败的临时文件失败 {}", downloading.getAbsolutePath());
+            }
+            throw e;
+        }
     }
 
     private void sendInfoMessage(VideoDetail.View videoDetailDataView, Message message, Bot bot){

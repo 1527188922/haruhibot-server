@@ -50,7 +50,6 @@ public class BotWsHandler extends TextWebSocketHandler {
     @Override
     public void handleTextMessage(final WebSocketSession session, final TextMessage message) throws Exception {
         final String s = message.getPayload();
-        DbLog.debug(BusinessModuleEnum.BOT_WS,"[ws server]收到消息 length:{}",s.length());
         try {
             Bot bot = BotContainer.getBotBySession(session);
 

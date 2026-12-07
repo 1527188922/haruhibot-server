@@ -367,7 +367,6 @@ public class BilibiliService {
                 return null;
             }
             Map<String, LiveStatusInfo> dataMap = ((JSONObject) data).toJavaObject(new TypeReference<Map<String, LiveStatusInfo>>(){});
-            DbLog.debug(BusinessModuleEnum.BILIBILI,"b站直播状态接口响应 url:{} body:{}",url,respBody);
             Map<Long, LiveStatusInfo> result = new HashMap<>(dataMap.size());
             for (Map.Entry<String, LiveStatusInfo> entry : dataMap.entrySet()) {
                 try {
