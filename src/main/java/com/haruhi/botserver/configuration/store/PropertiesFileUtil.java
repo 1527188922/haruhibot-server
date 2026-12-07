@@ -180,6 +180,52 @@ public final class PropertiesFileUtil {
         writeLines(file, lines);
     }
 
+    /**
+     * 删除某个key所在的整段配置：key 行 + 紧邻上方的注释行
+     * <p>
+     * 用于清理已废弃的配置项：只删 key 行会留下「孤立的注释」，看起来像这项配置还在。
+     * 与 {@link #remove(String, String)} 的区别就在这里。
+     *
+     * @return 是否真的删掉了内容（key 不存在返回 false）
+     */
+    public static synchronized boolean removeBlock(String fileName, String key) throws IOException {
+        return removeBlock(new File(Configs.configDir(), fileName), key);
+    }
+
+    public static synchronized boolean removeBlock(File file, String key) throws IOException {
+        if (!file.isFile()) {
+            return false;
+        }
+        List<String> lines = new ArrayList<>(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8));
+        Entry target = null;
+        for (Entry entry : parse(file, lines)) {
+            if (entry.key.equals(key)) {
+                target = entry;
+                break;
+            }
+        }
+        if (target == null) {
+            return false;
+        }
+        int valueLines = Math.max(1, target.raw.split("\n", -1).length);
+        int keyLine = target.lineNo - 1;
+        // 往上吃掉紧邻的注释行（空行不算，避免把上一段配置的注释也带走）
+        int top = keyLine;
+        while (top > 0 && lines.get(top - 1).trim().startsWith("#")) {
+            top--;
+        }
+        int count = keyLine - top + valueLines;
+        for (int i = 0; i < count && top < lines.size(); i++) {
+            lines.remove(top);
+        }
+        // 删完可能留下两条连续空行，去掉一条
+        if (top > 0 && top < lines.size() && lines.get(top).isBlank() && lines.get(top - 1).isBlank()) {
+            lines.remove(top);
+        }
+        writeLines(file, lines);
+        return true;
+    }
+
     private static void writeLines(File file, List<String> lines) throws IOException {
         // 统一用 \n 写回：不能按平台用 \r\n，否则 readAllLines 会把 \r 留在行内容里
         FileUtil.writeText(file, String.join("\n", lines));

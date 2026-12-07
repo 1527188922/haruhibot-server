@@ -299,11 +299,13 @@ public enum ConfigKey {
             "官方余额刷新间隔，0=不自动刷新", 830, "余额刷新间隔(分钟)"),
 
     // ============================ JM漫画 ============================
-    // 下面三项默认值与 JmcomicService.JM_DEFAULT_PASSWORD / DEFAULT_API_DOMAIN 保持一致
-    JM_PASSWORD_ZIP(ConfigFile.JM, "jm.password.zip", ConfigType.STRING, "1234", true,
-            "jm本子zip包解压密码。注意：修改密码不会改变已存在的zip包密码，仅影响后续生成的zip包", 10, "zip解压密码"),
-    JM_PASSWORD_PDF(ConfigFile.JM, "jm.password.pdf", ConfigType.STRING, "1234", true,
-            "jm本子pdf保护密码。注意：修改密码不会改变已存在的pdf文件密码，仅影响后续生成的pdf", 20, "pdf密码"),
+    // 密码相关默认值与 JmcomicService.JM_DEFAULT_PASSWORD 保持一致，域名默认值来自 JmLineCatalog
+    JM_PASSWORD_MODE(ConfigFile.JM, "jm.password.mode", ConfigType.STRING, "jmid", true,
+            "zip与pdf共用的密码来源。jmid=使用本子JM号作为密码（默认，便于手输）；fixed=使用下方固定密码。" +
+                    "注意：只影响之后新生成/重新生成的zip与pdf，已存在的文件密码不会改变",
+            10, ControlMeta.radio("jmid:使用JM号作为密码,fixed:固定密码"), "密码模式"),
+    JM_PASSWORD_FIXED(ConfigFile.JM, "jm.password.fixed", ConfigType.SECRET, "1234", true,
+            "zip与pdf共用的固定密码，仅当密码模式=固定密码时生效；留空则回落到默认密码1234", 20, "固定密码"),
     JM_DOWNLOAD_THREADS(ConfigFile.JM, "jm.download.threads", ConfigType.INT, "0", true,
             "下载本子时线程数量，未配置、0或小于0则等于CPU逻辑核心数量", 30, "下载线程数"),
     JM_OPERATION_PARALLEL_ENABLED(ConfigFile.JM, "jm.operation.parallel.enabled", ConfigType.BOOL, "false", true,

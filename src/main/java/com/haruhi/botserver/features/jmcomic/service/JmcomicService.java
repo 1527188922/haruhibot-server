@@ -111,6 +111,11 @@ public class JmcomicService {
 
     public static final String JM_DEFAULT_PASSWORD = "1234";
 
+    /** 密码模式：使用本子JM号作为密码（默认） */
+    public static final String PASSWORD_MODE_JMID = "jmid";
+    /** 密码模式：使用配置里的固定密码 */
+    public static final String PASSWORD_MODE_FIXED = "fixed";
+
     /**
      * 有损WebP质量，对应Android工程 ImageCodec.LOSSY_WEBP_QUALITY = 85
      * （实测与站点原始图/官方下载包体积同一量级，颜色几乎无差）
@@ -267,13 +272,53 @@ public class JmcomicService {
         }
     }
 
-    public String getZipPassword(){
-        String inCache = Configs.getStr(ConfigKey.JM_PASSWORD_ZIP, null);
-        return StringUtils.isNotBlank(inCache) ? inCache : JM_DEFAULT_PASSWORD;
+    /**
+     * 当前密码模式，非法值一律按 jmid 处理（不写错配置就不会踩坑）
+     */
+    private String passwordMode() {
+        String mode = Configs.getStr(ConfigKey.JM_PASSWORD_MODE, PASSWORD_MODE_JMID);
+        return PASSWORD_MODE_FIXED.equalsIgnoreCase(StringUtils.trimToEmpty(mode)) ? PASSWORD_MODE_FIXED : PASSWORD_MODE_JMID;
     }
-    public String getPdfPassword(){
-        String inCache = Configs.getStr(ConfigKey.JM_PASSWORD_PDF, null);
-        return StringUtils.isNotBlank(inCache) ? inCache : JM_DEFAULT_PASSWORD;
+
+    /**
+     * 本子归档文件（zip 与 pdf <b>共用</b>）的密码。
+     * <p>
+     * 来源由 {@code jm.password.mode} 决定：
+     * <ul>
+     *     <li>{@code jmid}（默认）：用本子 JM 号，下载后直接输 JM 号即可打开；</li>
+     *     <li>{@code fixed}：用 {@code jm.password.fixed}，留空则回落到 {@link #JM_DEFAULT_PASSWORD}。</li>
+     * </ul>
+     * 密码只影响之后新生成的 zip/pdf：已加密的文件没法改写密码，只能重新生成。
+     *
+     * @param albumId 本子 JM 号；null 时回落到 {@link #JM_DEFAULT_PASSWORD}
+     */
+    public String resolveArchivePassword(Long albumId) {
+        return resolveArchivePassword(albumId, passwordMode(), Configs.getStr(ConfigKey.JM_PASSWORD_FIXED, null));
+    }
+
+    /**
+     * 密码计算本体（纯函数，便于单测）
+     *
+     * @param mode          密码模式，只有 {@link #PASSWORD_MODE_FIXED} 会走固定密码，其余一律按 jmid
+     * @param fixedPassword 固定密码，空白时回落到 {@link #JM_DEFAULT_PASSWORD}
+     */
+    static String resolveArchivePassword(Long albumId, String mode, String fixedPassword) {
+        if (PASSWORD_MODE_FIXED.equalsIgnoreCase(StringUtils.trimToEmpty(mode))) {
+            String fixed = StringUtils.trimToEmpty(fixedPassword);
+            return fixed.isEmpty() ? JM_DEFAULT_PASSWORD : fixed;
+        }
+        return albumId == null ? JM_DEFAULT_PASSWORD : String.valueOf(albumId);
+    }
+
+    /**
+     * 密码的展示文案（下发到 QQ / 管理端消息里）。
+     * <p>
+     * jmid 模式下额外标注来源，避免用户看到一串数字不知道是什么；
+     * fixed 模式只给密码本身。
+     */
+    public String describeArchivePassword(Long albumId) {
+        String password = resolveArchivePassword(albumId);
+        return PASSWORD_MODE_JMID.equals(passwordMode()) ? password + "（密码就是JM号）" : password;
     }
 
     public int getThreads(){
@@ -589,7 +634,9 @@ public class JmcomicService {
             if (!zipResp.isSuccess()) {
                 return BaseResp.fail(zipResp.getMsg());
             }
-            return BaseResp.success(zipResp.getMsg(), zipResp.getData().getAbsolutePath());
+            return BaseResp.success(
+                    zipResp.getMsg() + "，解压密码：" + describeArchivePassword(albumResp.getData().getId()),
+                    zipResp.getData().getAbsolutePath());
         });
     }
 
@@ -603,7 +650,9 @@ public class JmcomicService {
             if (!pdfResp.isSuccess()) {
                 return BaseResp.fail(pdfResp.getMsg());
             }
-            return BaseResp.success(pdfResp.getMsg(), pdfResp.getData().getAbsolutePath());
+            return BaseResp.success(
+                    pdfResp.getMsg() + "，打开密码：" + describeArchivePassword(albumResp.getData().getId()),
+                    pdfResp.getData().getAbsolutePath());
         });
     }
 
@@ -645,7 +694,7 @@ public class JmcomicService {
         log.info("开始打包：{}", zipFile.getAbsolutePath());
 //        ZipUtil.zip(albumDir,zipFilePath,StandardCharsets.UTF_8,false);
         long l = System.currentTimeMillis();
-        try (ZipFile zip = new ZipFile(zipFile, this.getZipPassword().toCharArray())){
+        try (ZipFile zip = new ZipFile(zipFile, this.resolveArchivePassword(album.getId()).toCharArray())){
             ZipParameters parameters = new ZipParameters();
             parameters.setEncryptFiles(true);
             parameters.setEncryptionMethod(EncryptionMethod.AES);
@@ -731,7 +780,7 @@ public class JmcomicService {
         }
         log.info("开始生成pdf文件 {}", pdfFilePath);
         long l = System.currentTimeMillis();
-        this.albumToPdf(file, pdfFile);
+        this.albumToPdf(album.getId(), file, pdfFile);
         log.info("pdf文件生成完成 cost:{} {}",(System.currentTimeMillis() - l),pdfFilePath);
         return BaseResp.success(oldFileDeleted ? "旧pdf文件已删除，重新生成完成" : "pdf生成完成", pdfFile);
     }
@@ -779,10 +828,11 @@ public class JmcomicService {
 
     /**
      * 返回本子pdf文件路径
+     * @param albumId 本子JM号，用于决定pdf保护密码（见 {@link #resolveArchivePassword(Long)}）
      * @param albumDir 本子文件夹
      * @return
      */
-    public void albumToPdf(File albumDir,File outputFile) throws Exception {
+    public void albumToPdf(Long albumId, File albumDir,File outputFile) throws Exception {
         List<File> directoryList = this.sortFolders(Arrays.asList(FileUtil.getDirectoryList(albumDir)));
         // 图片流全部落到临时文件，避免几百页的图片数据在堆里累积（PDFBox 默认是纯内存）
         try (PDDocument document = new PDDocument(IOUtils.createTempFileOnlyStreamCache())){
@@ -792,7 +842,7 @@ public class JmcomicService {
             // 是否可以复制和提取内容
             permission.setCanExtractContent(false);
             permission.setCanExtractForAccessibility(false);
-            String password = this.getPdfPassword();
+            String password = this.resolveArchivePassword(albumId);
             StandardProtectionPolicy policy = new StandardProtectionPolicy(password, password, permission);
 
 //            SecurityHandler securityHandler = new StandardSecurityHandler(policy);

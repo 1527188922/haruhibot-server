@@ -122,7 +122,7 @@ public class JmcomicHandler implements IAllMessageHandler {
                             MessageHolder.instanceText(fileResp.getMsg()));
                     return;
                 }
-                sendDownloadResult(bot, message, finalAid, generatePdf, fileResp.getData());
+                sendDownloadResult(bot, message, album.getId(), generatePdf, fileResp.getData());
             };
 
             BaseResp<File> resp = generatePdf
@@ -139,21 +139,21 @@ public class JmcomicHandler implements IAllMessageHandler {
         }
     }
 
-    private void sendDownloadResult(Bot bot, Message message, String aid, boolean isPdf, File file) {
+    private void sendDownloadResult(Bot bot, Message message, Long albumId, boolean isPdf, File file) {
         List<ForwardMsgItem> forwardMsgs = new ArrayList<>();
         ForwardMsgItem instance1 = ForwardMsgItem.instance(message.getSelfId(), bot.getBotName(),
                 MessageHolder.instanceText(
-                        MessageFormat.format("【JM{0}】下载完成,正在上传QQ文件...", aid)
+                        MessageFormat.format("【JM{0}】下载完成,正在上传QQ文件...", String.valueOf(albumId))
                 )
         );
         forwardMsgs.add(instance1);
 
-        String fileUrl = isPdf ? webResourceConfig.webHomePath()+ SysConstants.CONTEXT_PATH+"/jmcomic/download/pdf/"+aid
-                : webResourceConfig.webHomePath()+ SysConstants.CONTEXT_PATH+"/jmcomic/download/"+aid;
+        String fileUrl = isPdf ? webResourceConfig.webHomePath()+ SysConstants.CONTEXT_PATH+"/jmcomic/download/pdf/"+albumId
+                : webResourceConfig.webHomePath()+ SysConstants.CONTEXT_PATH+"/jmcomic/download/"+albumId;
 
         ForwardMsgItem instance3 = ForwardMsgItem.instance(message.getSelfId(), bot.getBotName(),
                 MessageHolder.instanceText(
-                        isPdf ? "PDF保护密码："+jmcomicService.getPdfPassword() : "ZIP解压密码："+jmcomicService.getZipPassword())
+                        (isPdf ? "PDF保护密码：" : "ZIP解压密码：") + jmcomicService.describeArchivePassword(albumId))
                 );
         forwardMsgs.add(instance3);
 

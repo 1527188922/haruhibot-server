@@ -138,7 +138,7 @@ JM_API_DOMAIN(..., JmLineCatalog.DEFAULT_API_HOST, true, "JM API域名…", 60,
 | `searchimg.properties` | 识图 | `searchimg.saucenao.baseurl`、`searchimg.saucenao.apikey` |
 | `bilibili.properties` | B站 | cookie、上传/下载时长限制 |
 | `ai.properties` | AI | 千问key、DeepSeek key/baseurl/timeout |
-| `jm.properties` | JM漫画 | 解压密码、线程数、并发、名称长度、**API域名/图片域名（下拉 + 测速，见 `JmLineCatalog`）**、搜索结果、图片加密与压缩 |
+| `jm.properties` | JM漫画 | **zip/pdf 共用密码（`jm.password.mode`：JM号 / 固定密码，见 `JmcomicService.resolveArchivePassword`）**、线程数、并发、名称长度、**API域名/图片域名（下拉 + 测速，见 `JmLineCatalog`）**、搜索结果、图片加密与压缩 |
 | `url.properties` | 站点地址 | 第三方站点与接口地址（含原 `ThirdPartyURL` 常量迁移过来的项） |
 | `database.properties` | 数据库 | **数据源唯一真源**：jdbc url、驱动、druid 参数（**需重启**，会覆盖 yml 里的 `spring.datasource`） |
 | `chat_record.properties` | 聊天记录 | `db.chat_extend.raw_compress` |
