@@ -10,8 +10,10 @@ import com.alibaba.excel.write.metadata.WriteSheet;
 import com.baomidou.dynamic.datasource.DynamicRoutingDataSource;
 import com.baomidou.dynamic.datasource.ds.ItemDataSource;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedLock;
 import com.haruhi.botserver.infrastructure.persistence.DataBaseConst;
 import com.haruhi.botserver.infrastructure.persistence.SqlTypeEnum;
+import com.haruhi.botserver.shared.util.LockKeys;
 import com.haruhi.botserver.administration.model.SqlExecuteResult;
 import com.haruhi.botserver.infrastructure.persistence.persistence.entity.SqliteSchema;
 import com.haruhi.botserver.infrastructure.persistence.persistence.entity.TableInfoSqlite;
@@ -40,21 +42,11 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SqliteDatabaseService{
 
-    private static final Map<String, Object> TABPE_LOCK_MAP = new ConcurrentHashMap<>();
-
     /**
      * 默认JM收藏夹名称。与 JmcomicSqliteServiceImpl.DEFAULT_FAVORITE_NAME 保持一致，
      * 该收藏夹不允许删除或重命名，删除漫画时若不在其他收藏夹会自动回落到这里。
      */
     public static final String DEFAULT_JM_FAVORITE_NAME = "默认收藏夹";
-
-    public static Object getLock(String tableName) {
-        return TABPE_LOCK_MAP.computeIfAbsent(tableName, k -> new Object());
-    }
-
-    public static void removeLock(String tableName) {
-        TABPE_LOCK_MAP.remove(tableName);
-    }
 
     @Autowired
     private SqliteDatabaseInitMapper sqliteDatabaseInitMapper;
@@ -302,20 +294,17 @@ public class SqliteDatabaseService{
             return 0;
         }
 
-        Object lock = getLock(tableName);
-        try {
-            synchronized (lock) {
-                if(checkTableExists(tableName)){
-                    return 0;
-                }
-
-                sqliteDatabaseInitMapper.createChatRecordPrivate(tableName);
-//                sqliteDatabaseInitMapper.createIndexEnhance(tableName, "idx_user_time_"+selfId,"user_id,time",false);
-                sqliteDatabaseInitMapper.createIndexEnhance(tableName, "idx_target_time_"+selfId,"target_id,time",false);
-                return 1;
+        // 同一张表串行建表：KeyedLock 按 key 阻塞，不同表之间互不影响
+        try (KeyedLock.Handle ignored = KeyedLock.acquire(LockKeys.sqliteDdl(tableName))) {
+            // 等待期间表可能已被其他线程建好，拿到锁后必须重新判断
+            if(checkTableExists(tableName)){
+                return 0;
             }
-        }finally {
-            removeLock(tableName);
+
+            sqliteDatabaseInitMapper.createChatRecordPrivate(tableName);
+//                sqliteDatabaseInitMapper.createIndexEnhance(tableName, "idx_user_time_"+selfId,"user_id,time",false);
+            sqliteDatabaseInitMapper.createIndexEnhance(tableName, "idx_target_time_"+selfId,"target_id,time",false);
+            return 1;
         }
     }
 
@@ -329,19 +318,14 @@ public class SqliteDatabaseService{
             return 0;
         }
 
-        Object lock = getLock(tableName);
-        try {
-            synchronized (lock) {
-                if(checkTableExists(tableName)){
-                    return 0;
-                }
-
-                sqliteDatabaseInitMapper.createChatRecordGroup(tableName);
-                sqliteDatabaseInitMapper.createIndexEnhance(tableName, "idx_user_time_"+groupId,"user_id,time",false);
-                return 1;
+        try (KeyedLock.Handle ignored = KeyedLock.acquire(LockKeys.sqliteDdl(tableName))) {
+            if(checkTableExists(tableName)){
+                return 0;
             }
-        }finally {
-            removeLock(tableName);
+
+            sqliteDatabaseInitMapper.createChatRecordGroup(tableName);
+            sqliteDatabaseInitMapper.createIndexEnhance(tableName, "idx_user_time_"+groupId,"user_id,time",false);
+            return 1;
         }
     }
 

@@ -56,4 +56,15 @@ public final class LockKeys {
     public static String wordCloud(Long selfId, Long groupId) {
         return of("wordcloud", selfId, groupId);
     }
+
+    /**
+     * 动态表 DDL：同一张表同时只允许一个线程建表/建索引。
+     * <p>
+     * 聊天记录按群/私聊分表，表名由群号拼出来，所以这里的 id 就是表名本身（已含群号）。
+     * 前缀必须保留：{@link com.haruhi.botserver.infrastructure.concurrent.KeyedLock} 是全局静态锁表，
+     * 前缀保证不会与其它业务的 key 撞上。
+     */
+    public static String sqliteDdl(String tableName) {
+        return of("sqlite:ddl", tableName);
+    }
 }
