@@ -10,6 +10,7 @@ import com.haruhi.botserver.features.music.client.model.music163.Song;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.music.service.AbstractMusicService;
 import com.haruhi.botserver.features.music.service.MusicServiceFactory;
+import com.haruhi.botserver.shared.util.CommandSpec;
 import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.shared.util.MatchResult;
@@ -46,12 +47,15 @@ public class MusicCardHandler implements IAllMessageHandler {
     }
 
     private String getKey(Long selfId,Long userId, Long groupId){
-        String gid = groupId == null ? String.valueOf(groupId) : "";
+        String gid = groupId == null ? "" : String.valueOf(groupId);
         return String.valueOf(selfId) + userId + "-" + gid;
     }
 
     @Override
     public boolean onMessage(final Bot bot, final Message message) {
+        if (!message.isTextOrAtBotMsg()) {
+            return false;
+        }
         Integer index = null;
         try {
             index = Integer.valueOf(message.getRawMessage().replace(" ",""));
@@ -95,10 +99,17 @@ public class MusicCardHandler implements IAllMessageHandler {
         doSearch(bot,message,songName);
     }
 
-    private static String CMD_PREFIX = "点歌";
+    /**
+     * 点歌命令：只认别名，不限制参数数量——歌名常带空格（"点歌 千本樱 初音"），
+     * 加严格的数量约束会把这类消息直接打成未命中。
+     * <p>
+     * 注意：歌名仍只取第一个词，与旧 {@code prefixArgs} 的行为一致；要给 search 拼回整句，
+     * 把 {@link #getSongName(String)} 换成 {@code String.join(" ", args)} 即可，但那会改变搜索词。
+     */
+    private static final CommandSpec CMD = CommandSpec.aliases("点歌");
 
     private String getSongName(String command){
-        MatchResult<List<String>> listMatchResult = CommandUtil.prefixArgs(command, CMD_PREFIX);
+        MatchResult<List<String>> listMatchResult = CommandUtil.matchCommand(command, CMD);
         return listMatchResult.isMatched() ? listMatchResult.getArg(0) : null;
     }
 

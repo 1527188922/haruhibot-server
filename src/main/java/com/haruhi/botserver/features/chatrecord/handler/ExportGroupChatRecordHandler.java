@@ -55,6 +55,16 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
     
     private final static ConcurrentMap<String, AtomicBoolean> LOCK_MAP = new ConcurrentHashMap<>();
 
+    /**
+     * 命令规格提出来做成常量：onGroup 在群消息链上，每条消息都会进来，
+     * 内联写法会导致每条消息都重新 split 别名、排序、编译分隔正则。
+     */
+    private static final CommandSpec CMD = CommandSpec.aliases(
+                    "导出聊天|导出聊天记录|导出聊天记录excel|导出聊天excel|生成聊天excel")
+            .argCountAny(0, 1)
+            .arg(0, ArgSpec.numeric().label("群号"))
+            .usage("导出聊天 [群号]，不填则导出本群");
+
 
     @SuperuserAuthentication
     @Override
@@ -62,12 +72,9 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
         if(!message.isTextOrAtBotMsg()){
             return false;
         }
-        MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases(
-                        "导出聊天|导出聊天记录|导出聊天记录excel|导出聊天excel|生成聊天excel")
-                .argCountAny(0, 1)
-                .arg(0, ArgSpec.numeric().label("群号"))
-                .usage("导出聊天 [群号]，不填则导出本群"));
+        MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CMD);
         if (!matchResult.isMatched()) {
+            // 是这条命令但参数不对（如"导出聊天 abc"）：回提示并消费掉，否则用户以为机器人没反应
             if (StringUtils.isNotBlank(matchResult.getMsg())) {
                 bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText(matchResult.getMsg()));
                 return true;
@@ -97,11 +104,12 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
      */
     private void exportExcel(Bot bot, Message message, long targetGroupId, AtomicBoolean lock){
         Long currentGroupId = message.getGroupId();
-        boolean sameGroup = currentGroupId != null && currentGroupId.longValue() == targetGroupId;
+        boolean sameGroup = currentGroupId != null && currentGroupId == targetGroupId;
         // 结果统一回到发命令的群：跨群导出时把 Excel 传到目标群会打扰那边的人
         bot.sendGroupMessage(currentGroupId, MessageHolder.instanceText(
                 sameGroup ? "开始生成Excel文件..." : "开始生成群 " + targetGroupId + " 的Excel文件..."));
         try {
+            // @ 列表只能取自当前这条消息：跨群导出时按这些 QQ 过滤目标群的记录（QQ 号全局唯一）
             List<String> atQQs = message.getAtQQs();
             BaseResp<File> baseResp = chatRecordService.exportGroupChatRecord(targetGroupId, atQQs);
             if (!BaseResp.SUCCESS_CODE.equals(baseResp.getCode())) {
@@ -140,7 +148,7 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
                 log.info("群聊记录excel上传完成 cost:{} resp:{}",(System.currentTimeMillis()-l5),JSONObject.toJSONString(syncResponse));
             });
         }catch (Exception e){
-            log.info("导出群聊记录异常", e);
+            log.error("导出群聊记录异常", e);
             String err = "导出群聊记录异常\n"+ "群号："+ targetGroupId + "\n"+e.getMessage();
             bot.sendGroupMessage(message.getGroupId(),
                     MessageHolder.instanceText(err));

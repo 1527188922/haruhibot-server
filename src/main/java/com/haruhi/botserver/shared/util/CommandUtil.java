@@ -40,16 +40,6 @@ public final class CommandUtil {
         return MatchResult.unmatched();
     }
 
-    public static MatchResult<List<String>> prefixArgs(String input, String cmdPrefix) {
-        return prefixArgs(input, cmdPrefix == null ? null : cmdPrefix.split("\\|"));
-    }
-
-    public static MatchResult<List<String>> prefixArgs(String input, String... cmdPrefix) {
-        // 不要在这里加 argCount：旧调用点里 jm 的 "jm 123 zip" 是两个参数、点歌的歌名也可能是多个词，
-        // 加一个严格的数量约束会把这些命令直接打成未命中。数量与格式校验属于各自的 CommandSpec。
-        return matchCommand(input, CommandSpec.aliases(cmdPrefix));
-    }
-
     /**
      * 按规格匹配命令并校验参数。
      * <p>

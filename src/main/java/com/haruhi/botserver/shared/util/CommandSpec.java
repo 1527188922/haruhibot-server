@@ -93,7 +93,7 @@ public final class CommandSpec {
     /**
      * 用竖线分隔的别名串创建规格，例如 {@code "jm|禁漫"}。
      * <p>
-     * 与旧的 {@code prefixArgs(input, cmdPrefix)} 保持同一写法，方便直接迁移。
+     * 拼接一个 {@code "|"} 会把所有别名一次性声明完，比传可变数组更不容易写错。
      */
     public static CommandSpec aliases(String pipeSeparated) {
         return aliases(pipeSeparated == null ? new String[0] : pipeSeparated.split("\\|"));

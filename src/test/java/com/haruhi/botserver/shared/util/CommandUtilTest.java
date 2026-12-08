@@ -205,19 +205,6 @@ class CommandUtilTest {
     }
 
     @Test
-    @DisplayName("旧的 prefixArgs 保持可用，且吃全角空格")
-    void legacyPrefixArgs() {
-        MatchResult<List<String>> r = CommandUtil.prefixArgs("jm 13  123", "jm");
-        assertTrue(r.isMatched());
-        assertEquals(List.of("13", "123"), r.getData());
-        assertEquals("13", r.getArg(0));
-
-        assertTrue(CommandUtil.prefixArgs("jm\u3000123", "jm").isMatched());
-        assertFalse(CommandUtil.prefixArgs(null, "jm").isMatched());
-        assertFalse(CommandUtil.prefixArgs("  ", "jm").isMatched());
-    }
-
-    @Test
     @DisplayName("导出聊天：不带群号导出本群，带了就必须是纯数字")
     void exportChatRecordSpec() {
         CommandSpec spec = CommandSpec.aliases(
