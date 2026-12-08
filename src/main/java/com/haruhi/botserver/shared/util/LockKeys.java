@@ -1,0 +1,59 @@
+package com.haruhi.botserver.shared.util;
+
+/**
+ * 锁 key 的统一拼装。
+ * <p>
+ * 同一份资源如果在两处拼出不同的 key，互斥就形同不存在：例如 Long 与字符串混用
+ * （{@code "123"} 与 {@code 123}）、前后空格、大小写不一致。所以锁 key 一律从这里产出。
+ * <p>
+ * 格式约定 {@code feature:scope:id}：
+ * <ul>
+ *     <li>feature 表示业务资源类别，用常量字符串，不要拼用户输入；</li>
+ *     <li>id 部分必须包含 selfId——多开时同一个群号在不同 bot 上是两份独立资源，
+ *     漏掉 selfId 会让两个号互相卡住；</li>
+ *     <li>id 只用内部主键（群号、QQ、bvid 等），不要用消息原文或标题：既会拖累哈希分桶，
+ *     也会让「同一资源」因为标题变化而被拆成两个 key。</li>
+ * </ul>
+ * null 统一落成字面量 {@code null}：宁可让互斥范围略微放大，也不要因为 NPE 打断指令处理。
+ */
+public final class LockKeys {
+
+    private static final String SEP = ":";
+    private static final String NULL_PART = "null";
+
+    private LockKeys() {
+    }
+
+    /**
+     * 按 {@code feature:part1:part2...} 拼装
+     *
+     * @param feature 业务资源类别，不能为空白
+     * @param parts   资源标识，按稳定顺序传入
+     */
+    public static String of(String feature, Object... parts) {
+        if (feature == null || feature.isBlank()) {
+            throw new IllegalArgumentException("锁 key 的业务前缀不能为空");
+        }
+        StringBuilder builder = new StringBuilder(feature);
+        if (parts != null) {
+            for (Object part : parts) {
+                builder.append(SEP).append(part == null ? NULL_PART : part);
+            }
+        }
+        return builder.toString();
+    }
+
+    /**
+     * 导出群聊记录：同一群在同一个 bot 上同时只允许一个导出任务
+     */
+    public static String chatRecordExport(Long selfId, Long groupId) {
+        return of("chatrecord:export", selfId, groupId);
+    }
+
+    /**
+     * 群词云：同一群在同一个 bot 上同时只允许一个生成任务
+     */
+    public static String wordCloud(Long selfId, Long groupId) {
+        return of("wordcloud", selfId, groupId);
+    }
+}
