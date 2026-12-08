@@ -20,6 +20,8 @@ import com.haruhi.botserver.shared.util.CommandSpec;
 import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.MatchResult;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
+import com.haruhi.botserver.shared.util.LockKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.text.StrBuilder;
 import org.apache.commons.lang3.StringUtils;
@@ -30,9 +32,6 @@ import java.io.File;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @Component
@@ -53,7 +52,11 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
     @Autowired
     private WebResourceConfig webResourceConfig;
     
-    private final static ConcurrentMap<String, AtomicBoolean> LOCK_MAP = new ConcurrentHashMap<>();
+    /**
+     * 导出含「生成Excel + 上传10分钟超时的群文件」，正常几分钟；
+     * 超过这个时长还有人来抢，基本可以判定上一次卡住了
+     */
+    private static final Duration STUCK_WARN_AFTER = Duration.ofMinutes(30);
 
     /**
      * 命令规格提出来做成常量：onGroup 在群消息链上，每条消息都会进来，
@@ -84,25 +87,21 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
 
         Long targetGroupId = matchResult.getArg(Long.class, 0, message.getGroupId());
 
-        AtomicBoolean lock = LOCK_MAP.get(String.valueOf(targetGroupId));
-        if (lock == null) {
-            AtomicBoolean newLock = new AtomicBoolean(false);
-            LOCK_MAP.put(String.valueOf(targetGroupId), newLock);
-            exportExcel(bot, message, targetGroupId, newLock);
-            return true;
-        }
-        if (!lock.compareAndSet(false, true)) {
-            bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText("正在生成Excel中，请稍等..."));
-            return true;
-        }
-        exportExcel(bot, message, targetGroupId, lock);
+        // 占位成功就派发到后台，onGroup 立刻返回；同一个群同一时刻只允许一份导出任务。
+        // 抢不到只回一句提示，不排队——导出是分钟级任务，排队会让用户干等。
+        KeyedGate.submit(LockKeys.chatRecordExport(message.getSelfId(), targetGroupId),
+                "导出聊天记录-" + targetGroupId,
+                STUCK_WARN_AFTER,
+                () -> bot.sendGroupMessage(message.getGroupId(),
+                        MessageHolder.instanceText("正在生成Excel中，请稍等...")),
+                () -> exportExcel(bot, message, targetGroupId));
         return true;
     }
 
     /**
      * @param targetGroupId 要导出的群，来自参数；没带参数时是当前群
      */
-    private void exportExcel(Bot bot, Message message, long targetGroupId, AtomicBoolean lock){
+    private void exportExcel(Bot bot, Message message, long targetGroupId){
         Long currentGroupId = message.getGroupId();
         boolean sameGroup = currentGroupId != null && currentGroupId == targetGroupId;
         // 结果统一回到发命令的群：跨群导出时把 Excel 传到目标群会打扰那边的人
@@ -152,8 +151,6 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
             String err = "导出群聊记录异常\n"+ "群号："+ targetGroupId + "\n"+e.getMessage();
             bot.sendGroupMessage(message.getGroupId(),
                     MessageHolder.instanceText(err));
-        }finally {
-            lock.set(false);
         }
     }
 

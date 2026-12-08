@@ -18,6 +18,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *     <li>{@link KeyedLock} = 「排队做完」：后来者愿意等，且等的价值在于复用前人的产物（建表、下载好的视频文件）；</li>
  *     <li>{@code KeyedGate} = 「占位拒绝」：后来者不该等（用户要一句即时反馈），重复做纯属浪费（导出Excel、生成词云）。</li>
  * </ul>
+ * 与 {@link com.haruhi.botserver.shared.util.DebounceUtil} 的区别：防抖只管「时间窗口内丢弃重复事件」，
+ * 与任务是否结束无关（窗口 2 秒，任务跑 30 秒，第 5 秒的请求照样放行）；本类管「任务没结束就一直拒绝」，
+ * 任务一结束立刻可用。两者解决的问题不重叠，不要拿防抖当互斥用。
+ * <p>
  * 两者可以叠加：B站下载就是 用 Gate 登记任务 + 用 Lock 写同一份文件。
  * <p>
  * 为什么不直接用 {@code KeyedLock.tryAcquire(key, 0, unit)}：正确性等价，但拒绝路径也要走一遍

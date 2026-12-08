@@ -643,7 +643,6 @@ public class ChatRecordService{
         List<ChatRecordGroup> corpus = chatRecordGroupMapper.selectWordCloudCorpus(chatTableName, message.getSelfId(), longs,date ,list);
         if (CollectionUtils.isEmpty(corpus)) {
             bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText("该条件下没有聊天记录"));
-            generateComplete(message);
             return;
         }
 
@@ -657,7 +656,6 @@ public class ChatRecordService{
             Map<String, Integer> map = WordCloudUtil.exclusionsWord(WordCloudUtil.setFrequency(strings));
             if(org.springframework.util.CollectionUtils.isEmpty(map)){
                 bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText("分词为0，本次不生成词云图"));
-                generateComplete(message);
                 return;
             }
             long l1 = System.currentTimeMillis();
@@ -679,12 +677,7 @@ public class ChatRecordService{
         }catch (Exception e){
             bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText(MessageFormat.format("生成词云图片异常：{0}",e.getMessage())));
             log.error("生成词云图片异常",e);
-        }finally {
-            generateComplete(message);
         }
-    }
-    private void generateComplete(Message message){
-        GroupWordCloudHandler.lock.remove(String.valueOf(message.getGroupId()) + message.getSelfId());
     }
 
     private Date limitDate(GroupWordCloudHandler.RegexEnum regexEnum){

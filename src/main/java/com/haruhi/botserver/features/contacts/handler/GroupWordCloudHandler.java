@@ -6,18 +6,24 @@ import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
+import com.haruhi.botserver.shared.util.LockKeys;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.time.Duration;
 
 
 @Slf4j
 @Component
 public class GroupWordCloudHandler implements IGroupMessageHandler {
+
+    /**
+     * 词云是分钟级任务：超过这个时长还有人来抢，基本可以判定上一次卡住了
+     */
+    private static final Duration STUCK_WARN_AFTER = Duration.ofMinutes(30);
 
     @Override
     public int weight() {
@@ -28,8 +34,6 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
     public String funName() {
         return HandlerWeightEnum.W_540.getName();
     }
-
-    public static final Map<String, Integer> lock = new ConcurrentHashMap<>();
 
     @Autowired
     private ChatRecordService chatRecordService;
@@ -47,20 +51,21 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
         }
         return null;
     }
+
     @Override
     public boolean onGroup(Bot bot, final Message message) {
         RegexEnum matching = matching(message.getRawMessage());
         if (matching == null) {
             return false;
         }
-        if(lock.containsKey(String.valueOf(message.getGroupId()) + message.getSelfId())){
-            bot.sendGroupMessage(message.getGroupId(),
-                    MessageHolder.instanceText("词云正在生成中...莫着急"));
-            return true;
-        }else{
-            lock.put(String.valueOf(message.getGroupId()) + message.getSelfId(),1);
-        }
-        chatRecordService.sendWordCloudImage(bot,matching, message);
+        // 占位成功就派发到后台，onGroup 立刻返回；同一个群同一个 bot 同一时刻只允许一份词云任务。
+        // 抢不到就回一句，不排队——词云是分钟级任务，排队等于让用户干等。
+        KeyedGate.submit(LockKeys.wordCloud(message.getSelfId(), message.getGroupId()),
+                "群词云-" + message.getGroupId(),
+                STUCK_WARN_AFTER,
+                () -> bot.sendGroupMessage(message.getGroupId(),
+                        MessageHolder.instanceText("词云正在生成中...莫着急")),
+                () -> chatRecordService.sendWordCloudImage(bot, matching, message));
         return true;
     }
 
@@ -72,7 +77,7 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
 
         private String regex;
         private TimeUnitEnum unit;
-        RegexEnum(String regex, TimeUnitEnum unit){
+        RegexEnum(String regex,TimeUnitEnum unit){
             this.regex = regex;
             this.unit = unit;
         }
