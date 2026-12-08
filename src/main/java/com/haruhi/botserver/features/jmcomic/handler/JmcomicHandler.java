@@ -82,7 +82,7 @@ public class JmcomicHandler implements IAllMessageHandler {
         }
 
         String aid = result.getArg(0);
-        String mode = result.getArg(1);
+        String mode = result.getArg(1, "pdf");
         handle(bot, message, aid, mode);
         return true;
     }
@@ -101,7 +101,8 @@ public class JmcomicHandler implements IAllMessageHandler {
                 sendSearchResult(bot, message, searchResp);
                 return;
             }
-            boolean generatePdf = mode == null || mode.equalsIgnoreCase("pdf");
+            // mode 由 getArg(1, "pdf") 保证非 null，缺省即 pdf
+            boolean generatePdf = mode.equalsIgnoreCase("pdf");
             // 根据jm号下载本子
             BaseResp<Album> albumBaseResp = jmcomicService.requestAlbum(finalAid);
             if (!albumBaseResp.isSuccess()) {

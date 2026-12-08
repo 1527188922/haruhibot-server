@@ -59,7 +59,7 @@ public class TestController {
 
     @IgnoreAuthentication
     @GetMapping("/express/query")
-    public HttpResp<ExpressDetailResp> migrateData(@RequestParam("nu") String nu){
+    public HttpResp<ExpressDetailResp> queryExpress(@RequestParam("nu") String nu){
         String s = baiduExpressService.queryCompany(nu);
         if (StringUtils.isBlank(s)) {
             return HttpResp.fail("未查询到快递公司",null);

@@ -4,35 +4,9 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * 指令匹配工具。
- * <p>
- * 两层用法：
- * <ol>
- *     <li>只想判断"是不是这条命令"：{@link #eq(String, String)}</li>
- *     <li>命令 + 参数，并且要校验参数：{@link #matchCommand(String, CommandSpec)}</li>
- * </ol>
- * 旧的 {@link #prefixArgs(String, String)} / {@link #prefixArgs(String, String...)} 保留，
- * 内部转发到 {@link #matchCommand}，行为上只有两处变化（都是修 bug）：
- * 参数分隔从"只认半角空格"变成"所有空白 + 全角空格"，输入首尾空白会被 strip 掉。
- *
- * <h3>为什么参数校验要收进 CommandSpec</h3>
- * 之前每个 handler 各写一段：{@code Stream.of("zip","pdf").anyMatch(...)} 白名单、
- * {@code try { Long.parseLong } catch} 当校验、以及注释里声称有正则但代码里其实没有的校验。
- * 这些判断既重复又容易漏，且失败时没人知道原因（返回值只有 boolean）。
- * 规格化之后：写法是一次性的常量、校验失败能拿到一句可直接回给用户的话。
- *
- * <h3>热路径</h3>
- * 规格是 {@code static final}，别名列表、分隔正则、{@link ArgSpec} 内的 {@link Pattern}
- * 都只构建一次；每来一条消息只剩 {@code startsWith} + 一次切分 + 若干次比较，
- * 不再有 {@code split("|")}、{@code Pattern.quote}、{@code replaceFirst} 的重复编译。
- *
- * <h3>不属于本类的形状</h3>
- * 只看"命令前缀 + 尾部按空白切分的参数"。像 {@code 添加词条(.*?)答}、
- * {@code bt(.*?)页} 这种参数夹在中间的写法，本类表达不了，也不打算为了统一去支持——
- * 中途加个 suffix 选项等于在这里长出一个半成品正则引擎。这类 handler 继续自己写一条正则。
  */
 public final class CommandUtil {
 
@@ -66,24 +40,13 @@ public final class CommandUtil {
         return MatchResult.unmatched();
     }
 
-    /**
-     * 根据前缀匹配，获得后面的参数（去除首尾空白），参数用空白分隔。
-     *
-     * @deprecated 没有参数校验能力，需要校验时用 {@link #matchCommand(String, CommandSpec)}。
-     *             本方法仅为兼容旧调用保留。
-     */
-    @Deprecated
     public static MatchResult<List<String>> prefixArgs(String input, String cmdPrefix) {
-        return matchCommand(input, CommandSpec.aliases(cmdPrefix));
+        return prefixArgs(input, cmdPrefix == null ? null : cmdPrefix.split("\\|"));
     }
 
-    /**
-     * 根据前缀匹配，获得后面的参数（去除首尾空白），参数用空白分隔。
-     *
-     * @deprecated 同上，见 {@link #matchCommand(String, CommandSpec)}。
-     */
-    @Deprecated
     public static MatchResult<List<String>> prefixArgs(String input, String... cmdPrefix) {
+        // 不要在这里加 argCount：旧调用点里 jm 的 "jm 123 zip" 是两个参数、点歌的歌名也可能是多个词，
+        // 加一个严格的数量约束会把这些命令直接打成未命中。数量与格式校验属于各自的 CommandSpec。
         return matchCommand(input, CommandSpec.aliases(cmdPrefix));
     }
 

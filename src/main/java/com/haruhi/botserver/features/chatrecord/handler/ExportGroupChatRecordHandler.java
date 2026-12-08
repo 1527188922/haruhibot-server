@@ -7,7 +7,6 @@ import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.shared.annotation.SuperuserAuthentication;
 import com.haruhi.botserver.bootstrap.WebResourceConfig;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.shared.model.BaseResp;
 import com.haruhi.botserver.integration.onebot.model.DownloadFileResp;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
@@ -16,12 +15,12 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
+import com.haruhi.botserver.shared.util.ArgSpec;
+import com.haruhi.botserver.shared.util.CommandSpec;
 import com.haruhi.botserver.shared.util.CommandUtil;
-import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.shared.util.MatchResult;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.text.StrBuilder;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,30 +59,51 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
     @SuperuserAuthentication
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        MatchResult<Long> result = matches(message);
-        if(!result.isMatched()){
+        if(!message.isTextOrAtBotMsg()){
             return false;
         }
-        AtomicBoolean lock = LOCK_MAP.get(String.valueOf(message.getGroupId()));
-        if (lock == null){
+        MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases(
+                        "导出聊天|导出聊天记录|导出聊天记录excel|导出聊天excel|生成聊天excel")
+                .argCountAny(0, 1)
+                .arg(0, ArgSpec.numeric().label("群号"))
+                .usage("导出聊天 [群号]，不填则导出本群"));
+        if (!matchResult.isMatched()) {
+            if (StringUtils.isNotBlank(matchResult.getMsg())) {
+                bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText(matchResult.getMsg()));
+                return true;
+            }
+            return false;
+        }
+
+        Long targetGroupId = matchResult.getArg(Long.class, 0, message.getGroupId());
+
+        AtomicBoolean lock = LOCK_MAP.get(String.valueOf(targetGroupId));
+        if (lock == null) {
             AtomicBoolean newLock = new AtomicBoolean(false);
-            LOCK_MAP.put(String.valueOf(message.getGroupId()), newLock);
-            exportExcel(bot, message, newLock);
+            LOCK_MAP.put(String.valueOf(targetGroupId), newLock);
+            exportExcel(bot, message, targetGroupId, newLock);
             return true;
         }
-        if(!lock.compareAndSet(false,true)){
-            bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText("正在生成Excel中，请稍等..."));
+        if (!lock.compareAndSet(false, true)) {
+            bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText("正在生成Excel中，请稍等..."));
             return true;
         }
-        exportExcel(bot, message, lock);
+        exportExcel(bot, message, targetGroupId, lock);
         return true;
     }
-   
-    private void exportExcel(Bot bot, Message message, AtomicBoolean lock){
-        bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText("开始生成Excel文件..."));
+
+    /**
+     * @param targetGroupId 要导出的群，来自参数；没带参数时是当前群
+     */
+    private void exportExcel(Bot bot, Message message, long targetGroupId, AtomicBoolean lock){
+        Long currentGroupId = message.getGroupId();
+        boolean sameGroup = currentGroupId != null && currentGroupId.longValue() == targetGroupId;
+        // 结果统一回到发命令的群：跨群导出时把 Excel 传到目标群会打扰那边的人
+        bot.sendGroupMessage(currentGroupId, MessageHolder.instanceText(
+                sameGroup ? "开始生成Excel文件..." : "开始生成群 " + targetGroupId + " 的Excel文件..."));
         try {
             List<String> atQQs = message.getAtQQs();
-            BaseResp<File> baseResp = chatRecordService.exportGroupChatRecord(message.getGroupId(), atQQs);
+            BaseResp<File> baseResp = chatRecordService.exportGroupChatRecord(targetGroupId, atQQs);
             if (!BaseResp.SUCCESS_CODE.equals(baseResp.getCode())) {
                 bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText(baseResp.getMsg()));
                 return;
@@ -121,36 +141,11 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
             });
         }catch (Exception e){
             log.info("导出群聊记录异常", e);
-            String err = "导出群聊记录异常\n"+ "群号："+ message.getGroupId() + "\n"+e.getMessage();
+            String err = "导出群聊记录异常\n"+ "群号："+ targetGroupId + "\n"+e.getMessage();
             bot.sendGroupMessage(message.getGroupId(),
                     MessageHolder.instanceText(err));
         }finally {
             lock.set(false);
-        }
-    }
-
-
-    private static String EXPORT_CHAT_RECORD = "导出聊天|导出聊天记录|导出聊天记录excel|导出聊天excel|生成聊天excel";
-
-    private MatchResult<Long> matches(Message message){
-        if(!message.isTextOrAtBotMsg()){
-            return MatchResult.unmatched();
-        }
-
-        MatchResult<List<String>> matchResult = CommandUtil.prefixArgs(message.getText(-1), EXPORT_CHAT_RECORD);
-
-        if(!matchResult.isMatched()){
-            return MatchResult.unmatched();
-        }
-        List<String> data = matchResult.getData();
-        if (CollectionUtils.isEmpty(data)) {
-            return MatchResult.matched(message.getGroupId());
-        }
-        try {
-            long l = Long.parseLong(data.getFirst());
-            return MatchResult.matched(l);
-        }catch (NumberFormatException e){
-            return MatchResult.unmatched();
         }
     }
 
