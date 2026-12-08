@@ -8,8 +8,10 @@ import com.haruhi.botserver.configuration.service.ConfigChange;
 import com.haruhi.botserver.configuration.service.ConfigHub;
 import com.haruhi.botserver.configuration.service.ConfigRefreshResult;
 import com.haruhi.botserver.configuration.model.ConfigFileNode;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.shared.error.BusinessException;
 import com.haruhi.botserver.shared.model.HttpResp;
+import com.haruhi.botserver.shared.util.LockKeys;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -148,11 +150,21 @@ public class ConfigController {
 
     /**
      * 全量刷新（兜底按钮）
+     * <p>
+     * 与 bot 的「刷新缓存」是同一件事的重叠部分（都会 {@link ConfigHub#refreshAll()}），
+     * 所以共用 {@link LockKeys#systemReload()} 这一个 key：抢不到就告诉前端稍后再点，
+     * 而不是让两次重载同时重读文件、同时 fire 一遍订阅者。
      */
     @PostMapping("/refreshAll")
     public HttpResp<String> refreshAll() {
-        configHub.refreshAll();
-        return HttpResp.success("已重新加载全部配置文件", null);
+        KeyedGate.Handle gate = KeyedGate.tryEnter(LockKeys.systemReload(), "重载全部配置");
+        if (gate == null) {
+            return HttpResp.fail("运行期状态正在重载中，请稍后再试", null);
+        }
+        try (gate) {
+            configHub.refreshAll();
+            return HttpResp.success("已重新加载全部配置文件", null);
+        }
     }
 
     private HttpResp<SaveResult> doSave(Map<ConfigKey, String> values) {

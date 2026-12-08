@@ -11,18 +11,20 @@ import com.alibaba.dashscope.aigc.generation.GenerationParam;
 import com.alibaba.dashscope.aigc.generation.GenerationResult;
 import com.alibaba.dashscope.common.Role;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
+import com.haruhi.botserver.shared.util.LockKeys;
 import com.haruhi.botserver.shared.util.MatchResult;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @Component
@@ -31,11 +33,19 @@ public class QianWenHandler implements IAllMessageHandler {
     private static final ConcurrentHashMap<String, QianWen> CACHE = new ConcurrentHashMap<>();
     private static final String MODEL = "qwen1.5-72b-chat";
 
-    private String key(Message message){
-        if (message.isGroupMsg()) {
-            return String.valueOf(message.getSelfId()) + message.getGroupId();
-        }
-        return String.valueOf(message.getSelfId()) + message.getUserId();
+    /**
+     * 单轮模型调用正常几十秒；超过这个时长还有人来抢，基本可以判定上一次卡在 HTTP 上了
+     */
+    private static final Duration STUCK_WARN_AFTER = Duration.ofMinutes(3);
+
+    /**
+     * 会话标识：同一个字符串既做 {@link #CACHE} 的 key，也做 {@link KeyedGate} 的 key。
+     * <p>
+     * 原来这里是 {@code selfId + groupId} 无分隔拼接，{@code selfId=1,group=23} 与 {@code selfId=12,group=3}
+     * 会拼成同一个字符串，两个不同的群共用一段对话历史；也没有区分群聊与私聊。
+     */
+    private String key(Message message) {
+        return LockKeys.aiQianwen(message.getSelfId(), message.getGroupId(), message.getUserId());
     }
 
 
@@ -59,12 +69,22 @@ public class QianWenHandler implements IAllMessageHandler {
 
         String data = match.getData();
         String key = key(message);
-        QianWen qianWen = CACHE.get(key(message));
-        if(qianWen == null){
-            qianWen = new QianWen(MODEL);
-            CACHE.put(key,qianWen);
+        // computeIfAbsent：原来的 get → new → put 不是原子的，两帧并发会各造一个会话对象，
+        // history 各存一份（对话直接断片），而且两个对象各持一把锁，互斥形同不存在
+        QianWen qianWen = CACHE.computeIfAbsent(key, ignored -> new QianWen(MODEL));
+
+        String res;
+        // 占位失败立刻回一句，不排队：千问一轮就是几十秒，后来者等到的必然是"上一轮的结果"
+        KeyedGate.Handle gate = KeyedGate.tryEnter(key,
+                "千问会话-" + message.getUserId(),
+                STUCK_WARN_AFTER);
+        if (gate == null) {
+            res = "上一任务还未结束，请稍等。。。";
+        } else {
+            try (gate) {
+                res = qianWen.call(data);
+            }
         }
-        String res = qianWen.call(data);
         bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),MessageHolder.instanceText(res));
         return true;
     }
@@ -87,13 +107,11 @@ public class QianWenHandler implements IAllMessageHandler {
     
     public static class QianWen{
         private final String model;
-        private final AtomicBoolean lock;
         private final List<com.alibaba.dashscope.common.Message> history;
         private final Generation gen;
         
         public QianWen(String model){
             this.model = model;
-            lock = new AtomicBoolean(false);
             history = new ArrayList<>();
             gen = new Generation();
         }
@@ -102,10 +120,11 @@ public class QianWenHandler implements IAllMessageHandler {
             history.clear();
         }
         
+        /**
+         * 调用方必须已经通过 {@link KeyedGate} 占住该会话的 key：
+         * 互斥由外层门禁负责，这里只管 history 与模型调用（history 是普通 ArrayList，不自己加锁）
+         */
         public String call(String msg){
-            if (!lock.compareAndSet(false,true)) {
-                return "上一任务还未结束，请稍等。。。";
-            }
             try {
                 history.add(createMessage(Role.USER,msg));
                 GenerationParam generationParam = createGenerationParam(history);
@@ -118,8 +137,6 @@ public class QianWenHandler implements IAllMessageHandler {
                 history.remove(history.size() - 1);
                 log.error("请求千问异常",e);
                 return "异常：" + e.getMessage();
-            }finally {
-                lock.set(false);
             }
             
         }

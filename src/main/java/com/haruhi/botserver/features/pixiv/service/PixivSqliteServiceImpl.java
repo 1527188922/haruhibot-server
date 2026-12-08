@@ -6,7 +6,9 @@ import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.pixiv.persistence.entity.PixivSqlite;
 import com.haruhi.botserver.features.pixiv.persistence.mapper.PixivSqliteMapper;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.LockKeys;
 import com.haruhi.botserver.bot.session.Bot;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,15 @@ public class PixivSqliteServiceImpl extends ServiceImpl<PixivSqliteMapper, Pixiv
 
     @Override
     public void roundSend(Bot bot, int num, Boolean isR18, List<String> tags, Message message, String tag) {
+        // 一个群/私聊同时只发一轮：每轮几十张图，重复触发纯属浪费；抢不到立刻回一句，不排队
+        KeyedGate.run(LockKeys.pixivRoundSend(message.getSelfId(), message.getGroupId(), message.getUserId()),
+                "pixiv轮播-" + message.getUserId(),
+                () -> bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                        MessageHolder.instanceText("上一轮图片还在发送中，请稍后再试")),
+                () -> doRoundSend(bot, num, isR18, tags, message, tag));
+    }
+
+    private void doRoundSend(Bot bot, int num, Boolean isR18, List<String> tags, Message message, String tag) {
         List<PixivSqlite> pixivs = null;
         HashSet<PixivSqlite> pixivHashSet = null;
         boolean noTag = CollectionUtils.isEmpty(tags);

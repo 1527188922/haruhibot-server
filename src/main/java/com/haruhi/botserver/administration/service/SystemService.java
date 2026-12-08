@@ -130,6 +130,23 @@ public class SystemService {
         log.info("清除缓存完成");
     }
 
+    /**
+     * 清缓存 + 重建缓存，作为一个整体执行。
+     * <p>
+     * {@link #clearCache()} 与 {@link #loadCache(int)} 各自都已经是 {@code synchronized}，
+     * 但「清完立刻载」这个<b>组合</b>不是原子的：两次独立的 synchronized 调用之间存在窗口，
+     * 别的线程可以只清不载、或只载不清，最后留下一套半新半旧的缓存。
+     * 这里用同一把监视器（可重入，内部方法照旧自己加锁）把两步锁在一起。
+     * <p>
+     * 跨进程的并发（bot 命令 vs WebUI 按钮）由
+     * {@link com.haruhi.botserver.infrastructure.concurrent.KeyedGate} +
+     * {@link com.haruhi.botserver.shared.util.LockKeys#systemReload()} 在入口处挡住。
+     */
+    public synchronized void reloadAll(int mode) {
+        clearCache();
+        loadCache(mode);
+    }
+
 
     public String calcRootPath(String rootType){
         switch (rootType){

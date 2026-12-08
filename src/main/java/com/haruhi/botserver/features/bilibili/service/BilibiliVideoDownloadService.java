@@ -5,12 +5,14 @@ import com.haruhi.botserver.features.bilibili.client.model.bilibili.PlayUrlInfo;
 import com.haruhi.botserver.features.bilibili.model.BilibiliVideoDownloadSnapshot;
 import com.haruhi.botserver.features.bilibili.model.BilibiliVideoDownloadTask;
 import com.haruhi.botserver.features.bilibili.persistence.entity.BilibiliVideoSqlite;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedLock;
 import com.haruhi.botserver.infrastructure.concurrent.ThreadPoolUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.shared.error.BusinessException;
 import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.util.LockKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -18,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -66,6 +69,13 @@ public class BilibiliVideoDownloadService {
     public static final long DOWNLOAD_LOCK_WAIT_SECONDS = DOWNLOAD_TIMEOUT_MILLIS / 1000 + 60;
 
     /**
+     * 下载任务占位超过这个时长，再有请求被拒就打一次 WARN。
+     * 比下载超时略长：正常下载最多跑 DOWNLOAD_TIMEOUT_MILLIS，超过它还没结束就是卡住了
+     */
+    private static final Duration TASK_STUCK_WARN_AFTER =
+            Duration.ofMillis(DOWNLOAD_TIMEOUT_MILLIS).plusMinutes(5);
+
+    /**
      * 已完成任务最多保留的条数（页面上的"最近完成"）
      */
     private static final int MAX_FINISHED_TASKS = 20;
@@ -102,10 +112,11 @@ public class BilibiliVideoDownloadService {
      * 同一个 bvid+cid 的下载互斥 key。
      * <p>
      * 群消息链路（{@link com.haruhi.botserver.features.bilibili.handler.BilibiliVideoParseHandler}）
-     * 与 WebUI 链路必须用同一个 key，否则两条链路会同时往同一个目标文件写
+     * 与 WebUI 链路必须用同一个 key，否则两条链路会同时往同一个目标文件写。
+     * 拼装统一走 {@link LockKeys}：谁都在本地拼一遍，早晚会漂移成两个 key。
      */
     public static String lockKey(String bvid, Long cid) {
-        return "bilibili:video:" + BilibiliVideoDownloadTask.taskId(bvid, cid);
+        return LockKeys.bilibiliVideo(bvid, cid);
     }
 
     public boolean isDownloaded(BilibiliVideoSqlite entity) {
@@ -164,43 +175,70 @@ public class BilibiliVideoDownloadService {
     /**
      * 开始下载。
      * <p>
-     * 同一个 bvid+cid 已存在进行中的任务、或本地文件已存在时直接拒绝
+     * 同一个 bvid+cid 同时只允许一个任务对象：用 {@link KeyedGate} 占位登记，
+     * 抢不到立刻拒绝（不排队——用户要的是一句即时反馈，重复下载也不会产出新东西）。
+     * 拿到占位后再确认一次"文件是否已存在"，因为上一次占用可能刚好下完同一个视频。
      */
     public BilibiliVideoDownloadTask start(BilibiliVideoSqlite entity) {
         if (Objects.isNull(entity) || StringUtils.isBlank(entity.getBvid()) || Objects.isNull(entity.getCid())) {
             throw new BusinessException("视频信息不完整，无法下载");
         }
         String taskId = BilibiliVideoDownloadTask.taskId(entity.getBvid(), entity.getCid());
-        BilibiliVideoDownloadTask exist = tasks.get(taskId);
-        if (Objects.nonNull(exist) && exist.isRunning()) {
+        // 登记门禁要在读文件、建任务之前抢：原来 tasks.get → 判 running → tasks.put 是 check-then-act，
+        // WebUI 双击（或 WebUI + 群消息同时到达）两个请求都能通过检查，后一个 put 把前一个任务对象覆盖掉，
+        // 于是前一次下载从快照/推送里凭空消失；文件本身有 KeyedLock 兜着不会写坏，但任务登记已经错了。
+        KeyedGate.Handle gate = KeyedGate.tryEnter(lockKey(entity.getBvid(), entity.getCid()),
+                "b站下载-" + taskId, TASK_STUCK_WARN_AFTER);
+        if (gate == null) {
             throw new BusinessException("该视频正在下载中，请勿重复提交");
         }
-        if (isDownloaded(entity)) {
-            throw new BusinessException("该视频已下载，无需重复下载");
+        try {
+            if (isDownloaded(entity)) {
+                throw new BusinessException("该视频已下载，无需重复下载");
+            }
+
+            BilibiliVideoDownloadTask task = new BilibiliVideoDownloadTask();
+            task.setTaskId(taskId);
+            task.setVideoId(entity.getId());
+            task.setBvid(entity.getBvid());
+            task.setCid(entity.getCid());
+            task.setAvid(entity.getAvid());
+            task.setTitle(entity.getTitle());
+            task.setCoverUrl(entity.getPic());
+            task.setFileName(videoFile(entity).getName());
+            task.setStatus(BilibiliVideoDownloadTask.STATUS_RUNNING);
+            task.setStatusName(STATUS_NAME_RUNNING);
+            task.setStartTime(System.currentTimeMillis());
+            tasks.put(taskId, task);
+            trimFinished();
+            notifyChange();
+
+            // 占位句柄交给下载线程，由它在结束时关闭；不能在这里关，否则等于没占
+            ThreadPoolUtil.getHandleCommandPool().execute(() -> doDownload(entity, task, gate));
+            return copy(task);
+        } catch (RuntimeException e) {
+            // 业务拒绝与派发失败都必须回滚占位，否则这个视频永久停在"下载中"
+            gate.close();
+            throw e;
         }
-
-        BilibiliVideoDownloadTask task = new BilibiliVideoDownloadTask();
-        task.setTaskId(taskId);
-        task.setVideoId(entity.getId());
-        task.setBvid(entity.getBvid());
-        task.setCid(entity.getCid());
-        task.setAvid(entity.getAvid());
-        task.setTitle(entity.getTitle());
-        task.setCoverUrl(entity.getPic());
-        task.setFileName(videoFile(entity).getName());
-        task.setStatus(BilibiliVideoDownloadTask.STATUS_RUNNING);
-        task.setStatusName(STATUS_NAME_RUNNING);
-        task.setStartTime(System.currentTimeMillis());
-        tasks.put(taskId, task);
-        trimFinished();
-        notifyChange();
-
-        ThreadPoolUtil.getHandleCommandPool().execute(() -> doDownload(entity, task));
-        return copy(task);
     }
 
-    private void doDownload(BilibiliVideoSqlite entity, BilibiliVideoDownloadTask task) {
+    private void doDownload(BilibiliVideoSqlite entity, BilibiliVideoDownloadTask task, KeyedGate.Handle gate) {
         long start = System.currentTimeMillis();
+        // 门禁占用期 == 任务运行期：无论成功、失败还是抛异常，close 都在这里发生
+        try (gate) {
+            doDownloadLocked(entity, task, start);
+        }
+    }
+
+    /**
+     * 真正干活的部分：占位（KeyedGate）已由调用方持有，这里只处理"写文件"这一层互斥。
+     * <p>
+     * 两层都在的原因：Gate 挡的是"同一时刻只允许一个任务对象"（登记/推送），
+     * Lock 挡的是"群消息链路与 WebUI 链路不要同时写同一个目标文件"——
+     * 后者是两条独立链路，前者只能收口 WebUI 的重复点击。
+     */
+    private void doDownloadLocked(BilibiliVideoSqlite entity, BilibiliVideoDownloadTask task, long start) {
         try {
             KeyedLock.Handle lock = KeyedLock.tryAcquire(lockKey(entity.getBvid(), entity.getCid()),
                     DOWNLOAD_LOCK_WAIT_SECONDS, TimeUnit.SECONDS);

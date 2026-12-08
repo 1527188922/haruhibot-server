@@ -67,4 +67,47 @@ public final class LockKeys {
     public static String sqliteDdl(String tableName) {
         return of("sqlite:ddl", tableName);
     }
+
+    /**
+     * 运行期状态全量重载：清内存缓存 + 重读配置 + 从库重建。
+     * <p>
+     * <b>全局单键，刻意不带 selfId</b>：多开时所有 bot 共用同一份配置快照和同一份回复/词条缓存，
+     * 按 bot 拆 key 会让两个号同时重载同一批静态缓存。调用方：bot 的「刷新缓存」命令、
+     * WebUI 配置页的「重新加载全部配置」、WebUI 词条页的「刷新」（词条缓存是全量刷新的子集，
+     * 拆成两个 key 就等于允许子集与全量同时改同一份缓存）。
+     */
+    public static String systemReload() {
+        return of("system:reload");
+    }
+
+    /**
+     * 千问会话：同一个 bot 的同一个群/私聊同时只允许一轮对话在跑。
+     * <p>
+     * 群聊与私聊分开（{@code g}/{@code u} 前缀），避免同一号码的群聊 key 与私聊 key 撞上。
+     */
+    public static String aiQianwen(Long selfId, Long groupId, Long userId) {
+        return of("ai:qianwen", selfId, groupId == null ? "u" + userId : "g" + groupId);
+    }
+
+    /**
+     * B站视频下载：同一个 bvid+cid 在群消息链路与 WebUI 链路之间共用这一个 key，
+     * 否则两条链路会同时往同一个目标文件写。
+     */
+    public static String bilibiliVideo(String bvid, Long cid) {
+        return of("bilibili:video", bvid, cid);
+    }
+
+    /**
+     * B站弹幕词云：同一个视频在同一个会话里同时只生成一份。
+     */
+    public static String bilibiliBulletWordCloud(Long selfId, String bvid, Long id) {
+        return of("bilibili:bulletWordCloud", selfId, bvid, id);
+    }
+
+    /**
+     * pixiv 轮播发送：同一个群/私聊同时只发一轮（每轮几十张图，重复触发纯属浪费）。
+     */
+    public static String pixivRoundSend(Long selfId, Long groupId, Long userId) {
+        return of("pixiv:roundSend", selfId, groupId == null ? "u" + userId : "g" + groupId);
+    }
 }
