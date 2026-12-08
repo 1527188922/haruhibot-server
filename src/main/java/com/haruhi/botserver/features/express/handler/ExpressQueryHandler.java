@@ -14,13 +14,8 @@ import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
-import com.haruhi.botserver.shared.util.CommonUtil;
-import com.haruhi.botserver.shared.util.DateTimeUtil;
-import com.haruhi.botserver.shared.util.FileUtil;
-import com.haruhi.botserver.shared.util.MatchResult;
-import com.haruhi.botserver.shared.util.RegexFlag;
-import com.haruhi.botserver.shared.util.RegexMatch;
-import com.haruhi.botserver.shared.util.RegexUtil;
+import com.haruhi.botserver.shared.util.*;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Entities;
@@ -37,62 +32,14 @@ import java.util.Map;
 
 /**
  * 快递查询
- * <p>
- * 用法：{@code 查快递 快递单号}，命令与单号之间可以有空格也可以没有，
- * {@code 查快递435470336917036} 与 {@code 查快递 435470336917036} 等价。
- * 单号必须是连续的 8~25 位字母或数字，中间带空格、符号都算未命中。
- * <p>
- * 命令与单号由同一条正则（{@link #QUERY_REGEX}）整串匹配，所以"匹配上"就意味着单号格式合法；
- * 只发命令、或参数不像单号时直接不命中，交给后面的 handler，不再回用法/格式提示。
- * <p>
- * 先调 get_com 根据单号识别快递公司，再把公司code作为 get_detail 的 com 入参查询物流详情。
- * 结果优先渲染成html再转成图片发送；转图片失败时降级为合并转发，每条物流记录一个item。
- * <p>
- * 本类用到的正则全部定义在下方常量区，不散落在方法体里，也不放到 {@code RegexEnum}——
- * 这样读这个 handler 时一眼就能看到它依赖哪些正则。
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class ExpressQueryHandler implements IAllMessageHandler {
 
-    /* ==================================================================
-     * 本 handler 用到的正则
-     * ================================================================== */
 
-    /**
-     * 命令 + 单号，一次性整串匹配。
-     * <p>
-     * 把"命令别名"和"单号格式"合成一条正则，是为了让<b>匹配成功本身就等于单号格式合法</b>：
-     * 不再需要先 {@link RegexUtil#command} 取出剩余文本、再拿 {@code [A-Za-z0-9]{8,25}} 校验一遍，
-     * 也就没有"命令命中但参数不合格"这个中间态需要回消息提示用户。
-     * 代价是命令单独出现（只发"查快递"）、或单号格式明显不对时不再命中，
-     * 本 handler 直接让位给后面的 handler，不再回用法提示。
-     * <p>
-     * 拆解：
-     * <ul>
-     *     <li>{@code (?:查快递|查询快递|快递查询)} 别名。这三个词互不为前缀，直接交替即可；
-     *         若将来新增的别名是其他别名的前缀（{@code 查快递信息} 与 {@code 查快递}），
-     *         必须把长的写在前面——Java 的交替是"最左优先"而非"最长优先"。</li>
-     *     <li>{@code [\s]*} 命令与单号之间的空白可有可无（{@code 查快递435...} 与
-     *         {@code 查快递 435...} 等价）。Java 的 {@code \s} 默认不覆盖 U+3000 全角空格，
-     *         所以字符类里额外补了一个 U+3000。</li>
-     *     <li>{@code (?<nu>[A-Za-z0-9]{8,25})} 单号：<b>只允许</b>连续的 8~25 位字母或数字，
-     *         中间夹空白或符号都不算命中。这里刻意不做"清掉内嵌空格再查"的宽容处理——
-     *         宽容会把 {@code 查快递 435470336917036 123} 拼成 {@code 435470336917036123}
-     *         拿去查，查不到还让用户以为是快递公司的问题；严格不命中反而能让这类输入静默让位，
-     *         不会用一个拼错的单号白跑网络请求。
-     *         长度范围覆盖常见纯数字单号，以及 EMS 的 {@code EA123456789CN}、
-     *         顺丰京东带字母前缀的形态。</li>
-     * </ul>
-     * 用 {@link RegexUtil#match} 做整串匹配，所以不写 {@code ^...$}；若改用 {@code contains} 就必须补锚点。
-     */
-    private static final String QUERY_REGEX =
-            "(?:查快递|查询快递|快递查询)[\\s\\u3000]*(?<nu>[A-Za-z0-9]{8,25})";
-
-    /* ==================================================================
-     * 展示与模板
-     * ================================================================== */
-
+    private static final String CMD_PREFIX = "查快递|查询快递|快递查询";
     /** 最多展示的物流节点数 */
     private static final int MAX_SHOW = 20;
 
@@ -119,19 +66,12 @@ public class ExpressQueryHandler implements IAllMessageHandler {
     private final BaiduExpressService expressService;
     private final WebResourceConfig webResourceConfig;
 
-    public ExpressQueryHandler(BaiduExpressService expressService, WebResourceConfig webResourceConfig) {
-        this.expressService = expressService;
-        this.webResourceConfig = webResourceConfig;
-    }
 
     @Override
     public int weight() {
         return HandlerWeightEnum.W_420.getWeight();
     }
 
-    public static void main(String[] args) {
-        MatchResult<RegexMatch> matched = RegexUtil.match(QUERY_REGEX, "查快递 4444454 35", RegexFlag.TRIM);
-    }
     @Override
     public String funName() {
         return HandlerWeightEnum.W_420.getName();
@@ -143,18 +83,14 @@ public class ExpressQueryHandler implements IAllMessageHandler {
             return false;
         }
         String text = message.getText(-1);
-        if (StringUtils.isBlank(text)) {
+        CommandSpec commandSpec = CommandSpec.aliases(CMD_PREFIX)
+                .argCount(1)
+                .arg(0, ArgSpec.any().len(8, 25));
+        MatchResult<List<String>> result = CommandUtil.matchCommand(text, commandSpec);
+        if (!result.isMatched()) {
             return false;
         }
-
-        MatchResult<RegexMatch> matched = RegexUtil.match(QUERY_REGEX, text, RegexFlag.TRIM);
-        if (!matched.isMatched()) {
-            return false;
-        }
-
-        // 正则已保证 nu 组是连续的 8~25 位字母数字，不含空白和符号，直接拿来查
-        String nu = matched.getData().group("nu");
-        query(bot, message, nu);
+        query(bot, message, result.getArg(0));
         return true;
     }
 

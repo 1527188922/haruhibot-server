@@ -1,17 +1,17 @@
 package com.haruhi.botserver.administration.controller;
 
+import com.haruhi.botserver.features.express.client.model.baidu.ExpressDetailResp;
+import com.haruhi.botserver.features.express.service.BaiduExpressService;
 import com.haruhi.botserver.shared.annotation.IgnoreAuthentication;
 import com.haruhi.botserver.bootstrap.SysConstants;
 import com.haruhi.botserver.integration.onebot.model.MessageTypeEnum;
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
 import com.haruhi.botserver.shared.model.HttpResp;
 import com.haruhi.botserver.infrastructure.image.WebpDiagnostics;
+import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
 
 import java.time.ZonedDateTime;
 import java.util.HashMap;
@@ -19,10 +19,12 @@ import java.util.Map;
 
 @RestController
 @RequestMapping(SysConstants.CONTEXT_PATH+"/test")
+@RequiredArgsConstructor
 public class TestController {
 
-    @Autowired
-    private ChatRecordService chatRecordService;
+    private final ChatRecordService chatRecordService;
+
+    private final BaiduExpressService baiduExpressService;
 
     @IgnoreAuthentication
     @RequestMapping("/ping")
@@ -53,5 +55,15 @@ public class TestController {
             resid = selfId;
         }
         return HttpResp.success(messageType+":"+resid,"migrated");
+    }
+
+    @IgnoreAuthentication
+    @GetMapping("/express/query")
+    public HttpResp<ExpressDetailResp> migrateData(@RequestParam("nu") String nu){
+        String s = baiduExpressService.queryCompany(nu);
+        if (StringUtils.isBlank(s)) {
+            return HttpResp.fail("未查询到快递公司",null);
+        }
+        return HttpResp.success("ok", baiduExpressService.queryDetail(nu, s));
     }
 }

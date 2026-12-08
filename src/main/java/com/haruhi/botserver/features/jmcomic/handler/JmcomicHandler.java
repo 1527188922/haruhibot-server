@@ -73,20 +73,16 @@ public class JmcomicHandler implements IAllMessageHandler {
         if(!message.isTextOrAtBotMsg()){
             return false;
         }
-        MatchResult<List<String>> matchResult = CommandUtil.prefixArgs(message.getText(-1), CMD_PREFIX);
-        if(!matchResult.isMatched() || CollectionUtils.isEmpty(matchResult.getData())){
+
+        MatchResult<List<String>> result = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases(CMD_PREFIX)
+                .argCountAny(1, 2)
+                .arg(1, ArgSpec.oneOf("zip", "pdf")));
+        if(!result.isMatched()){
             return false;
         }
 
-        String aid = matchResult.getArg(0);
-        if (StringUtils.isBlank(aid)) {
-            return false;
-        }
-
-        String mode = matchResult.getArg(1);
-        if (! (mode == null || Stream.of("zip", "pdf").anyMatch(s -> s.equalsIgnoreCase(mode)))) {
-            return false;
-        }
+        String aid = result.getArg(0);
+        String mode = result.getArg(1);
         handle(bot, message, aid, mode);
         return true;
     }

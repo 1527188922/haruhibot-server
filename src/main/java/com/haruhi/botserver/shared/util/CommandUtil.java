@@ -3,48 +3,164 @@ package com.haruhi.botserver.shared.util;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 
-public class CommandUtil {
+/**
+ * 指令匹配工具。
+ * <p>
+ * 两层用法：
+ * <ol>
+ *     <li>只想判断"是不是这条命令"：{@link #eq(String, String)}</li>
+ *     <li>命令 + 参数，并且要校验参数：{@link #matchCommand(String, CommandSpec)}</li>
+ * </ol>
+ * 旧的 {@link #prefixArgs(String, String)} / {@link #prefixArgs(String, String...)} 保留，
+ * 内部转发到 {@link #matchCommand}，行为上只有两处变化（都是修 bug）：
+ * 参数分隔从"只认半角空格"变成"所有空白 + 全角空格"，输入首尾空白会被 strip 掉。
+ *
+ * <h3>为什么参数校验要收进 CommandSpec</h3>
+ * 之前每个 handler 各写一段：{@code Stream.of("zip","pdf").anyMatch(...)} 白名单、
+ * {@code try { Long.parseLong } catch} 当校验、以及注释里声称有正则但代码里其实没有的校验。
+ * 这些判断既重复又容易漏，且失败时没人知道原因（返回值只有 boolean）。
+ * 规格化之后：写法是一次性的常量、校验失败能拿到一句可直接回给用户的话。
+ *
+ * <h3>热路径</h3>
+ * 规格是 {@code static final}，别名列表、分隔正则、{@link ArgSpec} 内的 {@link Pattern}
+ * 都只构建一次；每来一条消息只剩 {@code startsWith} + 一次切分 + 若干次比较，
+ * 不再有 {@code split("|")}、{@code Pattern.quote}、{@code replaceFirst} 的重复编译。
+ *
+ * <h3>不属于本类的形状</h3>
+ * 只看"命令前缀 + 尾部按空白切分的参数"。像 {@code 添加词条(.*?)答}、
+ * {@code bt(.*?)页} 这种参数夹在中间的写法，本类表达不了，也不打算为了统一去支持——
+ * 中途加个 suffix 选项等于在这里长出一个半成品正则引擎。这类 handler 继续自己写一条正则。
+ */
+public final class CommandUtil {
 
+    private CommandUtil() {
+    }
+
+    /**
+     * 整串等值匹配，多个候选命令用竖线分隔，例如 {@code eq(input, "签到|打卡")}。
+     */
     public static MatchResult eq(String input, String command) {
+        if (input == null || command == null) {
+            return MatchResult.unmatched();
+        }
         return eq(input, command.split("\\|"));
     }
 
-    public static MatchResult eq(String input, String ...command) {
+    /**
+     * 整串等值匹配，忽略大小写。
+     * <p>
+     * {@code input} 为 null 时直接不命中；{@code command} 里的 null 元素会被跳过。
+     */
+    public static MatchResult eq(String input, String... command) {
+        if (input == null || command == null) {
+            return MatchResult.unmatched();
+        }
         for (String s : command) {
-            if (s.equalsIgnoreCase(input)) {
+            if (s != null && s.equalsIgnoreCase(input)) {
                 return MatchResult.matched();
             }
         }
         return MatchResult.unmatched();
     }
 
+    /**
+     * 根据前缀匹配，获得后面的参数（去除首尾空白），参数用空白分隔。
+     *
+     * @deprecated 没有参数校验能力，需要校验时用 {@link #matchCommand(String, CommandSpec)}。
+     *             本方法仅为兼容旧调用保留。
+     */
+    @Deprecated
     public static MatchResult<List<String>> prefixArgs(String input, String cmdPrefix) {
-        return prefixArgs(input, cmdPrefix.split("\\|"));
+        return matchCommand(input, CommandSpec.aliases(cmdPrefix));
     }
 
-    public static MatchResult<List<String>> prefixArgs(String input, String ...cmdPrefix) {
-        if (StringUtils.isBlank(input) || cmdPrefix == null) {
+    /**
+     * 根据前缀匹配，获得后面的参数（去除首尾空白），参数用空白分隔。
+     *
+     * @deprecated 同上，见 {@link #matchCommand(String, CommandSpec)}。
+     */
+    @Deprecated
+    public static MatchResult<List<String>> prefixArgs(String input, String... cmdPrefix) {
+        return matchCommand(input, CommandSpec.aliases(cmdPrefix));
+    }
+
+    /**
+     * 按规格匹配命令并校验参数。
+     * <p>
+     * 返回值的三种状态要分清：
+     * <ul>
+     *     <li>{@code matched} + 参数列表：命中且参数全部合法。命令后面没有参数时返回空列表，
+     *         不是 null。</li>
+     *     <li>{@code fail} + 提示语：<b>是这条命令</b>，但参数数量或格式不对。提示语可直接回给用户，
+     *         也可以只写日志——{@code MessageDispatcher} 只看 boolean 返回值，不会自动发送它。</li>
+     *     <li>{@code unmatched}：不是这条命令，静默让位给后面的 handler。</li>
+     * </ul>
+     * 三者分开的意义就在这：以前只有"命中/不命中"，"是这条命令但参数写错了"和"不是这条命令"
+     * 混在一起，前者只能静默，用户永远等不到一句"用法不对"。
+     *
+     * @param input 原始消息文本
+     * @param spec  命令规格
+     * @return 匹配结果，永不返回 null
+     */
+    public static MatchResult<List<String>> matchCommand(String input, CommandSpec spec) {
+        if (input == null || spec == null || spec.aliases().isEmpty()) {
             return MatchResult.unmatched();
         }
-        for (String c : Arrays.stream(cmdPrefix).filter(StringUtils::isNotBlank).toList()) {
-            if (StringUtils.startsWithIgnoreCase(input, c)) {
-                String trim = input.replaceFirst("(?i:" + Pattern.quote(c) + ")", "").trim();
-                if (StringUtils.isBlank(trim)) {
-                    return MatchResult.matched(Collections.emptyList());
-                }
-                String[] split = trim.split(" ");
-                return MatchResult.matched(Arrays.stream(split).filter(StringUtils::isNotBlank).toList());
+        String text = spec.trimInput() ? input.strip() : input;
+        if (text.isEmpty()) {
+            return MatchResult.unmatched();
+        }
+        for (String alias : spec.aliases()) {
+            if (!StringUtils.startsWithIgnoreCase(text, alias)) {
+                continue;
             }
+            List<String> args = splitArgs(text.substring(alias.length()), spec);
+            if (!spec.acceptsCount(args.size())) {
+                return MatchResult.fail(spec.countFailMsg(args.size()));
+            }
+            int checkCount = Math.min(args.size(), spec.argSpecs().size());
+            for (int i = 0; i < checkCount; i++) {
+                ArgSpec argSpec = spec.argSpecs().get(i);
+                if (argSpec == null || argSpec.isAny()) {
+                    continue;
+                }
+                String value = args.get(i);
+                String reason = argSpec.check(value);
+                if (reason != null) {
+                    return MatchResult.fail(spec.argFailMsg(i, value, argSpec, reason));
+                }
+            }
+            return MatchResult.matched(args);
         }
         return MatchResult.unmatched();
     }
 
+    /**
+     * 切出命令后面的参数。
+     * <p>
+     * 先 {@code strip()} 用的是 {@link String#strip()} 而不是 {@code trim()}：
+     * {@code trim()} 只处理 U+0020 及以下，中文输入法打的全角空格会原样留下，
+     * 于是"jm　123"会拿到一个 {@code "\u3000123"} 当参数。
+     */
+    private static List<String> splitArgs(String rest, CommandSpec spec) {
+        String trimmed = rest.strip();
+        if (trimmed.isEmpty()) {
+            return List.of();
+        }
+        return Arrays.stream(spec.separator().split(trimmed))
+                .map(String::strip)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
     public static void main(String[] args) {
-        MatchResult<List<String>> listMatchResult = prefixArgs("jm 13  123", "jm");
-        String args1 = listMatchResult.getArg(0);
+        MatchResult<List<String>> result = CommandUtil.matchCommand("jm 123 ZIp", CommandSpec.aliases("jm|禁漫")
+                .argCountAny(1, 2)
+                .arg(1, ArgSpec.oneOf("zip", "pdf")));
+        String arg = result.getArg(0);
+        System.out.println(result);
     }
 }
