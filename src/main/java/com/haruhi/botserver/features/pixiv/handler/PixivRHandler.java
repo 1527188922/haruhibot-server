@@ -1,26 +1,28 @@
 package com.haruhi.botserver.features.pixiv.handler;
 
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 import com.haruhi.botserver.features.pixiv.service.PixivSqliteService;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.CommandSpec;
+import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.logging.log4j.util.Strings;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class PixivRHandler implements IAllMessageHandler {
 
-    @Autowired
-    private PixivSqliteService pixivSqliteService;
+
+    private final PixivSqliteService pixivSqliteService;
 
     @Override
     public int weight() {
@@ -34,29 +36,22 @@ public class PixivRHandler implements IAllMessageHandler {
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        String[] split = RegexEnum.PIXIV_R.getValue().split("\\|");
-        boolean flag = false;
-        String tag = null;
-        List<String> tags = null;
-        for (String s : split) {
-            if (message.getRawMessage().startsWith(s)) {
-                flag = true;
-                tag = message.getRawMessage().replaceFirst(s,"");
-                if(Strings.isBlank(tag)){
-                    tags = new ArrayList<>(1);
-                }else{
-                    tags = Arrays.asList(tag.split(",|，"));
-                }
-                break;
-            }
-        }
-        if(!flag){
+        if (!message.isTextOrAtBotMsg()) {
             return false;
         }
-        List<String> finalTags = tags;
-        String finalTag = tag;
-        pixivSqliteService.roundSend(bot,20,true, finalTags,message, finalTag);
 
+        MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases("pixr")
+                .argCountBetween(1, 20));//参数数量在1-20个之间（tag数量）
+
+        if (!matchResult.isMatched()) {
+            return false;
+        }
+        List<String> tags = matchResult.getData().stream()
+                .flatMap(s -> Stream.of(s.split(",|，")))
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .toList();
+        pixivSqliteService.roundSend(bot,20,true, tags, message);
         return true;
     }
 }

@@ -10,5 +10,5 @@ import java.util.List;
 
 public interface PixivSqliteService extends IService<PixivSqlite> {
 
-    void roundSend(Bot bot, int num, Boolean isR18, List<String> tags, Message message, String tag);
+    void roundSend(Bot bot, int num, Boolean isR18, List<String> tags, Message message);
 }

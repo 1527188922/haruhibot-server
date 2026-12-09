@@ -31,8 +31,6 @@ import java.util.regex.Pattern;
  * 校验顺序固定为 长度 → 类型/正则/候选值 → 自定义，先便宜后贵，
  * 失败时返回"最先发现的那条"原因，提示语最具体。
  *
- * @see CommandSpec
- * @see CommandUtil#matchCommand(String, CommandSpec)
  */
 public final class ArgSpec {
 

@@ -2,7 +2,6 @@ package com.haruhi.botserver.features.chatrecord.handler;
 
 import com.github.pagehelper.PageInfo;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.MessageTypeEnum;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.GroupMember;
@@ -14,13 +13,15 @@ import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordGroupMapper;
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
 import com.haruhi.botserver.administration.service.SqliteDatabaseService;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.features.chatrecord.model.ChatRecordQueryReq;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.MatchResult;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.util.Strings;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
@@ -32,14 +33,12 @@ import java.util.Objects;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class RecordStatisticsHandler implements IGroupMessageHandler {
     
-    @Autowired
-    private ChatRecordService chatRecordService;
-    @Autowired
-    private ChatRecordGroupMapper chatRecordGroupMapper;
-    @Autowired
-    private SqliteDatabaseService sqliteDatabaseService;
+    private final ChatRecordService chatRecordService;
+    private final ChatRecordGroupMapper chatRecordGroupMapper;
+    private final SqliteDatabaseService sqliteDatabaseService;
 
     @Override
     public int weight() {
@@ -53,8 +52,12 @@ public class RecordStatisticsHandler implements IGroupMessageHandler {
     
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        
-        if(!message.getRawMessage().matches(RegexEnum.RECORD_STATISTICS.getValue())){
+        if (!message.isTextOrAtBotMsg()) {
+            return false;
+        }
+
+        MatchResult matchResult = CommandUtil.eq(message.getText(-1), "聊天统计|聊天排名");
+        if(!matchResult.isMatched()){
             return false;
         }
 

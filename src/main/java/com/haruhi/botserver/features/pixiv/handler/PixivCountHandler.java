@@ -2,13 +2,14 @@ package com.haruhi.botserver.features.pixiv.handler;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.pixiv.persistence.entity.PixivSqlite;
 import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 import com.haruhi.botserver.features.pixiv.service.PixivSqliteService;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -32,10 +33,16 @@ public class PixivCountHandler implements IAllMessageHandler {
     private PixivSqliteService pixivSqliteService;
 
     @Override
-    public boolean onMessage(final Bot bot, final Message message) {
-        if(!message.getRawMessage().matches(RegexEnum.PIXIV_COUNT.getValue())){
+    public boolean onMessage(Bot bot, Message message) {
+        if (!message.isTextOrAtBotMsg()) {
             return false;
         }
+
+        MatchResult matchResult = CommandUtil.eq(message.getText(-1), "pix统计|统计pix");
+        if(!matchResult.isMatched()){
+            return false;
+        }
+
         LambdaQueryWrapper<PixivSqlite> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(PixivSqlite::getIsR18,0);
         LambdaQueryWrapper<PixivSqlite> queryWrapperR18 = new LambdaQueryWrapper<>();

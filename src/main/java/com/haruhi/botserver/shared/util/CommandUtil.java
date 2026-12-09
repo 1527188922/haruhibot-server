@@ -7,13 +7,6 @@ import java.util.List;
 
 /**
  * 指令匹配工具。
- * <p>
- * 两种取值模型：
- * <ul>
- *     <li>默认——去掉别名后按空白切参数，返回 {@code List<String>}（{@link #matchCommand}）；</li>
- *     <li>{@link CommandSpec#restAsText()}——去掉别名后剩余文本整体是唯一参数，
- *         用于"正文就是一句自然语言"的命令，{@link #matchText} 是它的快捷入口。</li>
- * </ul>
  */
 public final class CommandUtil {
 
@@ -171,9 +164,9 @@ public final class CommandUtil {
                 .arg(0,ArgSpec.any().maxLen(3)));
         String arg = result.getArg(0);
 
-        MatchResult<String> result1 = CommandUtil.matchText("jm 123 ZIp", CommandSpec.aliases("jm|禁漫")
+        MatchResult<String> result1 = CommandUtil.matchText("jm 23432", CommandSpec.aliases("jm|禁漫")
                 .restAsText()
-                .arg(0,ArgSpec.any().maxLen(2)));
+                .argCount(1));
         String data = result1.getData();
 
 

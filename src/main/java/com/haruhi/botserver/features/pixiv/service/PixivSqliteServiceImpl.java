@@ -28,27 +28,27 @@ public class PixivSqliteServiceImpl extends ServiceImpl<PixivSqliteMapper, Pixiv
     private PixivSqliteMapper pixivSqliteMapper;
 
     @Override
-    public void roundSend(Bot bot, int num, Boolean isR18, List<String> tags, Message message, String tag) {
+    public void roundSend(Bot bot, int num, Boolean isR18, List<String> tags, Message message) {
         // 一个群/私聊同时只发一轮：每轮几十张图，重复触发纯属浪费；抢不到立刻回一句，不排队
         KeyedGate.run(LockKeys.pixivRoundSend(message.getSelfId(), message.getGroupId(), message.getUserId()),
                 "pixiv轮播-" + message.getUserId(),
                 () -> bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
                         MessageHolder.instanceText("上一轮图片还在发送中，请稍后再试")),
-                () -> doRoundSend(bot, num, isR18, tags, message, tag));
+                () -> doRoundSend(bot, num, isR18, tags, message));
     }
 
-    private void doRoundSend(Bot bot, int num, Boolean isR18, List<String> tags, Message message, String tag) {
+    private void doRoundSend(Bot bot, int num, Boolean isR18, List<String> tags, Message message) {
         List<PixivSqlite> pixivs = null;
         HashSet<PixivSqlite> pixivHashSet = null;
-        boolean noTag = CollectionUtils.isEmpty(tags);
-        if (noTag) {
+        boolean tagEmpty = CollectionUtils.isEmpty(tags);
+        if (tagEmpty) {
             pixivs = pixivSqliteMapper.roundByTagLimit(num, isR18, null);
         } else {
-            pixivs = pixivSqliteMapper.roundByTagsAll(isR18,tags);
+            pixivs = pixivSqliteMapper.roundByTagsAll(isR18, tags);
 
         }
         if (CollectionUtils.isEmpty(pixivs)) {
-            empty(bot,noTag,tag,message);
+            empty(bot, tagEmpty, message, tags);
             return;
         }
         int size = pixivs.size();
@@ -75,11 +75,13 @@ public class PixivSqliteServiceImpl extends ServiceImpl<PixivSqliteMapper, Pixiv
             bot.sendForwardMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),forwardMsgItems);
         }
     }
-    private void empty(Bot bot,boolean noTag, String tag, Message message){
+    private void empty(Bot bot,boolean noTag, Message message, List<String> tags){
         if(noTag){
-            bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),MessageHolder.instanceText("pix图库还没有图片~"));
+            bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),
+                    MessageHolder.instanceText("pix图库还没有图片~"));
         }else{
-            bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(), MessageHolder.instanceText(MessageFormat.format("没有[{0}]的图片，换一个tag试试吧~", tag)));
+            bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),
+                    MessageHolder.instanceText(MessageFormat.format("没有[{0}]的图片，换一个tag试试吧~", String.join("/", tags))));
         }
     }
     private List<String> pixFormat(Collection<PixivSqlite> pixivs){

@@ -36,7 +36,8 @@ public class WordStripDeleteHandler implements IGroupMessageHandler {
     @Override
     public boolean onGroup(Bot bot, Message message) {
         MatchResult<String> matchResult = CommandUtil.matchText(message.getRawMessage(), CommandSpec.aliases("/删除词条|删除词条")
-                .restAsText());
+                .restAsText()
+                .argCount(1));
         if (!matchResult.isMatched()) {
             return false;
         }

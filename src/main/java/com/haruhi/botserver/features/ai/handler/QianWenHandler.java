@@ -66,6 +66,7 @@ public class QianWenHandler implements IAllMessageHandler {
 
         MatchResult<String> result = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases("/qw|/千问")
                 .restAsText()
+                .argCount(1)
                 .arg(0, ArgSpec.any().maxLen(1200)));
         if(!result.isMatched()){
             return false;

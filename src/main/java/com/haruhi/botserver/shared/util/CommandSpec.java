@@ -46,8 +46,6 @@ import java.util.regex.Pattern;
  *         唯一参数，用于"正文就是一句自然语言"的命令（千问这类）。数量与校验规则不受影响。</li>
  * </ul>
  *
- * @see ArgSpec
- * @see CommandUtil#matchCommand(String, CommandSpec)
  */
 public final class CommandSpec {
 

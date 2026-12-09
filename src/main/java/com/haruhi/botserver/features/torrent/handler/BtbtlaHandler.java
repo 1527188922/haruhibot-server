@@ -12,10 +12,13 @@ import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.torrent.service.BtbtlaService;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.CommandSpec;
+import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -26,11 +29,11 @@ import java.util.stream.Stream;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class BtbtlaHandler implements IAllMessageHandler {
 
 
-    @Autowired
-    private BtbtlaService btbtlaService;
+    private final BtbtlaService btbtlaService;
 
     @Override
     public int weight() {
@@ -44,7 +47,7 @@ public class BtbtlaHandler implements IAllMessageHandler {
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if(!message.isTextMsgOnly()){
+        if(!message.isTextOrAtBotMsg()){
             return false;
         }
 
@@ -54,15 +57,13 @@ public class BtbtlaHandler implements IAllMessageHandler {
             return false;
         }
 
-        String trim = message.getText(-1).trim();
-        if (!trim.startsWith("bt")) {
+        MatchResult<String> matchResult = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases("bt")
+                .restAsText()
+                .argCount(1));
+        if (!matchResult.isMatched()) {
             return false;
         }
-        String keyword = trim.replaceFirst("bt", "");
-        if(StringUtils.isBlank(keyword)){
-            return false;
-        }
-        handle(bot, message, keyword);
+        handle(bot, message, matchResult.getData());
         return true;
     }
 

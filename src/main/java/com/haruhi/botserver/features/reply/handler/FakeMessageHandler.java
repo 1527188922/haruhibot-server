@@ -3,16 +3,17 @@ package com.haruhi.botserver.features.reply.handler;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.GroupMember;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
+import com.haruhi.botserver.shared.util.CommandSpec;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.logging.log4j.util.Strings;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
@@ -36,14 +37,21 @@ public class FakeMessageHandler implements IGroupMessageHandler {
         return HandlerWeightEnum.W_430.getName();
     }
 
+    private static final String CMD_PREFIX = "朋友说|我朋友说|我朋友都说|朋友都说|朋友说过|我朋友说过|我朋友老说|我朋友总说|我朋友老是说|我朋友总是说|我朋友他说|我朋友她说|我朋友它说|朋友他说|朋友她说|朋友它说";
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
-
-        String word = CommonUtil.commandReplaceFirst(message.getRawMessage(), RegexEnum.FRIEND_SAID);
-        if(Strings.isBlank(word)){
+        if (!message.isTextMsg()) {
             return false;
         }
-        handle(bot, message, word);
+
+        MatchResult<String> matchResult = CommandUtil.matchText(message.getRawMessage(), CommandSpec.aliases(CMD_PREFIX)
+                .restAsText()
+                .argCount(1));
+        if(!matchResult.isMatched()){
+            return false;
+        }
+        handle(bot, message, matchResult.getData());
         return true;
     }
 
