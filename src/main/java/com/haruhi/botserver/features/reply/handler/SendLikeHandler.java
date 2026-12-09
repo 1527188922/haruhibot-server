@@ -10,6 +10,7 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.features.reply.persistence.entity.SendLikeRecordSqlite;
 import com.haruhi.botserver.features.reply.service.SendLikeRecordSqliteService;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.util.MatchResult;
 import com.haruhi.botserver.bot.session.Bot;
@@ -40,8 +41,12 @@ public class SendLikeHandler implements IAllMessageHandler {
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        MatchResult result = matches(message);
-        if(!result.isMatched()){
+        if(!message.isTextOrAtBotMsg()){
+            return false;
+        }
+
+        MatchResult matchResult = CommandUtil.eq(message.getText(-1), "赞我");
+        if(!matchResult.isMatched()){
             return false;
         }
         handle(bot, message);
@@ -72,15 +77,6 @@ public class SendLikeHandler implements IAllMessageHandler {
             bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),
                     MessageHolder.instanceText("点赞异常\n"+e.getMessage()));
         }
-    }
-    private MatchResult matches(Message message){
-        if(!(message.isTextMsgOnly() || (message.isTextMsg() && message.isAtBot()))){
-            return MatchResult.unmatched();
-        }
-        if("赞我".equals(message.getText(0).trim())){
-            return MatchResult.matched();
-        }
-        return MatchResult.unmatched();
     }
 
     private void record(Message message){

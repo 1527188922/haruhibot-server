@@ -4,12 +4,13 @@ import com.haruhi.botserver.bot.handler.IPrivateMessageHandler;
 
 import com.haruhi.botserver.shared.annotation.SuperuserAuthentication;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.shared.error.BusinessException;
 import com.haruhi.botserver.administration.service.SystemService;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -35,7 +36,12 @@ public class RestartBotHandler implements IPrivateMessageHandler {
     @SuperuserAuthentication
     @Override
     public boolean onPrivate(Bot bot, Message message) {
-        if (!(message.isTextMsg() && message.getText(-1).matches(RegexEnum.RESTART.getValue()))){
+        if (!message.isTextOrAtBotMsg()) {
+            return false;
+        }
+
+        MatchResult matchResult = CommandUtil.eq(message.getText(-1), "/restart|/重启");
+        if (!matchResult.isMatched()) {
             return false;
         }
         handle(bot, message);

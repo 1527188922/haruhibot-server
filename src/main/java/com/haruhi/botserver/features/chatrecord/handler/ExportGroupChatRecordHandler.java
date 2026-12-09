@@ -22,10 +22,10 @@ import com.haruhi.botserver.shared.util.MatchResult;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.shared.util.LockKeys;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.text.StrBuilder;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
@@ -35,6 +35,7 @@ import java.util.List;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
 
     @Override
@@ -47,10 +48,8 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
         return HandlerWeightEnum.W_230.getName();
     }
     
-    @Autowired
-    private ChatRecordService chatRecordService;
-    @Autowired
-    private WebResourceConfig webResourceConfig;
+    private final ChatRecordService chatRecordService;
+    private final WebResourceConfig webResourceConfig;
     
     /**
      * 导出含「生成Excel + 上传10分钟超时的群文件」，正常几分钟；

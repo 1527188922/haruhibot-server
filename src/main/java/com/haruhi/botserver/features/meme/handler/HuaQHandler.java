@@ -10,6 +10,7 @@ import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.CommonUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.MatchResult;
@@ -77,6 +78,10 @@ public class HuaQHandler implements IGroupMessageHandler {
 
     @Override
     public boolean onGroup(Bot bot, Message message) {
+        if(!message.isTextMsg() || !message.isAtMsg() || message.isAtSelf()){
+            return false;
+        }
+
         MatchResult<Pair<String, String>> pairMatchResult = matches(message);
         if (!pairMatchResult.isMatched()) {
             return false;
@@ -203,23 +208,18 @@ public class HuaQHandler implements IGroupMessageHandler {
         return null;
     }
 
-
     private MatchResult<Pair<String,String>> matches(Message message){
-        if(!message.isTextMsg() || !message.isAtMsg() || message.isAtSelf()){
-            return MatchResult.unmatched();
-        }
-
-        if(message.getText(-1).trim().matches("撅|撅你|撅撅你|超超你|超你|超市你|超死你|操你|操死你|草你|草饲你")){
+        String text = message.getText(-1);
+        MatchResult matchResult = CommandUtil.eq(text, "撅|撅你|撅撅你|超超你|超你|超市你|超死你|操你|操死你|草你|草饲你");
+        if(matchResult.isMatched()){
             return MatchResult.matched(Pair.of(String.valueOf(message.getUserId()), message.getAtQQs().getFirst()));
         }
 
-        if(message.getText(-1).trim().matches("撅我|超我|撅撅我|超超我|超市我|超死我|操我|操死我|草我|草饲我")){
+        MatchResult matchResult1 = CommandUtil.eq(text, "撅我|超我|撅撅我|超超我|超市我|超死我|操我|操死我|草我|草饲我");
+        if(matchResult1.isMatched()){
             return MatchResult.matched(Pair.of(message.getAtQQs().getFirst(), String.valueOf(message.getUserId())));
         }
-
         return MatchResult.unmatched();
     }
-
-
 
 }

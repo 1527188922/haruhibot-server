@@ -271,4 +271,91 @@ class CommandUtilTest {
         assertFalse(CommandUtil.matchCommand("jm 1", CommandSpec.aliases((String) null)).isMatched());
         assertFalse(CommandUtil.matchCommand("", JM).isMatched());
     }
+
+    /* ==================== restAsText / matchText ==================== */
+
+    /**
+     * 千问类命令：正文是一句自然语言，整段取值，不按空白切。
+     * 框架不做别名边界检查，所以别名必须自己起得足够独特（这里用 "qw" 只为对齐现有触发词）。
+     */
+    private static final CommandSpec ASK = CommandSpec.aliases("qw")
+            .restAsText()
+            .argCount(1)
+            .arg(0, ArgSpec.any().maxLen(2000).label("问题"))
+            .usage("qw 你的问题");
+
+    @Test
+    @DisplayName("整段取值：剩余文本是一个参数，连续空格与全角空格都不切")
+    void restAsTextKeepsSentence() {
+        MatchResult<String> r = CommandUtil.matchText("qw  帮我写个冒泡排序 加点注释", ASK);
+        assertTrue(r.isMatched());
+        assertEquals("帮我写个冒泡排序 加点注释", r.getData());
+
+        MatchResult<List<String>> list = CommandUtil.matchCommand("qw  帮我写个冒泡排序 加点注释", ASK);
+        assertEquals(1, list.getData().size(), "切分模式下这里是 2 个参数");
+
+        MatchResult<String> fullWidth = CommandUtil.matchText("qw\u3000你好\u3000", ASK);
+        assertTrue(fullWidth.isMatched());
+        assertEquals("你好", fullWidth.getData(), "全角空格既当分隔也当首尾空白");
+    }
+
+    @Test
+    @DisplayName("整段取值保留多行正文与内部连续空格，不压平")
+    void restAsTextKeepsNewlines() {
+        MatchResult<String> r = CommandUtil.matchText("qw 第一行\n第二行  第三行", ASK);
+        assertTrue(r.isMatched());
+        assertEquals("第一行\n第二行  第三行", r.getData());
+    }
+
+    @Test
+    @DisplayName("整段取值下 argCount(1) 仍然生效：只有空白算 fail，并带用法提示")
+    void restAsTextEmptyBody() {
+        MatchResult<String> r = CommandUtil.matchText("qw   ", ASK);
+        assertFalse(r.isMatched(), "正文为空不是静默未命中");
+        assertNotNull(r.getMsg());
+        assertTrue(r.getMsg().contains("应为 1 个"));
+        assertTrue(r.getMsg().contains("用法：qw 你的问题"));
+    }
+
+    @Test
+    @DisplayName("整段取值 + argCountAny(0,1)：命中但没有正文时 data 为 null")
+    void restAsTextOptionalBody() {
+        CommandSpec clearable = CommandSpec.aliases("qw").restAsText().argCountAny(0, 1);
+
+        MatchResult<String> bare = CommandUtil.matchText("qw", clearable);
+        assertTrue(bare.isMatched(), "允许 0 个参数时裸命令算命中");
+        assertNull(bare.getData(), "命中但没有正文：data 为 null，而不是未命中");
+
+        assertEquals("你好", CommandUtil.matchText("qw 你好", clearable).getData());
+    }
+
+    @Test
+    @DisplayName("整段取值照样走 ArgSpec：超长正文被拦下")
+    void restAsTextArgSpec() {
+        CommandSpec shortAsk = CommandSpec.aliases("qw").restAsText().argCount(1)
+                .arg(0, ArgSpec.any().maxLen(5).label("问题"));
+
+        assertTrue(CommandUtil.matchText("qw 12345", shortAsk).isMatched());
+
+        MatchResult<String> tooLong = CommandUtil.matchText("qw 123456", shortAsk);
+        assertFalse(tooLong.isMatched());
+        assertTrue(tooLong.getMsg().contains("参数[问题=123456]"));
+        assertTrue(tooLong.getMsg().contains("长度不能超过 5 个字符"));
+    }
+
+    @Test
+    @DisplayName("matchText 三态与向后兼容：未命中 msg 为 null；没开 restAsText 时取第一个参数")
+    void matchTextStates() {
+        MatchResult<String> unmatched = CommandUtil.matchText("点歌 晴天", ASK);
+        assertFalse(unmatched.isMatched());
+        assertNull(unmatched.getMsg(), "unmatched 仍不带提示语，语义与 matchCommand 一致");
+        assertNull(unmatched.getData());
+
+        assertFalse(CommandUtil.matchText(null, ASK).isMatched());
+
+        CommandSpec split = CommandSpec.aliases("jm").argCountAny(1, 2);
+        assertEquals("123", CommandUtil.matchText("jm 123 zip", split).getData(),
+                "切分模式下 matchText 等价于取第 1 个参数");
+        assertEquals("123", CommandUtil.matchCommand("jm 123 zip", split).getArg(0));
+    }
 }

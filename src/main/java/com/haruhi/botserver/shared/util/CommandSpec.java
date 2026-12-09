@@ -42,6 +42,8 @@ import java.util.regex.Pattern;
  *         必须显式写 {@code any()} 占位，因为规则是按<b>下标</b>对齐的，省略会整体错位。</li>
  *     <li><b>别名</b>：忽略大小写；自动按长度降序排列，长的先试。否则"导出聊天"会把
  *         "导出聊天记录excel"抢先吃掉，剩下"记录excel"再去解析数字必然失败。</li>
+ *     <li><b>整段取值</b>：默认按空白切参数；{@link #restAsText()} 让剩余文本整体成为
+ *         唯一参数，用于"正文就是一句自然语言"的命令（千问这类）。数量与校验规则不受影响。</li>
  * </ul>
  *
  * @see ArgSpec
@@ -76,9 +78,12 @@ public final class CommandSpec {
     /** 用法提示，失败信息会拼上"用法：xxx"。 */
     private final String usage;
 
+    /** 剩余文本整体作为一个参数，不做空白切分，见 {@link #restAsText()}。 */
+    private final boolean restAsText;
+
     private CommandSpec(List<String> aliases, java.util.function.IntPredicate countMatcher,
                         String countDesc, List<ArgSpec> argSpecs, Pattern separator,
-                        boolean trimInput, String usage) {
+                        boolean trimInput, String usage, boolean restAsText) {
         this.aliases = aliases;
         this.countMatcher = countMatcher;
         this.countDesc = countDesc;
@@ -86,6 +91,7 @@ public final class CommandSpec {
         this.separator = separator;
         this.trimInput = trimInput;
         this.usage = usage;
+        this.restAsText = restAsText;
     }
 
     /* ==================== 工厂 ==================== */
@@ -116,7 +122,7 @@ public final class CommandSpec {
                         .sorted(Comparator.comparingInt(String::length).reversed())
                         .toList();
         return new CommandSpec(normalized, null, null, List.of(),
-                Pattern.compile(DEFAULT_SEPARATOR), true, null);
+                Pattern.compile(DEFAULT_SEPARATOR), true, null, false);
     }
 
     /* ==================== 参数数量 ==================== */
@@ -131,7 +137,7 @@ public final class CommandSpec {
             throw new IllegalArgumentException("参数数量不能为负: " + expected);
         }
         return new CommandSpec(aliases, n -> n == expected, expected + " 个",
-                argSpecs, separator, trimInput, usage);
+                argSpecs, separator, trimInput, usage, restAsText);
     }
 
     /**
@@ -141,7 +147,7 @@ public final class CommandSpec {
      */
     public CommandSpec argCountAny(int... allowed) {
         if (allowed == null || allowed.length == 0) {
-            return new CommandSpec(aliases, null, null, argSpecs, separator, trimInput, usage);
+            return new CommandSpec(aliases, null, null, argSpecs, separator, trimInput, usage, restAsText);
         }
         int[] sorted = Arrays.stream(allowed).distinct().sorted().toArray();
         java.util.function.IntPredicate matcher = n -> {
@@ -155,7 +161,7 @@ public final class CommandSpec {
         String desc = sorted.length == 1
                 ? sorted[0] + " 个"
                 : String.join(" 或 ", Arrays.stream(sorted).mapToObj(String::valueOf).toList()) + " 个";
-        return new CommandSpec(aliases, matcher, desc, argSpecs, separator, trimInput, usage);
+        return new CommandSpec(aliases, matcher, desc, argSpecs, separator, trimInput, usage, restAsText);
     }
 
     /** 参数数量在 min~max 之间（含两端）。 */
@@ -164,7 +170,7 @@ public final class CommandSpec {
             throw new IllegalArgumentException("参数数量区间非法: " + min + "~" + max);
         }
         return new CommandSpec(aliases, n -> n >= min && n <= max, min + "~" + max + " 个",
-                argSpecs, separator, trimInput, usage);
+                argSpecs, separator, trimInput, usage, restAsText);
     }
 
     /* ==================== 每段规则 ==================== */
@@ -188,7 +194,7 @@ public final class CommandSpec {
         }
         copy.set(index, argSpec == null ? ArgSpec.any() : argSpec);
         return new CommandSpec(aliases, countMatcher, countDesc, List.copyOf(copy),
-                separator, trimInput, usage);
+                separator, trimInput, usage, restAsText);
     }
 
     /* ==================== 其他选项 ==================== */
@@ -200,13 +206,13 @@ public final class CommandSpec {
      * （{@code MessageDispatcher} 只看返回值，不会自动发送 msg）。
      */
     public CommandSpec usage(String usage) {
-        return new CommandSpec(aliases, countMatcher, countDesc, argSpecs, separator, trimInput, usage);
+        return new CommandSpec(aliases, countMatcher, countDesc, argSpecs, separator, trimInput, usage, restAsText);
     }
 
     /** 换一个参数分隔正则，默认 {@link #DEFAULT_SEPARATOR}。 */
     public CommandSpec separator(String separatorRegex) {
         return new CommandSpec(aliases, countMatcher, countDesc, argSpecs,
-                Pattern.compile(separatorRegex), trimInput, usage);
+                Pattern.compile(separatorRegex), trimInput, usage, restAsText);
     }
 
     /**
@@ -216,7 +222,38 @@ public final class CommandSpec {
      * 需要原样匹配（保留首尾空白做校验）时关掉。
      */
     public CommandSpec trimInput(boolean trimInput) {
-        return new CommandSpec(aliases, countMatcher, countDesc, argSpecs, separator, trimInput, usage);
+        return new CommandSpec(aliases, countMatcher, countDesc, argSpecs, separator, trimInput, usage, restAsText);
+    }
+
+    /**
+     * 剩余文本<b>整体</b>作为一个参数，不按空白切分。
+     * <p>
+     * 默认是"去掉别名后按 {@code separator} 切参数"，这对 {@code jm 123 zip} 这种
+     * 固定形态的命令是对的，但对"正文本身就是一个自然语句"的命令是错的：
+     * 千问的 {@code qw 帮我写个冒泡排序 加点注释} 会被切成两个参数，
+     * handler 再拼回去就得猜原来有几个空格、有没有换行——拼不回来的。
+     * <p>
+     * 开启后：剩余文本只做 {@code strip()}（首尾空白，含全角空格），然后作为一个元素返回；
+     * 剩余为空时返回空列表，与"这条命令不带参数"同形。
+     * <p>
+     * <b>与数量/校验正交</b>，这一点是刻意的：{@link #argCount(int)} 和
+     * {@link #arg(int, ArgSpec)} 照旧生效，只是永远只有下标 0 这一个参数。
+     * 于是"必须写正文"写成 {@code argCount(1)}（正文为空时返回 {@code fail} + 用法提示，
+     * 而不是静默不命中），"正文别超长"写成 {@code arg(0, ArgSpec.any().maxLen(2000))}。
+     * <p>
+     * 两点注意：
+     * <ul>
+     *     <li>{@code separator} 在这个模式下不再参与切分，这条命令里写它没有意义；</li>
+     *     <li>别在这段上用 {@link ArgSpec#numeric()} / {@link ArgSpec#oneOf(String...)}——
+     *         整句自然语言几乎必然校验失败。</li>
+     * </ul>
+     * <p>
+     * 框架<b>不做</b>别名边界检查：{@code "qw"} 会命中 {@code "qwer ..."}。
+     * 短别名（尤其中英混排里的两字母别名）务必自己起得足够独特，
+     * 一旦命中框架就认为"这就是这条命令"。
+     */
+    public CommandSpec restAsText() {
+        return new CommandSpec(aliases, countMatcher, countDesc, argSpecs, separator, trimInput, usage, true);
     }
 
     /* ==================== 包内访问 ==================== */
@@ -235,6 +272,14 @@ public final class CommandSpec {
 
     boolean trimInput() {
         return trimInput;
+    }
+
+    /**
+     * 包内读取用 {@code is} 前缀：{@code public CommandSpec restAsText()} 已经是 builder，
+     * 同名同参的 boolean 取值方法会构成重复定义（Java 不允许只靠返回类型区分重载）。
+     */
+    boolean isRestAsText() {
+        return restAsText;
     }
 
     boolean acceptsCount(int actual) {
@@ -258,6 +303,7 @@ public final class CommandSpec {
     public String toString() {
         return "CommandSpec{aliases=" + aliases
                 + (countDesc != null ? ", count=" + countDesc : "")
+                + (restAsText ? ", restAsText" : "")
                 + ", argSpecs=" + argSpecs + '}';
     }
 }

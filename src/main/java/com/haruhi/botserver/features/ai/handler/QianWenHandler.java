@@ -14,11 +14,9 @@ import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
-import com.haruhi.botserver.shared.util.LockKeys;
-import com.haruhi.botserver.shared.util.MatchResult;
+import com.haruhi.botserver.shared.util.*;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -62,12 +60,18 @@ public class QianWenHandler implements IAllMessageHandler {
     
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        MatchResult<String> match = matches(message);
-        if(!match.isMatched()){
+        if (!message.isTextOrAtBotMsg()) {
             return false;
         }
 
-        String data = match.getData();
+        MatchResult<String> result = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases("/qw|/千问")
+                .restAsText()
+                .arg(0, ArgSpec.any().maxLen(1200)));
+        if(!result.isMatched()){
+            return false;
+        }
+
+        String data = result.getData();
         String key = key(message);
         // computeIfAbsent：原来的 get → new → put 不是原子的，两帧并发会各造一个会话对象，
         // history 各存一份（对话直接断片），而且两个对象各持一把锁，互斥形同不存在
@@ -88,23 +92,7 @@ public class QianWenHandler implements IAllMessageHandler {
         bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),MessageHolder.instanceText(res));
         return true;
     }
-    private MatchResult<String> matches(Message message){
-        if(!message.isTextMsg()){
-            return MatchResult.unmatched();
-        }
-        String prefix = "qw ";
-        String text = message.getText(0);
-        if(!text.startsWith(prefix)){
-            return MatchResult.unmatched();
-        }
-        String msg = text.replaceFirst(prefix,"");
-        if(StringUtils.isBlank(msg)){
-            return MatchResult.unmatched();
-        }
-        return MatchResult.matched(msg);
-    }
-    
-    
+
     public static class QianWen{
         private final String model;
         private final List<com.alibaba.dashscope.common.Message> history;
