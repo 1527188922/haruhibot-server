@@ -2,15 +2,15 @@ package com.haruhi.botserver.features.game.handler;
 
 import com.haruhi.botserver.infrastructure.cache.CacheMap;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
@@ -46,11 +46,12 @@ public class RussianRouletteHandler implements IGroupMessageHandler {
     
     
     @Override
-    public boolean onGroup(Bot bot, final Message message) {
+    public boolean onGroup(Bot bot, Message message) {
         // 对发起游戏的判断
         String cmd = message.getText(-1);
-        if(message.isTextMsgOnly() && StringUtils.isNotBlank(cmd)
-                && cmd.trim().matches(RegexEnum.GAME_RUSSIAN_ROULETTE.getValue())){
+
+        MatchResult matchResult = CommandUtil.eq(cmd, "发起俄罗斯轮盘|发起俄罗斯转盘");
+        if(message.isTextOrAtBotMsg() && matchResult.isMatched()){
             final String cacheKey = cacheKey(message);
             RussianRouletteGame game = cache.get(cacheKey);
             if (game != null) {
@@ -79,7 +80,8 @@ public class RussianRouletteHandler implements IGroupMessageHandler {
         }
         
         // 对参加游戏的判断
-        if(StringUtils.isNotBlank(cmd) && cmd.trim().matches("参加|参与|加入")){
+        MatchResult matchResult1 = CommandUtil.eq(cmd, "我要加入|我要参加|参加|参与|加入");
+        if(message.isTextOrAtBotMsg() && matchResult1.isMatched()){
 //            if (!message.isReplyMsg()) {
 //                return false;
 //            }
@@ -122,10 +124,9 @@ public class RussianRouletteHandler implements IGroupMessageHandler {
             bot.sendGroupMessage(message.getGroupId(),messages);
             return true;
         }
-        
-        if(message.isTextMsg() 
-                && message.getText(0).trim()
-                .matches("扣动扳机|开枪|开火|pull the trigger!|pull the trigger|PULL THE TRIGGER!|PULL THE TRIGGER")){
+
+        MatchResult matchResult2 = CommandUtil.eq(cmd, "扣动扳机|开枪|开火|pull the trigger!|pull the trigger|PULL THE TRIGGER!|PULL THE TRIGGER");
+        if(message.isTextOrAtBotMsg() && matchResult2.isMatched()){
             String cacheKey = cacheKey(message);
             RussianRouletteGame game = cache.get(cacheKey);
             if(game == null){

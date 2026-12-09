@@ -9,6 +9,9 @@ import com.haruhi.botserver.features.wordstrip.persistence.entity.WordStripSqlit
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.features.wordstrip.service.WordStripSqliteService;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -19,6 +22,7 @@ import java.util.List;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class WordStripShowHandler implements IGroupMessageHandler {
     @Override
     public int weight() {
@@ -30,12 +34,16 @@ public class WordStripShowHandler implements IGroupMessageHandler {
         return HandlerWeightEnum.W_640.getName();
     }
 
-    @Autowired
-    private WordStripSqliteService wordStripService;
+    private final WordStripSqliteService wordStripService;
 
     @Override
-    public boolean onGroup(Bot bot, final Message message) {
-        if (!message.getRawMessage().matches(RegexEnum.WORD_STRIP_SHOW.getValue())) {
+    public boolean onGroup(Bot bot, Message message) {
+        if (!message.isTextOrAtBotMsg()) {
+            return false;
+        }
+
+        MatchResult matchResult = CommandUtil.eq(message.getText(-1), "当前词条|本群词条|所有词条|查看所有词条|显示所有词条");
+        if (!matchResult.isMatched()) {
             return false;
         }
         handle(bot, message);

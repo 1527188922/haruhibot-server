@@ -5,21 +5,23 @@ import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 
 import com.haruhi.botserver.shared.annotation.SuperuserAuthentication;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.administration.service.SystemService;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.LockKeys;
+import com.haruhi.botserver.shared.util.MatchResult;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class RefreshCacheHandler implements IAllMessageHandler {
 
     /**
@@ -28,8 +30,7 @@ public class RefreshCacheHandler implements IAllMessageHandler {
      */
     private static final Duration STUCK_WARN_AFTER = Duration.ofMinutes(5);
 
-    @Autowired
-    private SystemService systemService;
+    private final SystemService systemService;
 
     @Override
     public int weight() {
@@ -44,13 +45,11 @@ public class RefreshCacheHandler implements IAllMessageHandler {
     @Override
     @SuperuserAuthentication
     public boolean onMessage(Bot bot, Message message) {
-        String cmd;
-        if(message.isAtBot()){
-            cmd = message.getText(-1);
-        }else{
-            cmd = message.getRawMessage();
+        if (!message.isTextOrAtBotMsg()) {
+            return false;
         }
-        if (!cmd.trim().matches(RegexEnum.FLUSH_CACHE.getValue())){
+        MatchResult matchResult = CommandUtil.eq(message.getText(-1), "刷新缓存");
+        if (!matchResult.isMatched()){
             return false;
         }
 

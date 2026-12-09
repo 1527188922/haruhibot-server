@@ -2,22 +2,24 @@ package com.haruhi.botserver.features.wordstrip.handler;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.wordstrip.persistence.entity.WordStripSqlite;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.features.wordstrip.service.WordStripSqliteService;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.CommandSpec;
+import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.logging.log4j.util.Strings;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.text.MessageFormat;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class WordStripDeleteHandler implements IGroupMessageHandler {
     @Override
     public int weight() {
@@ -29,22 +31,16 @@ public class WordStripDeleteHandler implements IGroupMessageHandler {
         return HandlerWeightEnum.W_660.getName();
     }
 
-    @Autowired
-    private WordStripSqliteService wordStripService;
+    private final WordStripSqliteService wordStripService;
 
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        String keyWord = null;
-        if(message.getRawMessage().startsWith(RegexEnum.WORD_STRIP_DELETE.getValue())){
-            keyWord = message.getRawMessage().replaceFirst(RegexEnum.WORD_STRIP_DELETE.getValue(),"");
-        }
-
-        if(Strings.isBlank(keyWord)){
+        MatchResult<String> matchResult = CommandUtil.matchText(message.getRawMessage(), CommandSpec.aliases("/删除词条|删除词条")
+                .restAsText());
+        if (!matchResult.isMatched()) {
             return false;
         }
-
-        final String finalKeyWord = keyWord;
-        handle(bot, message, finalKeyWord);
+        handle(bot, message, matchResult.getData());
         return true;
     }
 
