@@ -85,21 +85,7 @@ public class Message extends BaseEvent implements Serializable {
         return isOnly(MessageHolderTypeEnum.text);
     }
 
-    /**
-     * 消息是否「只由文本 + at机器人」组成（顺序不限），且至少有一段非空白文本。
-     * 典型场景：群聊里 [at机器人][空格][指令] ，或私聊/群聊的纯文本指令。
-     * <p>
-     * 通过的情况：
-     * <ul>
-     *     <li>[text]                     —— 即 isTextMsgOnly()</li>
-     *     <li>[at机器人][text]</li>
-     *     <li>[text][at机器人][text]</li>
-     * </ul>
-     * 不通过的情况：[at别人]、[at全体]、[image]、[reply]、[face]、[json] 等任意其它段，
-     * 以及「只有 at机器人、没有任何文本」的裸 at（如需放行请用 {@link #isTextOrAtBotMsg(boolean)}）。
-     *
-     * @return 是否只包含文本与 at 机器人（且含文本）
-     */
+    // 包含text && (有@bot || 无@bot) && 不能含有text、at以外的类型
     public boolean isTextOrAtBotMsg(){
         return isTextOrAtBotMsg(true);
     }
