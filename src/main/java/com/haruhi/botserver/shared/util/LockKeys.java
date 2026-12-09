@@ -100,8 +100,8 @@ public final class LockKeys {
     /**
      * B站弹幕词云：同一个视频在同一个会话里同时只生成一份。
      */
-    public static String bilibiliBulletWordCloud(Long selfId, String bvid, Long id) {
-        return of("bilibili:bulletWordCloud", selfId, bvid, id);
+    public static String bilibiliBulletWordCloud(String bvid, Long id) {
+        return of("bilibili:bulletWordCloud", bvid, id);
     }
 
     /**

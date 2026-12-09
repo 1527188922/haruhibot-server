@@ -76,23 +76,6 @@ public class QingyunkeChatHandler implements IAllMessageHandler, IDebounceable<M
         return HandlerWeightEnum.W_160.getName();
     }
 
-    public MatchResult<String> matching(Message message) {
-        if(message.isPrivateMsg()){
-            if(!message.isTextMsgOnly()){
-                return MatchResult.unmatched();
-            }
-            return MatchResult.matched(message.getText(-1));
-        }
-        if(message.isGroupMsg()){
-            if(! (message.isAtBot() && message.isTextMsg() && !message.isPicMsg()) ){
-                return MatchResult.unmatched();
-            }
-            String text = message.getText(-1);
-            return StringUtils.isNotBlank(text) ? MatchResult.matched(text) : MatchResult.unmatched();
-        }
-        return MatchResult.unmatched();
-    }
-
     @Override
     public boolean onMessage(Bot bot, Message message) {
 
@@ -104,19 +87,20 @@ public class QingyunkeChatHandler implements IAllMessageHandler, IDebounceable<M
         if(!qingyunkeChat){
             return false;
         }
-        MatchResult<String> matchResult = matching(message);
-        if(!matchResult.isMatched()){
-            return false;
+
+        if((message.isGroupMsg() && message.isTextAndAtBotMsg())
+                || (message.isPrivateMsg() && message.isTextMsgOnly())){
+            handle(bot, message);
+            return true;
         }
-        handle(bot, message, matchResult.getData());
-        return true;
+        return false;
     }
 
-    private void handle(Bot bot, Message message, String text) {
+    private void handle(Bot bot, Message message) {
         Map<String, Object> urlParam = new HashMap<>(3);
         urlParam.put("key","free");
         urlParam.put("appid",0);
-        urlParam.put("msg",text);
+        urlParam.put("msg",message.getText(-1));
 
         String s = HttpUtil.urlWithForm(Configs.getStr(ConfigKey.URL_CONF_QINGYUNKE_AI_CHAT), urlParam, StandardCharsets.UTF_8, false);
         HttpRequest httpRequest = HttpUtil.createGet(s).timeout(8000);

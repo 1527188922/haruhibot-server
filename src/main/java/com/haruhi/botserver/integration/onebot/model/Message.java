@@ -7,8 +7,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.CollectionUtils;
 
 import java.io.Serializable;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -101,6 +104,11 @@ public class Message extends BaseEvent implements Serializable {
         return isTextOrAtBotMsg(true);
     }
 
+    // 消息类型只能是 text和at 并且@bot
+    public boolean isTextAndAtBotMsg(){
+        return isOnly(MessageHolderTypeEnum.text, MessageHolderTypeEnum.at) && isAtBot();
+    }
+
     /**
      * @param requireText 是否要求至少存在一段非空白文本；传 false 时「只 at 机器人、无任何内容」也返回 true
      * @see #isTextOrAtBotMsg()
@@ -153,14 +161,72 @@ public class Message extends BaseEvent implements Serializable {
         return false;
     }
 
+    /**
+     * 消息是否「只由指定的这些消息段类型组成」，且传入的每种类型都至少出现一次（顺序不限）。
+     * <p>
+     * 两个条件同时满足才返回 true：
+     * <ul>
+     *     <li>message 中不存在指定类型之外的段（不允许 reply / at / face 等“夹带”）</li>
+     *     <li>传入的每种类型都至少出现一次（不要求等量，只要求出现）</li>
+     * </ul>
+     * 例：{@code isOnly(text, image)} ——
+     * [text][image]、[image][text]、[text][image][text] 通过；
+     * [text]、[image]、[text][image][face]、[text][at] 均不通过。
+     * <p>
+     * 传空数组/空集合、含 null 类型、或 message 本身为空时返回 false（视为调用方没有给出有效约束）。
+     *
+     * @param holderTypeEnums 允许出现的消息段类型，重复项自动去重
+     * @return 是否只包含这些类型且每种类型都出现
+     */
+    public boolean isOnly(MessageHolderTypeEnum... holderTypeEnums){
+        if(holderTypeEnums == null || holderTypeEnums.length == 0){
+            return false;
+        }
+        Set<String> allowedTypes = new HashSet<>(holderTypeEnums.length * 2);
+        for (MessageHolderTypeEnum holderTypeEnum : holderTypeEnums) {
+            if(holderTypeEnum == null){
+                return false;
+            }
+            allowedTypes.add(holderTypeEnum.name());
+        }
+        return isOnlyTypes(allowedTypes);
+    }
+
+    /**
+     * @see #isOnly(MessageHolderTypeEnum...)
+     */
+    public boolean isOnly(Collection<MessageHolderTypeEnum> holderTypeEnums){
+        if(CollectionUtils.isEmpty(holderTypeEnums)){
+            return false;
+        }
+        return isOnly(holderTypeEnums.toArray(new MessageHolderTypeEnum[0]));
+    }
+
     public boolean isOnly(MessageHolderTypeEnum holderTypeEnum){
+        // 单一类型即「只能包含该类型」，非空 message 下等价于「只包含该类型且至少出现一次」
+        return holderTypeEnum != null && isOnly(new MessageHolderTypeEnum[]{holderTypeEnum});
+    }
+
+    /**
+     * @param allowedTypes 非空校验已在调用方完成
+     */
+    private boolean isOnlyTypes(Set<String> allowedTypes){
         if(CollectionUtils.isEmpty(this.message)){
             return false;
         }
-        List<MessageHolder> collect = this.message.stream()
-                .filter(e -> !holderTypeEnum.name().equals(e.getType()))
-                .toList();
-        return CollectionUtils.isEmpty(collect);
+        Set<String> foundTypes = new HashSet<>(allowedTypes.size() * 2);
+        for (MessageHolder holder : this.message) {
+            if(holder == null || holder.getType() == null){
+                return false;
+            }
+            String type = holder.getType();
+            if(!allowedTypes.contains(type)){
+                return false;
+            }
+            foundTypes.add(type);
+        }
+        // foundTypes 必然是 allowedTypes 的子集，size 相等即每种指定类型都出现过
+        return foundTypes.size() == allowedTypes.size();
     }
 
     public boolean isSelfMsg(){

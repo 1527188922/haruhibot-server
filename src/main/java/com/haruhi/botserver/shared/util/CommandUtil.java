@@ -175,6 +175,10 @@ public final class CommandUtil {
                 .restAsText()
                 .arg(0,ArgSpec.any().maxLen(2)));
         String data = result1.getData();
-        System.out.println(result);
+
+
+        MatchResult<List<String>> matchResult = CommandUtil.matchCommand("弹幕词云 1124vgwe", CommandSpec.aliases("弹幕词云")
+                .argCount(1));
+
     }
 }

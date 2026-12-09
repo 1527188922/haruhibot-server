@@ -66,7 +66,7 @@ public class JmcomicHandler implements IAllMessageHandler {
 
     private static final String SEARCH_RESULT_TEMPLATE = "jmcomic-search-result.html";
     private static final String SEARCH_RESULT_IMAGE_DIR = "search-result";
-    private static final String CMD_PREFIX = "jm|禁漫";
+    private static final String CMD_PREFIX = "jm|/jm|禁漫";
 
     @Override
     public boolean onMessage(Bot bot, Message message) {

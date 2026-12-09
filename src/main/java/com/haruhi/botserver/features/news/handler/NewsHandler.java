@@ -8,8 +8,9 @@ import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -41,12 +42,13 @@ public class NewsHandler implements IAllMessageHandler {
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (!message.isTextMsgOnly()) {
+        if (!message.isTextOrAtBotMsg()) {
             return false;
         }
         String text = message.getText(-1);
-        if(StringUtils.isNotBlank(text) &&
-                !text.matches(RegexEnum.SEE_TODAY_NEWS.getValue())){
+
+        MatchResult matchResult = CommandUtil.eq(text, "今日新闻|今日要闻|看新闻|今日热点");
+        if(!matchResult.isMatched()){
             return false;
         }
         handle(bot, message);

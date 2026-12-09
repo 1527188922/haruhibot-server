@@ -18,7 +18,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.stream.Collectors;
 
 /**
  * 普通消息分发器
@@ -28,8 +27,6 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 public class MessageDispatcher {
-
-
 
     private final DebounceSupport debounceSupport;
 

@@ -7,7 +7,6 @@ import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.bootstrap.WebResourceConfig;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.bilibili.client.model.bilibili.PlayerInfoResp;
@@ -16,13 +15,12 @@ import com.haruhi.botserver.features.bilibili.service.BilibiliService;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.infrastructure.wordcloud.WordSlicesTask;
-import com.haruhi.botserver.shared.util.FileUtil;
-import com.haruhi.botserver.shared.util.LockKeys;
+import com.haruhi.botserver.shared.util.*;
 import com.haruhi.botserver.infrastructure.wordcloud.WordCloudUtil;
 import com.haruhi.botserver.bot.session.Bot;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
@@ -36,6 +34,7 @@ import java.util.Objects;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
 
     /**
@@ -53,31 +52,31 @@ public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
         return HandlerWeightEnum.W_500.getName();
     }
 
-    @Autowired
-    private WebResourceConfig abstractPathConfig;
-    @Autowired
-    private BilibiliService bilibiliService;
+    private final WebResourceConfig abstractPathConfig;
+    private final BilibiliService bilibiliService;
 
     @Override
-    public boolean onMessage(Bot bot, final Message message) {
-        if (!message.isTextMsg()) {
+    public boolean onMessage(Bot bot, Message message) {
+        if (!message.isTextOrAtBotMsg()) {
             return false;
         }
-        String text = message.getText(0).trim();
-        if(!text.startsWith(RegexEnum.BULLET_CHAT_WORD_CLOUD.getValue())){
-            return false;
-        }
+        String text = message.getText(-1);
 
-        String bvid = bilibiliService.getBvidInText(text);
+        MatchResult<List<String>> matchResult = CommandUtil.matchCommand(text, CommandSpec.aliases("弹幕词云")
+                .argCount(1));
+        if (!matchResult.isMatched()) {
+            return false;
+        }
+        String arg = matchResult.getArg(0);
+        String bvid = bilibiliService.getBvidInText(arg);
 
         if (StringUtils.isBlank(bvid)) {
-            log.error("未获取到bvid");
+            log.warn("未获取到bvid:{}",arg);
             return false;
         }
         // 占位成功就派发到后台，onMessage 立刻返回；同一个会话对同一个视频同一时刻只生成一份。
         // 抢不到就回一句，不排队——刷弹幕词云是分钟级任务，排队等于让用户干等。
-        KeyedGate.submit(LockKeys.bilibiliBulletWordCloud(message.getSelfId(), bvid,
-                        message.isGroupMsg() ? message.getGroupId() : message.getUserId()),
+        KeyedGate.submit(LockKeys.bilibiliBulletWordCloud(bvid, message.isGroupMsg() ? message.getGroupId() : message.getUserId()),
                 "弹幕词云-" + bvid,
                 STUCK_WARN_AFTER,
                 () -> bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
