@@ -40,9 +40,9 @@ public class PixivRHandler implements IAllMessageHandler {
             return false;
         }
 
+        // 参数即 tag，数量 0~20：0 个是"pixr"裸命令，随机发 r18 图，属于合法形态
         MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases("pixr")
-                .argCountBetween(1, 20));//参数数量在1-20个之间（tag数量）
-
+                .argCountBetween(0, 20));
         if (!matchResult.isMatched()) {
             return false;
         }

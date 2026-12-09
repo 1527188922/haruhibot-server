@@ -358,4 +358,47 @@ class CommandUtilTest {
                 "切分模式下 matchText 等价于取第 1 个参数");
         assertEquals("123", CommandUtil.matchCommand("jm 123 zip", split).getArg(0));
     }
+
+    /* ==================== handler 侧踩过的坑 ==================== */
+
+    /** pixiv："pix" 裸命令 = 随机看图，0 个参数必须是合法形态。 */
+    private static final CommandSpec PIX = CommandSpec.aliases("pix").argCountBetween(0, 20);
+
+    @Test
+    @DisplayName("argCountBetween 下限为 0：裸命令命中且参数为空列表")
+    void bareCommandWithMinZero() {
+        MatchResult<List<String>> bare = CommandUtil.matchCommand("pix", PIX);
+        assertTrue(bare.isMatched());
+        assertNotNull(bare.getData());
+        assertTrue(bare.getData().isEmpty(), "0 个参数返回空列表，handler 侧据此走随机分支");
+
+        assertEquals(List.of("猫娘", "少女"), CommandUtil.matchCommand("pix 猫娘 少女", PIX).getData());
+
+        // 下限写成 1 时裸命令会被打成 fail（修复前的 bug），handler 只把 matched 当命中，于是静默无响应
+        CommandSpec minOne = CommandSpec.aliases("pix").argCountBetween(1, 20);
+        MatchResult<List<String>> fail = CommandUtil.matchCommand("pix", minOne);
+        assertFalse(fail.isMatched());
+        assertTrue(fail.getMsg().contains("应为 1~20 个"));
+    }
+
+    @Test
+    @DisplayName("别名不做边界检查：pix 会命中 pixr，靠权重让 pixr 的 handler 先消费")
+    void aliasHasNoBoundary() {
+        assertEquals(List.of("r"), CommandUtil.matchCommand("pixr", PIX).getData(),
+                "框架只做 startsWith，所以 pixr 的余下文本会被当成参数");
+        assertEquals(List.of("r", "猫娘"), CommandUtil.matchCommand("pixr 猫娘", PIX).getData());
+        // 结论：pix 的 handler 权重必须低于 pixr/pix统计，否则会把它们的命令当成 tag 查询
+    }
+
+    @Test
+    @DisplayName("rawMessage 带 CQ 前缀时前缀匹配失效——命令文本必须取 getText(-1)")
+    void cqPrefixedRawMessageMisses() {
+        CommandSpec del = CommandSpec.aliases("/删除词条|删除词条").restAsText().argCount(1);
+
+        assertTrue(CommandUtil.matchText("删除词条 abc", del).isMatched());
+
+        MatchResult<String> ated = CommandUtil.matchText("[CQ:at,qq=123] 删除词条 abc", del);
+        assertFalse(ated.isMatched(), "@机器人后 rawMessage 是 CQ 码串，别名已不在开头");
+        assertNull(ated.getMsg(), "这是 unmatched，不是 fail");
+    }
 }

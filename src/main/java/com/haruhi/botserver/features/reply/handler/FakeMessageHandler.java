@@ -41,11 +41,13 @@ public class FakeMessageHandler implements IGroupMessageHandler {
 
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        if (!message.isTextMsg()) {
+        // 只接受 text + at 机器人；命令文本取自 text 段，不能用 rawMessage——
+        // rawMessage 是 CQ 码串，@机器人后是 "[CQ:at,qq=x] 朋友说 xxx"，前缀匹配必然失效
+        if (!message.isTextOrAtBotMsg()) {
             return false;
         }
 
-        MatchResult<String> matchResult = CommandUtil.matchText(message.getRawMessage(), CommandSpec.aliases(CMD_PREFIX)
+        MatchResult<String> matchResult = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases(CMD_PREFIX)
                 .restAsText()
                 .argCount(1));
         if(!matchResult.isMatched()){

@@ -38,8 +38,11 @@ public class PixivHandler implements IAllMessageHandler {
             return false;
         }
 
+        // 0 个参数是合法形态（"pix" 裸命令 = 随机看图），所以下限必须是 0；
+        // 写成 1~20 会让裸命令静默失效，且 pixr 裸命令会掉到这里被当成 tag "r"。
+        // 另外 "pix" 是 "pixr"/"pix统计" 的前缀，这两个由权重更高的 handler 先消费。
         MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases("pix")
-                .argCountBetween(1, 20));
+                .argCountBetween(0, 20));
         if (!matchResult.isMatched()) {
             return false;
         }
