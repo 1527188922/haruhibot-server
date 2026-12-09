@@ -4,6 +4,7 @@ import com.haruhi.botserver.configuration.service.Configs;
 
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 
+import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.bot.handler.IAllMessageHandler;
@@ -11,6 +12,7 @@ import com.haruhi.botserver.bot.handler.IMessageHandler;
 import com.haruhi.botserver.bot.handler.IPrivateMessageHandler;
 import com.haruhi.botserver.bootstrap.ApplicationContextProvider;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -146,18 +148,19 @@ public class MessageDispatcher {
                 }
                 if (element instanceof IAllMessageHandler handler) {
                     if (handler.onMessage(bot, message)) {
-                        printLog("onMessage","群",message);
+                        printLog(element.getClass().getSimpleName()+".onMessage","群",message);
                         break;
                     }
                 } else if(element instanceof IGroupMessageHandler handler){
                     if (handler.onGroup(bot, message)) {
-                        printLog("onGroup","群",message);
+                        printLog(element.getClass().getSimpleName()+".onGroup","群",message);
                         break;
                     }
                 }
             } catch (Exception e) {
-                log.error("处理群消息异常 handler：{}",
+                DbLog.error(BusinessModuleEnum.MSG_HANDLE, "处理群消息异常 handler：{}",
                         element.getClass().getSimpleName(), e);
+                break;
             }
         }
     }
@@ -174,17 +177,17 @@ public class MessageDispatcher {
                 }
                 if (element instanceof IAllMessageHandler handler) {
                     if (handler.onMessage(bot, message)) {
-                        printLog("onMessage","私",message);
+                        printLog(element.getClass().getSimpleName()+".onMessage","私",message);
                         break;
                     }
                 } else if (element instanceof IPrivateMessageHandler handler) {
                     if (handler.onPrivate(bot, message)) {
-                        printLog("onPrivate","私",message);
+                        printLog(element.getClass().getSimpleName()+".onPrivate","私",message);
                         break;
                     }
                 }
             } catch (Exception e) {
-                log.error("处理私聊消息异常 handler：{}",
+                DbLog.error(BusinessModuleEnum.MSG_HANDLE, "处理私聊消息异常 handler：{}",
                         element.getClass().getSimpleName(), e);
             }
         }

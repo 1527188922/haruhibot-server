@@ -173,5 +173,8 @@ public final class CommandUtil {
         MatchResult<List<String>> matchResult = CommandUtil.matchCommand("弹幕词云 1124vgwe", CommandSpec.aliases("弹幕词云")
                 .argCount(1));
 
+        MatchResult<List<String>> matchResult2 = CommandUtil.matchCommand("pix", CommandSpec.aliases("pix")
+                .argCountBetween(0, 20));
+
     }
 }

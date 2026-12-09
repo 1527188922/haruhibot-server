@@ -65,16 +65,6 @@ public class CommonUtil {
         return getRandomInstance().nextInt(end - start + 1) + start;
     }
 
-    public static String commandReplaceFirst(final String command, RegexEnum regexEnum){
-        String[] split = regexEnum.getValue().split("\\|");
-        for (String s : split) {
-            if (command.startsWith(s)) {
-                return command.replaceFirst(s,"");
-            }
-        }
-        return null;
-    }
-
     /**
      * 根据cq码类型 参数类型 获取参数的值
      * @param message

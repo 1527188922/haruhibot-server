@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 @Service
@@ -42,7 +43,7 @@ public class PixivSqliteServiceImpl extends ServiceImpl<PixivSqliteMapper, Pixiv
         HashSet<PixivSqlite> pixivHashSet = null;
         boolean tagEmpty = CollectionUtils.isEmpty(tags);
         if (tagEmpty) {
-            pixivs = pixivSqliteMapper.roundByTagLimit(num, isR18, null);
+            pixivs = roundByRandomWindow(num, isR18);
         } else {
             pixivs = pixivSqliteMapper.roundByTagsAll(isR18, tags);
 
@@ -75,6 +76,31 @@ public class PixivSqliteServiceImpl extends ServiceImpl<PixivSqliteMapper, Pixiv
             bot.sendForwardMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),forwardMsgItems);
         }
     }
+    /**
+     * 随机窗口取图：先在 Java 里掷起点，再让 SQL 从该起点顺着主键取 num 条。
+     * <p>
+     * 随机性不交给数据库，是为了同一份 SQL 在 SQLite 和 MySQL 上都能跑——
+     * SQLite 没有 {@code RAND()}（只有返回 64 位整数的 {@code RANDOM()}，
+     * 与 MySQL 的 {@code RAND()} 返回值范围相反），写哪个函数都是方言。
+     * 这里只用到 {@code MAX(id)} / {@code >=} / {@code ORDER BY} / {@code LIMIT}，属于公共子集。
+     * <p>
+     * 起点落在尾部、或尾部全被 is_r18 过滤掉时会不足 num 条甚至为空，
+     * 此时从头再取一次，避免把"这批恰好没有"误报成"图库还没有图片"。
+     */
+    private List<PixivSqlite> roundByRandomWindow(int num, Boolean isR18) {
+        Long maxId = pixivSqliteMapper.maxId();
+        if (maxId == null || maxId <= 0) {
+            return List.of();
+        }
+        // nextLong(bound) 取 [0, maxId)，避开 maxId+1 在 Long.MAX_VALUE 时的溢出
+        long startId = ThreadLocalRandom.current().nextLong(maxId);
+        List<PixivSqlite> pixivs = pixivSqliteMapper.roundByTagLimit(num, isR18, startId);
+        if (CollectionUtils.isEmpty(pixivs) && startId > 0) {
+            pixivs = pixivSqliteMapper.roundByTagLimit(num, isR18, 0);
+        }
+        return pixivs;
+    }
+
     private void empty(Bot bot,boolean noTag, Message message, List<String> tags){
         if(noTag){
             bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),

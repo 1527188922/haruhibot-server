@@ -8,13 +8,18 @@
     <sql id="baseCol">
         id,pid,title,width,height,`view`,bookmarks,img_url,img_p,uid,author,is_r18,tags
     </sql>
+    <!--
+      随机窗口取图。随机起点由调用方在 Java 里算好传进来，SQL 里不含任何随机函数：
+      本项目跑 SQLite（无 RAND()），而 MySQL 只有 RAND()，两边函数名和返回值范围都不一样，
+      写死哪个都是方言。MAX(id) / >= / ORDER BY / LIMIT 是两者都认的公共子集。
+    -->
+    <select id="maxId" resultType="java.lang.Long">
+        SELECT MAX(id) FROM `t_pixiv`
+    </select>
     <select id="roundByTagLimit" resultType="com.haruhi.botserver.features.pixiv.persistence.entity.PixivSqlite">
-        SELECT <include refid="baseCol"/> FROM `t_pixiv` WHERE id >= ( SELECT floor( RAND() * ( SELECT MAX( id ) FROM `t_pixiv` ) ) )
+        SELECT <include refid="baseCol"/> FROM `t_pixiv` WHERE id >= #{startId}
         <if test="isR18 != null">
             AND is_r18 = #{isR18}
-        </if>
-        <if test="tag != null and tag != ''">
-            AND tags LIKE CONCAT('%',CONCAT(#{tag},'%'))
         </if>
         ORDER BY id  LIMIT #{num}
 
