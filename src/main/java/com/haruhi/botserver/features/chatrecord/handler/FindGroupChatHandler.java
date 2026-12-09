@@ -35,7 +35,7 @@ public class FindGroupChatHandler implements IGroupMessageHandler {
     private ChatRecordService chatRecordService;
 
     @Override
-    public boolean onGroup(Bot bot, final Message message) {
+    public boolean onGroup(Bot bot, Message message) {
         Param param = matching(bot,message);
         if(param == null){
             return false;
@@ -46,7 +46,7 @@ public class FindGroupChatHandler implements IGroupMessageHandler {
     }
 
 
-    private Param matching(Bot bot,final Message message){
+    private Param matching(Bot bot, Message message){
         for (Regex item : Regex.values()) {
             if(!message.getRawMessage().startsWith(item.prefix)){
                 continue;

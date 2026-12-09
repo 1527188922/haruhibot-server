@@ -127,7 +127,7 @@ public abstract class RunnableNode<T>{
      * @return true:表示该节点匹配成功 被执行
      * @throws Exception
      */
-    protected abstract boolean run(final Bot bot, final Message message) throws Exception;
+    protected abstract boolean run(Bot bot, Message message) throws Exception;
 
 //    public boolean execute(final WebSocketSession session,final Message message){
 //        boolean matches = false;

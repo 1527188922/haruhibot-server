@@ -64,7 +64,7 @@
 //
 //    @SuperuserAuthentication
 //    @Override
-//    public boolean onPrivate(final Bot bot, final Message message) {
+//    public boolean onPrivate(Bot bot, Message message) {
 //        initCacheMap();
 //        File[] files = cacheMap.get(key(message));
 //        if (files != null) {
@@ -99,7 +99,7 @@
 //        return false;
 //    }
 //
-//    private String key(final Message message){
+//    private String key(Message message){
 //        return String.valueOf(message.getSelfId()) + message.getUserId();
 //    }
 //

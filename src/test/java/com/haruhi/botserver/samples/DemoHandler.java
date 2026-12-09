@@ -30,17 +30,17 @@ public class DemoHandler implements IAllMessageHandler {
     // 一分钟过期
     private final static CacheMap<String, RunnableNode> nodeCache = new CacheMap<String, RunnableNode>(60L, TimeUnit.SECONDS,500);
 
-    private <T> void putCache(final Message message,final RunnableNode<T> node){
+    private <T> void putCache(Message message,RunnableNode<T> node){
         DemoHandler.nodeCache.put(key(message),node);
     }
-    private void removeCache(final Message message){
+    private void removeCache(Message message){
         DemoHandler.nodeCache.remove(key(message));
     }
-    private <T> RunnableNode<T> getNode(final Message message){
+    private <T> RunnableNode<T> getNode(Message message){
         return nodeCache.get(key(message));
     }
 
-    private String key(final Message message){
+    private String key(Message message){
         return key(message.getSelfId(),message.getGroupId(),message.getUserId());
     }
 
@@ -85,7 +85,7 @@ public class DemoHandler implements IAllMessageHandler {
         String nodeA1CustomData = "a1";
         RunnableNode<String> nodeA1 = new RunnableNode<String>(nodeA1CustomData){
 //            @Override
-//            protected boolean matches(final WebSocketSession session,final Message message)throws Exception {
+//            protected boolean matches(final WebSocketSession session,Message message)throws Exception {
 //                // 在这个方法里，你可以随便定义当前节点的匹配规则 最终返回true就表示匹配成功，将执行run方法
 //                String data = getData();
 //                log.info("这是当前节点自定的数据：{}",data);
@@ -93,7 +93,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message) throws Exception{
+            protected boolean run(final Bot bot,Message message) throws Exception{
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -110,7 +110,7 @@ public class DemoHandler implements IAllMessageHandler {
         String nodeA2CustomData = "a2";
         RunnableNode<String> nodeA2 = new RunnableNode<String>(nodeA2CustomData){
 //            @Override
-//            protected boolean matches(final WebSocketSession session,final Message message) throws Exception{
+//            protected boolean matches(final WebSocketSession session,Message message) throws Exception{
 //                // 在这个方法里，你可以随便定义当前节点的匹配规则 最终返回true就表示匹配成功，将执行run方法
 //                String data = getData();
 //                log.info("这是当前节点自定的数据：{}",data);
@@ -118,7 +118,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message)throws Exception {
+            protected boolean run(Bot bot,Message message)throws Exception {
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -135,7 +135,7 @@ public class DemoHandler implements IAllMessageHandler {
         String nodeA3CustomData = "a3";
         RunnableNode<String> nodeA3 = new RunnableNode<String>(nodeA3CustomData){
 //            @Override
-//            protected boolean matches(final WebSocketSession session,final Message message)throws Exception {
+//            protected boolean matches(WebSocketSession session,Message message)throws Exception {
 //                // 在这个方法里，你可以随便定义当前节点的匹配规则 最终返回true就表示匹配成功，将执行run方法
 //                String data = getData();
 //                log.info("这是当前节点自定的数据：{}",data);
@@ -170,7 +170,7 @@ public class DemoHandler implements IAllMessageHandler {
         // b1是a1的一个子节点
         RunnableNode<String> nodeB1 = new RunnableNode<String>(nodeA1, nodeB1CustomData) {
 //            @Override
-//            protected boolean matches(final WebSocketSession session,final Message message) throws Exception{
+//            protected boolean matches(WebSocketSession session,Message message) throws Exception{
 //                // 在这个方法里，你可以随便定义当前节点的匹配规则 最终返回true就表示匹配成功，将执行run方法
 //                String data = getData();
 //                log.info("这是当前节点自定的数据：{}", data);
@@ -178,7 +178,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message) throws Exception{
+            protected boolean run(Bot bot,Message message) throws Exception{
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -195,7 +195,7 @@ public class DemoHandler implements IAllMessageHandler {
         String nodeB2CustomData = "b2";
         RunnableNode<String> nodeB2 = new RunnableNode<String>(nodeA1, nodeB2CustomData) {
 //            @Override
-//            protected boolean matches(final WebSocketSession session,final Message message)throws Exception {
+//            protected boolean matches(WebSocketSession session,Message message)throws Exception {
 //                // 在这个方法里，你可以随便定义当前节点的匹配规则 最终返回true就表示匹配成功，将执行run方法
 //                String data = getData();
 //                log.info("这是当前节点自定的数据：{}", data);
@@ -203,7 +203,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message)throws Exception {
+            protected boolean run(Bot bot,Message message)throws Exception {
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -227,7 +227,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message) throws Exception{
+            protected boolean run(Bot bot, Message message) throws Exception{
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -252,7 +252,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message) throws Exception{
+            protected boolean run(Bot bot, Message message) throws Exception{
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -276,7 +276,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message) throws Exception {
+            protected boolean run(Bot bot, Message message) throws Exception {
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -300,7 +300,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message)throws Exception {
+            protected boolean run(Bot bot, Message message)throws Exception {
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -324,7 +324,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message) throws Exception{
+            protected boolean run(Bot bot, Message message) throws Exception{
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -348,7 +348,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message) throws Exception{
+            protected boolean run(Bot bot, Message message) throws Exception{
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -364,7 +364,7 @@ public class DemoHandler implements IAllMessageHandler {
         String nodeD1CustomData = "d1";
         new RunnableNode<String>(nodeC1,nodeD1CustomData){
 //            @Override
-//            protected boolean matches(final WebSocketSession session,final Message message) throws Exception{
+//            protected boolean matches(WebSocketSession session, Message message) throws Exception{
 //                // 在这个方法里，你可以随便定义当前节点的匹配规则 最终返回true就表示匹配成功，将执行run方法
 //                String data = getData();
 //                log.info("这是当前节点自定的数据：{}",data);
@@ -372,7 +372,7 @@ public class DemoHandler implements IAllMessageHandler {
 //            }
 
             @Override
-            protected boolean run(final Bot bot,final Message message) throws Exception {
+            protected boolean run(Bot bot, Message message) throws Exception {
                 String d = getData();
                 if (!d.equals(message.getRawMessage())) {
                     return false;
@@ -401,7 +401,7 @@ public class DemoHandler implements IAllMessageHandler {
     }
 
     @Override
-    public boolean onMessage(final Bot bot, final Message message) {
+    public boolean onMessage(Bot bot, Message message) {
         if(CollectionUtils.isEmpty(roots)){
             return false;
         }
@@ -418,7 +418,7 @@ public class DemoHandler implements IAllMessageHandler {
      * @param message
      * @return
      */
-    private boolean ergodicNodes(final Bot bot,final Message message){
+    private boolean ergodicNodes(Bot bot, Message message){
         // 先查找缓存是否存在该用户的执行记录 实际就是查一个node对象
         RunnableNode currentNode = getNode(message);
         List<RunnableNode> nodes = null;
@@ -440,7 +440,7 @@ public class DemoHandler implements IAllMessageHandler {
      * @param nodes 同一层级的节点集合
      * @return
      */
-    private boolean execute(final Bot bot,final Message message,final List<RunnableNode> nodes){
+    private boolean execute(Bot bot, Message message, List<RunnableNode> nodes){
         for (RunnableNode node: nodes) {
             boolean execute = false;
             try {
@@ -463,7 +463,7 @@ public class DemoHandler implements IAllMessageHandler {
      * @param message
      * @param currentNode 被执行的节点
      */
-    private void missionAccomplished(final Bot bot,final Message message,final RunnableNode currentNode){
+    private void missionAccomplished(Bot bot,Message message,RunnableNode currentNode){
         List childNodes = currentNode.getChildNodes();
         if(!CollectionUtils.isEmpty(childNodes)){
             // 当前执行的节点还存在子节点 将当前执行的节点存到缓存

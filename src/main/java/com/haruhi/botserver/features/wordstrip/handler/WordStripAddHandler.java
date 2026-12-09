@@ -9,9 +9,9 @@ import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.features.wordstrip.service.WordStripSqliteService;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.bot.session.Bot;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.logging.log4j.util.Strings;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.text.MessageFormat;
@@ -21,6 +21,7 @@ import java.util.regex.Pattern;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class WordStripAddHandler implements IGroupMessageHandler {
     @Override
     public int weight() {
@@ -32,11 +33,10 @@ public class WordStripAddHandler implements IGroupMessageHandler {
         return HandlerWeightEnum.W_700.getName();
     }
 
-    @Autowired
-    private WordStripSqliteService wordStripService;
+    private final WordStripSqliteService wordStripService;
 
     @Override
-    public boolean onGroup(Bot bot, final Message message) {
+    public boolean onGroup(Bot bot, Message message) {
 
         String keyWord = null;
         String answer = null;

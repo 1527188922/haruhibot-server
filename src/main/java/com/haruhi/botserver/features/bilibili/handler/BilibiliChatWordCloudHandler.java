@@ -85,7 +85,7 @@ public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
         return true;
     }
 
-    private void handle(Bot bot, final Message message, String bvid) {
+    private void handle(Bot bot, Message message, String bvid) {
         String outPutPath = null;
         try {
 

@@ -40,7 +40,7 @@ public class WordStripHandler implements IGroupMessageHandler {
     }
 
     @Override
-    public boolean onGroup(Bot bot, final Message message) {
+    public boolean onGroup(Bot bot, Message message) {
         String answer = cache.get(getKey(message.getSelfId(),message.getGroupId(),message.getRawMessage()));
         if(answer == null){
             return false;

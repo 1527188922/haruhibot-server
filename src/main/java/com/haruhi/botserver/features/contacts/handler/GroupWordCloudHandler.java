@@ -53,7 +53,7 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
     }
 
     @Override
-    public boolean onGroup(Bot bot, final Message message) {
+    public boolean onGroup(Bot bot, Message message) {
         RegexEnum matching = matching(message.getRawMessage());
         if (matching == null) {
             return false;

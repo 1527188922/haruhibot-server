@@ -39,7 +39,7 @@
 //
 //    @SuperuserAuthentication
 //    @Override
-//    public boolean onMessage(final Bot bot, final Message message) {
+//    public boolean onMessage(Bot bot, Message message) {
 //
 //        if (message.getRawMessage().matches(RegexEnum.STATUS.getValue())) {
 //            ThreadPoolUtil.getHandleCommandPool().execute(()->{

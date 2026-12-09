@@ -45,7 +45,7 @@
 //
 //	@SuperuserAuthentication
 //	@Override
-//	public boolean onPrivate(Bot bot, final Message message) {
+//	public boolean onPrivate(Bot bot, Message message) {
 //
 //		if (message.getRawMessage().matches(RegexEnum.START_MONITOR_LOG.getValue())) {
 //

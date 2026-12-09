@@ -52,7 +52,7 @@
 //    private DictionarySqliteService dictionarySqliteService;
 //
 //    @Override
-//    public boolean onMessage(Bot bot, final Message message) {
+//    public boolean onMessage(Bot bot, Message message) {
 //
 //        boolean searchBtAllowGroup = Configs.getBool(ConfigKey.BOT_SWITCH_SEARCH_BT_ALLOW_GROUP, false);
 //        if (message.isGroupMsg() && !searchBtAllowGroup){

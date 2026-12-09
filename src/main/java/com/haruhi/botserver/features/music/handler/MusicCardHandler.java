@@ -42,7 +42,7 @@ public class MusicCardHandler implements IAllMessageHandler {
         return HandlerWeightEnum.W_380.getName();
     }
 
-    private String getKey(final Message message){
+    private String getKey(Message message){
         return getKey(message.getSelfId(),message.getUserId(),message.getGroupId());
     }
 
@@ -52,7 +52,7 @@ public class MusicCardHandler implements IAllMessageHandler {
     }
 
     @Override
-    public boolean onMessage(final Bot bot, final Message message) {
+    public boolean onMessage(Bot bot, Message message) {
         if (!message.isTextOrAtBotMsg()) {
             return false;
         }

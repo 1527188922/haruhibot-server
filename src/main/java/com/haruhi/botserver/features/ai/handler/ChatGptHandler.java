@@ -37,11 +37,11 @@
 //
 //    private static final Map<String,StateChatbot> CHATBOT_CACHE = new ConcurrentHashMap<>();
 //
-//    private String key(final Message message){
+//    private String key(Message message){
 //        return String.valueOf(message.getSelfId()) + getId(message);
 //    }
 //
-//    private Long getId(final Message message){
+//    private Long getId(Message message){
 //        Long id = 0L;
 //        if(MessageTypeEnum.group.getType().equals(message.getMessageType())){
 //            id = message.getGroupId();
@@ -52,7 +52,7 @@
 //    }
 //
 //    @Override
-//    public boolean onMessage(final WebSocketSession session,final Message message,final String command) {
+//    public boolean onMessage(WebSocketSession session,Message message,final String command) {
 //        String text = CommonUtil.commandReplaceFirst(command,RegexEnum.CHATGPT);
 //        if (Strings.isBlank(text)) {
 //            return false;
@@ -142,13 +142,13 @@
 //    private Map<String,AtomicBoolean> groupSending;
 //
 //
-//    public StateChatbot(final Message message,String sessionToken,String cfClearance,String userAgent) throws Exception{
+//    public StateChatbot(Message message,String sessionToken,String cfClearance,String userAgent) throws Exception{
 //        super(sessionToken,cfClearance,userAgent);
 //        initSending(message,false);
 //        log.info("开启新的会话，userId：{}，groupId：{}",message.getUserId(),message.getGroupId());
 //    }
 //
-//    public boolean getSending(final Message message){
+//    public boolean getSending(Message message){
 //        if(MessageTypeEnum.group.getType().equals(message.getMessageType())){
 //            AtomicBoolean atomicBoolean = groupSending.get(key(message));
 //            if(atomicBoolean != null){
@@ -160,7 +160,7 @@
 //        return false;
 //    }
 //
-//    private void initSending(final Message message, boolean sending){
+//    private void initSending(Message message, boolean sending){
 //        if(MessageTypeEnum.group.getType().equals(message.getMessageType())){
 //            groupSending = new ConcurrentHashMap<>();
 //            groupSending.put(key(message),new AtomicBoolean(sending));
@@ -169,7 +169,7 @@
 //        }
 //    }
 //
-//    public void setSending(final Message message,boolean sending){
+//    public void setSending(Message message,boolean sending){
 //        if(MessageTypeEnum.group.getType().equals(message.getMessageType())){
 //            AtomicBoolean atomicBoolean = groupSending.get(key(message));
 //            if(atomicBoolean != null){
@@ -180,7 +180,7 @@
 //        }
 //    }
 //
-//    private String key(final Message message){
+//    private String key(Message message){
 //        return message.getSelfId() + String.valueOf(message.getGroupId()) + message.getUserId();
 //    }
 //
