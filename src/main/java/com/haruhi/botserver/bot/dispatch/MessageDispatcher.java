@@ -10,7 +10,6 @@ import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 import com.haruhi.botserver.bot.handler.IMessageHandler;
 import com.haruhi.botserver.bot.handler.IPrivateMessageHandler;
-import com.haruhi.botserver.bootstrap.ApplicationContextProvider;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import lombok.Getter;
@@ -79,51 +78,6 @@ public class MessageDispatcher {
         list.addAll(collect);
     }
 
-    /**
-     * 对外提供的添加处理类的方法
-     * 添加对象必须是IOC容器中存在的对象
-     * @param clazz 类模板对象 同一个类的模板对象必为唯一
-     * @param <T>
-     */
-    public <T extends IMessageHandler> void attach(Class<T> clazz){
-        T handler = ApplicationContextProvider.getBean(clazz);
-        if(handler instanceof IAllMessageHandler){
-            if (!groupContainer.contains(handler)) {
-                groupContainer.add(handler);
-            }
-            if (!privateContainer.contains(handler)) {
-                privateContainer.add(handler);
-            }
-        }else if(handler instanceof IPrivateMessageHandler){
-            if (!privateContainer.contains(handler)) {
-                privateContainer.add(handler);
-            }
-        }else if (handler instanceof IGroupMessageHandler){
-            if (!groupContainer.contains(handler)) {
-                groupContainer.add(handler);
-            }
-        }
-    }
-
-    /**
-     * 用于从容器中删除消息处理类
-     * 可以实现禁用某命令/功能
-     * 删除对象必须是IOC容器中存在的对象
-     * @param clazz
-     * @param <T>
-     */
-    public <T extends IMessageHandler> void detach(Class<T> clazz){
-        T handler = ApplicationContextProvider.getBean(clazz);
-        if(handler instanceof IAllMessageHandler){
-            groupContainer.remove(handler);
-            privateContainer.remove(handler);
-        }else if(handler instanceof IPrivateMessageHandler){
-            privateContainer.remove(handler);
-        }else if (handler instanceof IGroupMessageHandler){
-            groupContainer.remove(handler);
-        }
-    }
-
     public void onEvent(Bot bot, Message message){
         if (CollectionUtils.isEmpty(container)) {
             return;
@@ -133,7 +87,7 @@ public class MessageDispatcher {
         } else if (message.isPrivateMsg()) {
             executePrivateMessageHandler(privateContainer,bot,message);
         } else {
-            log.warn("未知message_type：{}，rawMessage：{}", message.getMessageType(), message.getRawMessage());
+            DbLog.warn(BusinessModuleEnum.MSG_HANDLE,"未知message_type：{}", message.getMessageType());
         }
     }
 
@@ -148,12 +102,12 @@ public class MessageDispatcher {
                 }
                 if (element instanceof IAllMessageHandler handler) {
                     if (handler.onMessage(bot, message)) {
-                        printLog(element.getClass().getSimpleName()+".onMessage","群",message);
+                        printLog(element.getClass().getSimpleName()+".onMessage","群");
                         break;
                     }
                 } else if(element instanceof IGroupMessageHandler handler){
                     if (handler.onGroup(bot, message)) {
-                        printLog(element.getClass().getSimpleName()+".onGroup","群",message);
+                        printLog(element.getClass().getSimpleName()+".onGroup","群");
                         break;
                     }
                 }
@@ -177,12 +131,12 @@ public class MessageDispatcher {
                 }
                 if (element instanceof IAllMessageHandler handler) {
                     if (handler.onMessage(bot, message)) {
-                        printLog(element.getClass().getSimpleName()+".onMessage","私",message);
+                        printLog(element.getClass().getSimpleName()+".onMessage","私");
                         break;
                     }
                 } else if (element instanceof IPrivateMessageHandler handler) {
                     if (handler.onPrivate(bot, message)) {
-                        printLog(element.getClass().getSimpleName()+".onPrivate","私",message);
+                        printLog(element.getClass().getSimpleName()+".onPrivate","私");
                         break;
                     }
                 }
@@ -193,9 +147,8 @@ public class MessageDispatcher {
         }
     }
 
-    private void printLog(String fnName,String messageType, Message message){
-        log.info("[触发Handler][{}][{}] {}",
-                messageType, fnName, message.getRawMessage());
+    private void printLog(String fnName,String messageType){
+        DbLog.info(BusinessModuleEnum.MSG_HANDLE,"[触发Handler][{}][{}]", messageType, fnName);
     }
 
     /**
@@ -245,50 +198,5 @@ public class MessageDispatcher {
             }
         }
         return false;
-    }
-
-    /**
-     * 查找处理类
-     * @param fun 可以是name也可以是id(weight)
-     * @return
-     */
-    public IMessageHandler findHandler(String fun){
-        Integer funId;
-        IMessageHandler messageEventType;
-        try {
-            funId = Integer.valueOf(fun);
-            messageEventType = findHandlerByWeight(funId);
-        }catch (Exception e){
-            messageEventType = findHandlerByName(fun);
-        }
-        return messageEventType;
-    }
-    private IMessageHandler findHandlerByName(String funName){
-        for (IMessageHandler handler : container) {
-            if(handler.funName().equals(funName)){
-                return handler;
-            }
-        }
-        return null;
-    }
-    private IMessageHandler findHandlerByWeight(int weight){
-        for (IMessageHandler handler : container) {
-            if(handler.weight() == (weight)){
-                return handler;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * 判断当前功能是否存在
-     * 不存在表示全局禁用中
-     * @param tClass
-     * @param <T>
-     * @return
-     */
-    public <T extends IMessageHandler> boolean exist(Class<T> tClass){
-        T bean = ApplicationContextProvider.getBean(tClass);
-        return groupContainer.contains(bean) || privateContainer.contains(bean);
     }
 }
