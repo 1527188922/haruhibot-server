@@ -50,13 +50,9 @@ public class MessageDispatcher {
             groupContainer.addAll(container.stream().filter(e -> e instanceof IGroupMessageHandler || e instanceof IAllMessageHandler).toList());
             privateContainer.addAll(container.stream().filter(e -> e instanceof IPrivateMessageHandler || e instanceof IAllMessageHandler).toList());
 
-            printHandler();
+            container.forEach(e -> log.info("{} {}", e.print(), e.getClass().getSimpleName()));
             log.info("加载了{}个消息处理类",container.size());
         }
-    }
-
-    public void printHandler(){
-        container.forEach(e -> log.info(e.print()));
     }
 
     private void checkWeight(){
