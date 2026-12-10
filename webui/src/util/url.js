@@ -14,7 +14,7 @@
 /**
  * 与后端 WebServletConfig 的 /** 静态资源映射、WebResourceConfig 中的目录保持一致
  */
-const LOCAL_RESOURCE_PATH_PREFIXES = ['/jmcomic', '/image', '/audio', '/excel', '/video', '/logs']
+const LOCAL_RESOURCE_PATH_PREFIXES = ['/jmcomic', '/image', '/audio', '/excel', '/video', '/logs', '/customReply']
 
 function normalize(url) {
   if (url === null || url === undefined) {

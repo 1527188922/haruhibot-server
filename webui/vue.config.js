@@ -5,7 +5,7 @@ const devTarget = 'http://127.0.0.1:8090'// 后端地址
 
 //本地静态资源目录：前端会把后端返回的封面/漫画图片地址换成当前访问站点(src/util/url.js)，
 //开发环境这些路径同样需要代理到后端，否则dev(8091)下会404
-const localResourcePaths = ['/jmcomic', '/image', '/audio', '/excel', '/video', '/logs']
+const localResourcePaths = ['/jmcomic', '/image', '/audio', '/excel', '/video', '/logs', '/customReply']
 
 //这些前缀下真正的静态资源都是带扩展名的文件（封面/图片/音频/视频/日志等），
 //不带扩展名的路径则是前端自己的路由：/jmcomic 是JM漫画菜单、/system/logs 是日志页。

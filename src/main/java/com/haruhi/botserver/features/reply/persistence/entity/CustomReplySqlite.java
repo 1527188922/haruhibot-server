@@ -1,6 +1,7 @@
 package com.haruhi.botserver.features.reply.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.haruhi.botserver.features.reply.model.AtBotModeEnum;
@@ -40,6 +41,12 @@ public class CustomReplySqlite {
      * 私聊没有 at 概念，三种状态都按纯文本处理
      */
     private String atBotMode;
+
+    /**
+     * 同一个 regex 下的数据条数（即"随机回复组"的大小），仅管理端列表展示用，不落库
+     */
+    @TableField(exist = false)
+    private Integer groupCount;
 
     private static final String FILE_URI_PREFIX = "file:///";
 

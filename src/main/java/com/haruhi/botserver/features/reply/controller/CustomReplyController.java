@@ -1,0 +1,389 @@
+package com.haruhi.botserver.features.reply.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.haruhi.botserver.bootstrap.SysConstants;
+import com.haruhi.botserver.features.reply.model.AtBotModeEnum;
+import com.haruhi.botserver.features.reply.model.CustomReplyQueryReq;
+import com.haruhi.botserver.features.reply.model.CustomReplySaveReq;
+import com.haruhi.botserver.features.reply.model.CustomReplyTypeEnum;
+import com.haruhi.botserver.features.reply.persistence.entity.CustomReplySqlite;
+import com.haruhi.botserver.features.reply.service.CustomReplySqliteService;
+import com.haruhi.botserver.features.reply.support.CustomReplyFileStore;
+import com.haruhi.botserver.features.reply.support.CustomReplyFileStore.CleanupResult;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
+import com.haruhi.botserver.infrastructure.web.MultipartLimits;
+import com.haruhi.botserver.integration.onebot.model.MessageTypeEnum;
+import com.haruhi.botserver.shared.model.HttpResp;
+import com.haruhi.botserver.shared.util.LockKeys;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+import java.util.stream.Collectors;
+
+/**
+ * 自定义回复管理端
+ * <p>
+ * 与 bot 端的约定：
+ * <ul>
+ *     <li>{@code regex} 允许重复，同一个 regex 的多条数据 = 命中后随机取一条回复；</li>
+ *     <li>{@code cq_type} 为空等价 text，{@code at_bot_mode} 为空等价 required（兼容老数据）；</li>
+ *     <li>新增/修改/删除后都重建一次内存缓存，保存即生效。</li>
+ * </ul>
+ * 新增/修改是 {@code multipart/form-data}：除 {@code file} 外都是普通表单字段，
+ * 媒体类型的文件上传后落盘到程序目录的 {@code customReply/<类型>/}，库里只存相对路径。
+ */
+@Slf4j
+@RestController
+@RequiredArgsConstructor
+@RequestMapping(SysConstants.CONTEXT_PATH + "/customReply")
+public class CustomReplyController {
+
+    private static final int MAX_REGEX_LENGTH = 500;
+    private static final int MAX_REPLY_LENGTH = 5000;
+    private static final int MAX_PATH_LENGTH = 500;
+
+    /**
+     * 上传文件的表单字段名，前端 FormData 必须用这个名字
+     */
+    private static final String FILE_PARAM = "file";
+
+    private final CustomReplySqliteService customReplySqliteService;
+    private final CustomReplyFileStore fileStore;
+
+    @PostMapping("/search")
+    public HttpResp<IPage<CustomReplySqlite>> search(@RequestBody CustomReplyQueryReq request) {
+        return HttpResp.success(customReplySqliteService.search(request));
+    }
+
+    /**
+     * 可上传的类型与允许的扩展名，由后端给（<b>唯一声明处</b>），前端不再自己写一份。
+     * <p>
+     * 这里刻意不下发"文件最大多少"：体积上限属于部署参数，前端没必要知道，
+     * 真超了容器会拒绝，由异常处理器给出中文提示。
+     */
+    @PostMapping("/types")
+    public HttpResp<List<Map<String, Object>>> types() {
+        Map<CustomReplyTypeEnum, Set<String>> extensions = fileStore.supportedExtensions();
+        List<Map<String, Object>> types = Arrays.stream(CustomReplyTypeEnum.values())
+                .map(type -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("value", type.name());
+                    item.put("label", type.getDesc());
+                    // text 不需要文件，扩展名为空
+                    item.put("extensions", extensions.getOrDefault(type, Set.of()));
+                    return item;
+                })
+                .collect(Collectors.toList());
+        return HttpResp.success(types);
+    }
+
+    /**
+     * 新增
+     * <p>
+     * 表单字段：regex / cqType / reply / relativePath / url / groupIds / messageType / atBotMode，
+     * 外加可选文件字段 {@code file}
+     */
+    @PostMapping(value = "/add", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public HttpResp add(@ModelAttribute CustomReplySaveReq request,
+                        @RequestParam(value = FILE_PARAM, required = false) MultipartFile file) {
+        request.setId(null);
+        return save(request, file, false);
+    }
+
+    /**
+     * 修改
+     * <p>
+     * 文件的三种语义：
+     * <ul>
+     *     <li>不传 {@code file} 且 {@code relativePath} 与库中一致 = 不动文件；</li>
+     *     <li>传 {@code file} = 换文件（旧文件不自动删，交给"清理无用文件"）；</li>
+     *     <li>不传 {@code file} 且 {@code relativePath} 传空 = 清掉本地文件，改用 {@code url}。</li>
+     * </ul>
+     */
+    @PostMapping(value = "/update", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public HttpResp update(@ModelAttribute CustomReplySaveReq request,
+                           @RequestParam(value = FILE_PARAM, required = false) MultipartFile file) {
+        if (request.getId() == null) {
+            return HttpResp.fail("缺少参数：id", null);
+        }
+        return save(request, file, true);
+    }
+
+    @PostMapping("/deleteBatch")
+    public HttpResp deleteBatch(@RequestBody List<CustomReplySqlite> request) {
+        if (CollectionUtils.isEmpty(request)) {
+            return HttpResp.fail("缺少参数", null);
+        }
+        List<Long> ids = request.stream()
+                .map(CustomReplySqlite::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(ids)) {
+            return HttpResp.fail("无数据", null);
+        }
+        try {
+            customReplySqliteService.removeByIds(ids);
+        } catch (Exception e) {
+            log.error("[webui][/customReply]删除自定义回复异常：{}", ids, e);
+            return HttpResp.fail("删除异常：" + e.getMessage(), null);
+        }
+        return HttpResp.success(withCacheTip("删除完成"), ids);
+    }
+
+    /**
+     * 清理没有被任何记录引用的文件
+     * <p>
+     * 换文件/删记录都不会自动删盘上的文件（同一个文件可能被"复制新增"出来的多条记录共用），
+     * 由这个接口统一回收：只删扩展名在白名单里、且 24 小时以上没被引用的文件。
+     */
+    @PostMapping("/files/cleanup")
+    public HttpResp<CleanupResult> cleanupFiles() {
+        try {
+            List<String> referenced = customReplySqliteService.listAllRelativePaths();
+            CleanupResult result = fileStore.cleanupOrphans(referenced);
+            if (result.deleted() == 0) {
+                return HttpResp.success("没有需要清理的文件", result);
+            }
+            return HttpResp.success("清理完成：删除 " + result.deleted() + " 个文件，释放 "
+                    + MultipartLimits.readable(result.freedBytes()), result);
+        } catch (Exception e) {
+            log.error("[webui][/customReply]清理无用文件异常", e);
+            return HttpResp.fail("清理异常：" + e.getMessage(), null);
+        }
+    }
+
+    /**
+     * 手动重建缓存。
+     * <p>
+     * 和 bot 的「刷新缓存」共用 {@link LockKeys#systemReload()}：两者改的是同一份运行期状态。
+     */
+    @PostMapping("/refresh")
+    public HttpResp refresh() {
+        KeyedGate.Handle gate = KeyedGate.tryEnter(LockKeys.systemReload(), "刷新自定义回复缓存");
+        if (gate == null) {
+            return HttpResp.fail("运行期状态正在刷新中，请稍候再试", null);
+        }
+        try (gate) {
+            long start = System.currentTimeMillis();
+            customReplySqliteService.loadToCache();
+            return HttpResp.success("刷新完成，耗时：" + (System.currentTimeMillis() - start) + "ms", null);
+        }
+    }
+
+    /**
+     * 校验 + 归一化 + 落盘 + 落库
+     *
+     * @param isUpdate true 走更新（保留 id），false 新增
+     */
+    private HttpResp save(CustomReplySaveReq request, MultipartFile file, boolean isUpdate) {
+        CustomReplySqlite entity = new CustomReplySqlite();
+        entity.setId(request.getId());
+
+        String error = normalizeCommon(request, entity);
+        if (error != null) {
+            return HttpResp.fail(error, null);
+        }
+
+        CustomReplyTypeEnum replyType = CustomReplyTypeEnum.parse(entity.getCqType());
+        String storedRelativePath = null;
+        if (CustomReplyTypeEnum.text == replyType) {
+            error = normalizeTextReply(request, entity);
+        } else {
+            if (file != null && !file.isEmpty()) {
+                // 有新文件就以新文件为准，忽略手填的 relativePath / url
+                error = fileStore.validate(replyType, file);
+                if (error == null) {
+                    try {
+                        storedRelativePath = fileStore.store(replyType, file);
+                        entity.setRelativePath(storedRelativePath);
+                        entity.setUrl(null);
+                        entity.setReply(null);
+                    } catch (Exception e) {
+                        log.error("[webui][/customReply]自定义回复文件保存失败：{}", file.getOriginalFilename(), e);
+                        return HttpResp.fail("文件保存失败：" + e.getMessage(), null);
+                    }
+                }
+            } else {
+                error = normalizeMediaSource(request, entity);
+            }
+        }
+        if (error != null) {
+            return HttpResp.fail(error, null);
+        }
+        entity.setDeleted(0);
+
+        try {
+            if (isUpdate) {
+                // 显式 set：updateById 会跳过 null 字段，导致"清空回复内容/url"这类改动写不进去
+                LambdaUpdateWrapper<CustomReplySqlite> updateWrapper = new LambdaUpdateWrapper<CustomReplySqlite>()
+                        .eq(CustomReplySqlite::getId, entity.getId())
+                        .set(CustomReplySqlite::getRegex, entity.getRegex())
+                        .set(CustomReplySqlite::getReply, entity.getReply())
+                        .set(CustomReplySqlite::getCqType, entity.getCqType())
+                        .set(CustomReplySqlite::getRelativePath, entity.getRelativePath())
+                        .set(CustomReplySqlite::getUrl, entity.getUrl())
+                        .set(CustomReplySqlite::getGroupIds, entity.getGroupIds())
+                        .set(CustomReplySqlite::getMessageType, entity.getMessageType())
+                        .set(CustomReplySqlite::getAtBotMode, entity.getAtBotMode())
+                        .set(CustomReplySqlite::getDeleted, 0);
+                if (!customReplySqliteService.update(updateWrapper)) {
+                    fileStore.deleteQuietly(storedRelativePath);
+                    return HttpResp.fail("该自定义回复已被删除，请刷新列表", null);
+                }
+            } else {
+                customReplySqliteService.save(entity);
+            }
+        } catch (Exception e) {
+            // 落库失败：刚落盘的文件不能留成孤儿
+            fileStore.deleteQuietly(storedRelativePath);
+            log.error("[webui][/customReply]{}自定义回复异常：{}", isUpdate ? "修改" : "新增",
+                    JSONObject.toJSONString(request), e);
+            return HttpResp.fail((isUpdate ? "修改" : "新增") + "异常：" + e.getMessage(), null);
+        }
+        return HttpResp.success(withCacheTip(isUpdate ? "修改成功" : "新增成功"), entity);
+    }
+
+    /**
+     * 文本回复：内容必填，清掉文件类字段
+     */
+    private String normalizeTextReply(CustomReplySaveReq request, CustomReplySqlite entity) {
+        String reply = request.getReply();
+        if (StringUtils.isBlank(reply)) {
+            return "文本类型的回复内容不能为空";
+        }
+        if (reply.length() > MAX_REPLY_LENGTH) {
+            return "回复内容不能超过 " + MAX_REPLY_LENGTH + " 个字符";
+        }
+        entity.setReply(reply);
+        // 文本不需要文件字段，顺手清掉，避免在类型之间来回切换留下脏数据
+        entity.setRelativePath(null);
+        entity.setUrl(null);
+        return null;
+    }
+
+    /**
+     * 没有上传文件时的媒体回复：本地相对路径与外链至少一个
+     */
+    private String normalizeMediaSource(CustomReplySaveReq request, CustomReplySqlite entity) {
+        String relativePath = StringUtils.trimToNull(request.getRelativePath());
+        String url = StringUtils.trimToNull(request.getUrl());
+        if (relativePath == null && url == null) {
+            return "请上传文件，或填写「本地相对路径」/「文件URL」中的至少一个";
+        }
+        if (relativePath != null && relativePath.length() > MAX_PATH_LENGTH) {
+            return "本地相对路径不能超过 " + MAX_PATH_LENGTH + " 个字符";
+        }
+        if (url != null && url.length() > MAX_PATH_LENGTH) {
+            return "文件URL不能超过 " + MAX_PATH_LENGTH + " 个字符";
+        }
+        entity.setRelativePath(relativePath);
+        entity.setUrl(url);
+        entity.setReply(null);
+        return null;
+    }
+
+    /**
+     * 数据落库后的统一处理：重建缓存，并把"缓存没刷上"的提示拼进返回文案（改动已入库，只是还未生效）
+     */
+    private String withCacheTip(String message) {
+        String cacheTip = reloadCache();
+        return cacheTip == null ? message + "，已生效" : message + "；" + cacheTip;
+    }
+
+    /**
+     * @return null 表示已生效；否则返回未生效的原因
+     */
+    private String reloadCache() {
+        KeyedGate.Handle gate = KeyedGate.tryEnter(LockKeys.systemReload(), "刷新自定义回复缓存");
+        if (gate == null) {
+            return "运行期状态正在刷新中，本次改动暂未生效，请稍后点击「刷新缓存」";
+        }
+        try (gate) {
+            customReplySqliteService.loadToCache();
+            return null;
+        }
+    }
+
+    /**
+     * 校验并归一化与消息内容无关的字段
+     *
+     * @return 校验失败的提示；通过返回 null
+     */
+    private String normalizeCommon(CustomReplySaveReq request, CustomReplySqlite entity) {
+        String regex = StringUtils.trimToNull(request.getRegex());
+        if (regex == null) {
+            return "正则表达式不能为空";
+        }
+        if (regex.length() > MAX_REGEX_LENGTH) {
+            return "正则表达式不能超过 " + MAX_REGEX_LENGTH + " 个字符";
+        }
+        try {
+            Pattern.compile(regex);
+        } catch (PatternSyntaxException e) {
+            return "正则表达式不合法：" + e.getDescription();
+        }
+        entity.setRegex(regex);
+
+        // 白名单只认 CustomReplyTypeEnum，与 bot 端发送共用一份；空值按 text 处理（兼容老数据）
+        CustomReplyTypeEnum replyType = CustomReplyTypeEnum.parse(request.getCqType());
+        if (replyType == null) {
+            return "消息类型只支持 " + CustomReplyTypeEnum.names();
+        }
+        entity.setCqType(replyType.name());
+
+        String messageType = StringUtils.trimToNull(request.getMessageType());
+        if (messageType != null
+                && !MessageTypeEnum.group.getType().equals(messageType)
+                && !MessageTypeEnum.privat.getType().equals(messageType)) {
+            return "触发范围不合法";
+        }
+        entity.setMessageType(messageType);
+
+        Set<String> groupIds = new LinkedHashSet<>();
+        if (StringUtils.isNotBlank(request.getGroupIds())) {
+            for (String item : request.getGroupIds().split(",")) {
+                String groupId = item.trim();
+                if (groupId.isEmpty()) {
+                    continue;
+                }
+                if (!StringUtils.isNumeric(groupId)) {
+                    return "群号只能是数字：" + groupId;
+                }
+                groupIds.add(groupId);
+            }
+        }
+        entity.setGroupIds(groupIds.isEmpty() ? null : String.join(",", groupIds));
+
+        String rawAtBotMode = StringUtils.trimToNull(request.getAtBotMode());
+        String atBotMode = rawAtBotMode == null ? AtBotModeEnum.required.name() : rawAtBotMode.toLowerCase();
+        boolean validAtBotMode = Arrays.stream(AtBotModeEnum.values())
+                .anyMatch(mode -> mode.name().equals(atBotMode));
+        if (!validAtBotMode) {
+            return "触发@模式不合法";
+        }
+        entity.setAtBotMode(atBotMode);
+        return null;
+    }
+}

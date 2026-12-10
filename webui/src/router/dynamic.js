@@ -263,6 +263,16 @@ const release = [{
     },
     children: []
 },{
+    label: "自定义回复",
+    path: '/custom-reply',
+    component: 'views/custom-reply/index',
+    icon: 'el-icon-chat-line-square',
+    iconBgColor: randomColor(),
+    meta: {
+        keepAlive: true
+    },
+    children: []
+},{
     label: "字典数据",
     path: '/dict',
     component: 'views/dict-list/index',

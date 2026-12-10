@@ -1,0 +1,531 @@
+<template>
+  <div id="CustomReplyEditDialog">
+    <el-dialog :visible.sync="visible" :title="title" :width="isMobileView ? '92%' : '640px'"
+               @closed="dialogClosed" :dialog-drag-enabled="!isMobileView" :close-on-click-modal="false">
+      <el-form :model="formData" :label-position="isMobileView ? 'top' : 'right'" ref="editForm" label-width="100px"
+               size="small">
+
+        <el-form-item label="正则表达式" prop="regex" :error="regexError">
+          <el-input v-model.trim="formData.regex" maxlength="500"
+                    placeholder="与消息文本完全匹配，例如：^(你好|hi)$"></el-input>
+          <div class="form-tip">
+            整条文本要整体匹配（等价后端的 matches），想"包含关键字"请写成 .*关键字.*；
+            同一个正则配多条数据时，命中后随机取一条发送。
+          </div>
+        </el-form-item>
+
+        <el-form-item label="匹配测试">
+          <div class="regex-test">
+            <el-input v-model="testText" placeholder="输入一条群里可能出现的消息" clearable></el-input>
+            <el-tag :type="testResult.type" size="small" effect="plain">{{testResult.label}}</el-tag>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="消息类型" prop="cqType">
+          <el-radio-group v-model="formData.cqType" @change="onCqTypeChange">
+            <el-radio-button v-for="o in cqTypeOptions" :key="o.value" :label="o.value">{{o.label}}</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item v-if="isText" label="回复内容" prop="reply">
+          <el-input type="textarea" v-model="formData.reply" :autosize="{minRows: 4}" maxlength="5000"
+                    show-word-limit placeholder="机器人要发送的文本"></el-input>
+        </el-form-item>
+
+        <template v-else>
+          <el-form-item label="媒体文件">
+            <el-upload ref="upload" class="reply-upload" action="#" drag
+                       :auto-upload="false" :limit="1" :show-file-list="false"
+                       :accept="acceptAttr" :on-change="onFileChange" :on-exceed="onFileExceed">
+              <i class="el-icon-upload"></i>
+              <div class="el-upload__text">拖拽文件到此处，或 <em>点击选择</em></div>
+              <div class="el-upload__tip" slot="tip">
+                支持 {{acceptLabel}}
+              </div>
+            </el-upload>
+
+            <div v-if="fileLabel" class="file-preview">
+              <img v-if="showThumb" :src="previewUrl" class="file-preview__thumb" alt=""
+                   @error="previewFailed = true"/>
+              <i v-else class="file-preview__icon" :class="fileIcon"></i>
+              <div class="file-preview__meta">
+                <div class="file-preview__name">{{fileLabel}}</div>
+                <div class="file-preview__hint">{{fileHint}}</div>
+              </div>
+              <el-button type="text" size="small" class="file-preview__remove" @click="clearFile">移除</el-button>
+            </div>
+          </el-form-item>
+
+          <el-form-item label="文件URL" prop="url">
+            <el-input v-model.trim="formData.url" maxlength="500" :disabled="!!uploadFile"
+                      placeholder="http(s)://...（上传了文件就不用填）"></el-input>
+            <div class="form-tip">上传文件和 URL 二选一；都填时以上传的文件为准。</div>
+          </el-form-item>
+
+          <el-collapse v-model="advancedOpen" class="advanced-box">
+            <el-collapse-item title="高级：手动指定本地相对路径" name="path">
+              <el-input v-model.trim="formData.relativePath" maxlength="500"
+                        placeholder="相对 customReply 目录，例如 image/hello.png"></el-input>
+              <div class="form-tip">
+                给已经手动放进 customReply 目录的文件用；重新选择上传会覆盖这里。
+              </div>
+            </el-collapse-item>
+          </el-collapse>
+        </template>
+
+        <el-form-item label="触发范围" prop="messageType">
+          <el-radio-group v-model="formData.messageType">
+            <el-radio v-for="o in messageTypeOptions" :key="o.value" :label="o.value">{{o.label}}</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item v-if="showGroupIds" label="指定群">
+          <group-select v-model="groupList" multiple :limit="0" placeholder="为空=全部群"></group-select>
+          <div class="form-tip">只在这些群里触发；留空表示所有群都生效（仅群聊有效）。</div>
+        </el-form-item>
+
+        <el-form-item label="@机器人要求" prop="atBotMode">
+          <el-radio-group v-model="formData.atBotMode" class="at-mode-group">
+            <el-radio v-for="o in atBotModeOptions" :key="o.value" :label="o.value">{{o.label}}</el-radio>
+          </el-radio-group>
+          <div class="form-tip form-tip--indent">{{atBotModeDesc}}</div>
+        </el-form-item>
+      </el-form>
+      <span slot="footer">
+        <el-button size="small" @click="visible = false">取消</el-button>
+        <el-button size="small" type="primary" @click="submit" :loading="submitLoading">确定</el-button>
+      </span>
+    </el-dialog>
+  </div>
+</template>
+<script>
+import GroupSelect from "@/components/select/group-select.vue";
+import {add, update, loadUploadTypes} from "@/api/custom-reply";
+import {
+  AT_BOT_MODE_OPTIONS,
+  MESSAGE_TYPE_OPTIONS,
+  atBotModeDesc,
+  buildCqTypeOptions,
+  extensionsOf,
+  fileBaseName,
+  formatBytes,
+  replyPreviewUrl,
+  splitGroupIds,
+  validateRegex,
+  testRegex
+} from "@/util/custom-reply";
+
+export default {
+  name:'CustomReplyEditDialog',
+  components:{
+    GroupSelect
+  },
+  data(){
+    return{
+      visible:false,
+      submitLoading:false,
+      // 新增 / 修改 / 复制新增（复制=以某一行为模板新开一条，id 置空）
+      mode:'add',
+      formData:this.emptyData(),
+      testText:'',
+      atBotModeOptions: AT_BOT_MODE_OPTIONS,
+      messageTypeOptions: MESSAGE_TYPE_OPTIONS,
+      // 后端下发的可上传类型与扩展名，空数组表示没拿到（降级为不做格式校验）
+      uploadTypes:[],
+      // 本次选择、还没提交的文件（原生 File 对象）
+      uploadFile:null,
+      // 本地图片预览的 blob 地址，切换/关闭时要 revoke
+      localPreviewUrl:'',
+      previewFailed:false,
+      advancedOpen:[]
+    }
+  },
+  computed:{
+    title(){
+      if(this.mode === 'add'){
+        return '新增自定义回复'
+      }
+      return this.mode === 'copy' ? '复制新增（另存为一条新回复）' : '修改自定义回复'
+    },
+    isText(){
+      return !this.formData.cqType || this.formData.cqType === 'text'
+    },
+    cqTypeOptions(){
+      return buildCqTypeOptions(this.uploadTypes)
+    },
+    regexError(){
+      const regex = (this.formData.regex || '').trim()
+      // 空值时不在输入过程中报错，留给提交时提示
+      return regex ? validateRegex(regex) : ''
+    },
+    testResult(){
+      if(!this.testText){
+        return {type:'info', label:'待测试'}
+      }
+      if(!this.formData.regex){
+        return {type:'info', label:'先填正则'}
+      }
+      if(this.regexError){
+        return {type:'danger', label:'正则不合法'}
+      }
+      return testRegex(this.formData.regex, this.testText.trim())
+        ? {type:'success', label:'匹配，会触发'}
+        : {type:'info', label:'不匹配'}
+    },
+    showGroupIds(){
+      return this.formData.messageType !== 'private'
+    },
+    atBotModeDesc(){
+      return atBotModeDesc(this.formData.atBotMode)
+    },
+    // 群号在库里是逗号串，弹窗里用多选，双向转换
+    groupList:{
+      get(){
+        return splitGroupIds(this.formData.groupIds)
+      },
+      set(v){
+        this.formData.groupIds = (v || []).join(',')
+      }
+    },
+    allowedExtensions(){
+      return extensionsOf(this.uploadTypes, this.formData.cqType)
+    },
+    acceptAttr(){
+      return this.allowedExtensions.map(v => '.' + v).join(',')
+    },
+    acceptLabel(){
+      return this.allowedExtensions.length ? this.allowedExtensions.join('/') : '常见图片/音频/视频格式'
+    },
+    fileIcon(){
+      const option = this.cqTypeOptions.find(o => o.value === this.formData.cqType)
+      return (option && option.icon) || 'el-icon-document'
+    },
+    // 上传中的文件用本地 blob 预览，已有文件走后端静态地址
+    previewUrl(){
+      if(this.uploadFile){
+        return this.localPreviewUrl
+      }
+      return replyPreviewUrl(this.formData)
+    },
+    showThumb(){
+      return this.formData.cqType === 'image' && !this.previewFailed && !!this.previewUrl
+    },
+    fileLabel(){
+      if(this.uploadFile){
+        return this.uploadFile.name + '（' + formatBytes(this.uploadFile.size) + '）'
+      }
+      return this.formData.relativePath ? fileBaseName(this.formData.relativePath) : ''
+    },
+    fileHint(){
+      if(this.uploadFile){
+        return '待上传，保存后替换原文件'
+      }
+      return this.formData.relativePath ? '当前使用本地文件' : ''
+    }
+  },
+  beforeDestroy(){
+    this.releaseLocalPreview()
+  },
+  methods:{
+    emptyData(){
+      return{
+        id:null,
+        regex:'',
+        cqType:'text',
+        reply:'',
+        relativePath:'',
+        url:'',
+        groupIds:'',
+        messageType:'',
+        atBotMode:'required'
+      }
+    },
+    /**
+     * @param row 不传=新增；传了=修改；isCopy=true 时以该行为模板另开一条
+     */
+    open(row, isCopy){
+      this.mode = !row ? 'add' : (isCopy ? 'copy' : 'edit')
+      this.testText = ''
+      this.advancedOpen = []
+      this.previewFailed = false
+      this.resetUploadFile()
+      this.visible = true
+      this.$nextTick(()=>{
+        this.formData = row ? this.fromRow(row) : this.emptyData()
+        if(isCopy){
+          this.formData.id = null
+        }
+      })
+      loadUploadTypes().then(types => {
+        this.uploadTypes = types
+      })
+    },
+    fromRow(row){
+      const text = !row.cqType || row.cqType === 'text'
+      return{
+        id: row.id,
+        regex: row.regex || '',
+        cqType: row.cqType || 'text',
+        reply: text ? (row.reply || '') : '',
+        relativePath: row.relativePath || '',
+        url: row.url || '',
+        groupIds: row.groupIds || '',
+        messageType: row.messageType || '',
+        atBotMode: row.atBotMode || 'required'
+      }
+    },
+    onCqTypeChange(value){
+      // 文本和文件字段互斥，切换时清掉另一半，避免保存时被静默丢弃
+      this.previewFailed = false
+      this.resetUploadFile()
+      if(value === 'text'){
+        this.formData.relativePath = ''
+        this.formData.url = ''
+      }else{
+        this.formData.reply = ''
+        // 换了类型意味着扩展名白名单也变了，原来的本地文件不能继续用
+        this.formData.relativePath = ''
+      }
+    },
+    onFileChange(file){
+      this.handlePickedFile(file && (file.raw || file))
+    },
+    /**
+     * :limit="1" 时再选一个会走这里：直接替换，不提示"超出个数限制"
+     */
+    onFileExceed(files){
+      const picked = files && files[0]
+      if(!picked){
+        return
+      }
+      if(this.$refs.upload){
+        this.$refs.upload.clearFiles()
+      }
+      this.handlePickedFile(picked)
+    },
+    handlePickedFile(raw){
+      if(!raw){
+        return
+      }
+      const extension = (raw.name.split('.').pop() || '').toLowerCase()
+      const allowed = this.allowedExtensions
+      if(allowed.length && !allowed.includes(extension)){
+        this.$message.error(this.acceptLabel + ' 以外的格式不支持')
+        this.clearFile()
+        return
+      }
+      this.releaseLocalPreview()
+      this.uploadFile = raw
+      this.previewFailed = false
+      // 只有图片需要本地预览；视频/语音只显示文件名
+      if(this.formData.cqType === 'image'){
+        this.localPreviewUrl = window.URL.createObjectURL(raw)
+      }
+    },
+    /**
+     * 移除选中的文件（同时把库里的本地路径清掉，保存后这条记录就没有本地文件了）
+     */
+    clearFile(){
+      this.resetUploadFile()
+      this.formData.relativePath = ''
+      this.previewFailed = false
+    },
+    resetUploadFile(){
+      this.releaseLocalPreview()
+      this.uploadFile = null
+      if(this.$refs.upload){
+        this.$refs.upload.clearFiles()
+      }
+    },
+    releaseLocalPreview(){
+      if(this.localPreviewUrl){
+        window.URL.revokeObjectURL(this.localPreviewUrl)
+        this.localPreviewUrl = ''
+      }
+    },
+    submit(){
+      const error = this.validate()
+      if(error){
+        return this.$message.error(error)
+      }
+      const form = this.buildFormData()
+      this.$confirm('确认提交？保存后会立即刷新内存缓存并生效。', '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(()=>{
+        const fun = this.mode === 'edit' ? update : add
+        this.submitLoading = true
+        fun(form).then(({data:{code,message}})=>{
+          if(code !== 200){
+            return this.$message.error(message)
+          }
+          this.$message.success(message)
+          this.visible = false
+          this.$parent.search()
+        }).catch(e=>{
+          this.$message.error(e.message)
+        }).finally(()=>{
+          this.submitLoading = false
+        })
+      }).catch(()=>{
+      })
+    },
+    /**
+     * 新增/修改走 multipart：除 file 外都是普通表单字段
+     */
+    buildFormData(){
+      const isText = this.isText
+      const form = new FormData()
+      const append = (key, value) => {
+        if(value !== null && value !== undefined && value !== ''){
+          form.append(key, value)
+        }
+      }
+      append('id', this.formData.id)
+      append('regex', (this.formData.regex || '').trim())
+      append('cqType', isText ? 'text' : this.formData.cqType)
+      if(isText){
+        append('reply', this.formData.reply)
+      }else{
+        append('relativePath', (this.formData.relativePath || '').trim())
+        append('url', (this.formData.url || '').trim())
+        if(this.uploadFile){
+          form.append('file', this.uploadFile, this.uploadFile.name)
+        }
+      }
+      append('messageType', this.formData.messageType)
+      // 仅私聊时不需要群号，留空让后端清掉
+      append('groupIds', this.formData.messageType === 'private' ? '' : this.formData.groupIds)
+      append('atBotMode', this.formData.atBotMode || 'required')
+      return form
+    },
+    validate(){
+      const regexError = validateRegex(this.formData.regex)
+      if(regexError){
+        return regexError
+      }
+      if(this.isText){
+        if(!this.formData.reply || !this.formData.reply.trim()){
+          return '文本类型的回复内容不能为空'
+        }
+        return ''
+      }
+      const hasSource = !!this.uploadFile
+        || !!(this.formData.relativePath || '').trim()
+        || !!(this.formData.url || '').trim()
+      if(!hasSource){
+        return '请上传文件，或填写「文件URL」'
+      }
+      return ''
+    },
+    dialogClosed(){
+      this.$refs.editForm.resetFields()
+      this.mode = 'add'
+      this.testText = ''
+      this.advancedOpen = []
+      this.resetUploadFile()
+      this.formData = this.emptyData()
+    }
+  }
+}
+</script>
+<style lang="scss" scoped>
+#CustomReplyEditDialog{
+  .form-tip{
+    color: #909399;
+    font-size: 12px;
+    line-height: 18px;
+    margin-top: 4px;
+  }
+  .form-tip--indent{
+    padding-left: 100px;
+    margin-top: -6px;
+  }
+  .regex-test{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .at-mode-group{
+    line-height: 28px;
+  }
+  .reply-upload ::v-deep .el-upload-dragger{
+    padding: 16px 10px;
+    .el-icon-upload{
+      margin: 0 0 6px;
+      font-size: 32px;
+      line-height: 36px;
+    }
+  }
+  .reply-upload ::v-deep .el-upload__tip{
+    margin-top: 2px;
+    line-height: 16px;
+  }
+  .file-preview{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 6px 8px;
+    border: 1px solid #ebeef5;
+    border-radius: 4px;
+    background: #fafafa;
+  }
+  .file-preview__thumb{
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+  .file-preview__icon{
+    font-size: 24px;
+    color: #909399;
+    flex-shrink: 0;
+  }
+  .file-preview__meta{
+    flex: 1;
+    min-width: 0;
+  }
+  .file-preview__name{
+    font-size: 12px;
+    color: #303133;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .file-preview__hint{
+    font-size: 12px;
+    color: #909399;
+    line-height: 16px;
+  }
+  .file-preview__remove{
+    flex-shrink: 0;
+  }
+  .advanced-box{
+    margin: 0 0 18px 100px;
+    ::v-deep .el-collapse-item__header,
+    ::v-deep .el-collapse-item__wrap{
+      background: transparent;
+    }
+    ::v-deep .el-collapse-item__header{
+      font-size: 12px;
+      color: #909399;
+      height: 32px;
+      line-height: 32px;
+    }
+    ::v-deep .el-collapse-item__content{
+      padding-bottom: 4px;
+    }
+  }
+}
+@media (max-width: 768px){
+  #CustomReplyEditDialog .form-tip--indent{
+    padding-left: 0;
+  }
+  #CustomReplyEditDialog .advanced-box{
+    margin-left: 0;
+  }
+}
+</style>
