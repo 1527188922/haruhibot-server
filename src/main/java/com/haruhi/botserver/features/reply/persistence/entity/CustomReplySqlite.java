@@ -3,6 +3,7 @@ package com.haruhi.botserver.features.reply.persistence.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.haruhi.botserver.features.reply.model.AtBotModeEnum;
 import com.haruhi.botserver.infrastructure.persistence.DataBaseConst;
 import com.haruhi.botserver.integration.onebot.model.MessageTypeEnum;
 import com.haruhi.botserver.shared.util.FileUtil;
@@ -23,20 +24,47 @@ public class CustomReplySqlite {
     private String reply;
     private Integer deleted;
 
-    private Integer isText;// 是否为文本消息 若true，则取reply字段直接发送文本回复
+    /**
+     * 消息类型，取值等价于 {@link com.haruhi.botserver.integration.onebot.model.MessageHolderTypeEnum}
+     * 目前自定义回复只支持 text/image/video/record，text 时取 reply 字段发送
+     */
     private String cqType;
     private String relativePath;// 优先 相对路径 父级目录为：程序目录/replyCustom
     private String url;//文件url
     private String groupIds;// 为空：群聊情况下 所有群可触发
     private String messageType;// 为空：群聊私聊都可触发
 
+    /**
+     * 触发时对 @机器人 的要求，取值见 {@link AtBotModeEnum}，默认 required
+     * <p>
+     * 私聊没有 at 概念，三种状态都按纯文本处理
+     */
+    private String atBotMode;
+
+    private static final String FILE_URI_PREFIX = "file:///";
+
+    /**
+     * 非法/空值按默认的 required 处理
+     */
+    public AtBotModeEnum atBotMode(){
+        return AtBotModeEnum.getByCode(atBotMode);
+    }
 
     public String getAbsolutePath(){
-        if(1==isText || StringUtils.isBlank(relativePath)){
+        if(StringUtils.isBlank(relativePath)){
             return null;
         }
         return relativePath.startsWith(File.separator) ? FileUtil.getCustomReplyDir() + relativePath
                 : FileUtil.getCustomReplyDir() + File.separator + relativePath;
+    }
+
+    /**
+     * 非文本消息发送时使用的文件地址：优先本地相对路径，其次 url
+     * @return 都为空时返回 null
+     */
+    public String getFile(){
+        String absolutePath = getAbsolutePath();
+        return StringUtils.isNotBlank(absolutePath) ? FILE_URI_PREFIX + absolutePath : url;
     }
 
 

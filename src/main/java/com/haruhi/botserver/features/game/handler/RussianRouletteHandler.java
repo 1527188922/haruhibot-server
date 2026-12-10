@@ -125,7 +125,7 @@ public class RussianRouletteHandler implements IGroupMessageHandler {
             return true;
         }
 
-        MatchResult matchResult2 = CommandUtil.eq(cmd, "扣动扳机|开枪|开火|pull the trigger!|pull the trigger|PULL THE TRIGGER!|PULL THE TRIGGER");
+        MatchResult matchResult2 = CommandUtil.eq(cmd, "扣动扳机|开枪|开火|pull the trigger!|pull the trigger");
         if(message.isTextOrAtBotMsg() && matchResult2.isMatched()){
             String cacheKey = cacheKey(message);
             RussianRouletteGame game = cache.get(cacheKey);

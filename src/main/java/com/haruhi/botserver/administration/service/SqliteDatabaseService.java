@@ -90,9 +90,9 @@ public class SqliteDatabaseService{
         sqliteDatabaseInitMapper.createPokeReply(DataBaseConst.T_POKE_REPLY);
 
         sqliteDatabaseInitMapper.createCustomReply(DataBaseConst.T_CUSTOM_REPLY);
+        this.addColumnIfNotExists(DataBaseConst.T_CUSTOM_REPLY,"at_bot_mode","TEXT",true,"'required'");
         sqliteDatabaseInitMapper.createIndex(DataBaseConst.T_CUSTOM_REPLY,"regex");
         sqliteDatabaseInitMapper.createIndex(DataBaseConst.T_CUSTOM_REPLY,"cq_type");
-        sqliteDatabaseInitMapper.createIndex(DataBaseConst.T_CUSTOM_REPLY,"is_text");
         sqliteDatabaseInitMapper.createIndex(DataBaseConst.T_CUSTOM_REPLY,"group_ids");
         sqliteDatabaseInitMapper.createIndex(DataBaseConst.T_CUSTOM_REPLY,"deleted");
 
