@@ -99,9 +99,9 @@ class JmcomicServiceTest {
         try {
 //            BaseResp<Album> albumBaseResp = jmcomicService.requestAlbum("452699");
 //            BaseResp<String> stringBaseResp = jmcomicService.downloadAlbum(albumBaseResp.getData());
-            jmcomicService.downloadImage("https://cdn-msp2.jmapiproxy2.cc/media/photos/749671/00001.webp",
-                    new File(FileUtil.getAppTempDir() + File.separator + "00001.webp.tmp"));
-            Thread.sleep(Duration.ofMinutes(10).toMillis());
+//            jmcomicService.downloadImage("https://cdn-msp2.jmapiproxy2.cc/media/photos/749671/00001.webp",
+//                    new File(FileUtil.getAppTempDir() + File.separator + "00001.webp.tmp"));
+//            Thread.sleep(Duration.ofMinutes(10).toMillis());
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
