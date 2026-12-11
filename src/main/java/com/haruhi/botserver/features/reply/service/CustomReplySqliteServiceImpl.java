@@ -2,11 +2,19 @@ package com.haruhi.botserver.features.reply.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.haruhi.botserver.features.reply.model.AtBotModeEnum;
+import com.haruhi.botserver.features.reply.model.CustomReplyBatchUpdateReq;
+import com.haruhi.botserver.features.reply.model.CustomReplyGroup;
+import com.haruhi.botserver.features.reply.model.CustomReplyGroupAttr;
+import com.haruhi.botserver.features.reply.model.CustomReplyGroupDetail;
+import com.haruhi.botserver.features.reply.model.CustomReplyGroupQuery;
+import com.haruhi.botserver.features.reply.model.CustomReplyGroupQueryReq;
 import com.haruhi.botserver.features.reply.model.CustomReplyQueryReq;
+import com.haruhi.botserver.features.reply.model.CustomReplyStats;
 import com.haruhi.botserver.features.reply.persistence.entity.CustomReplySqlite;
 import com.haruhi.botserver.features.reply.handler.CustomReplyHandler;
 import com.haruhi.botserver.features.reply.persistence.mapper.CustomReplySqliteMapper;
@@ -16,15 +24,38 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteMapper, CustomReplySqlite>
         implements CustomReplySqliteService {
+
+    /**
+     * 分组列表一页最多多少条（正则数，不是回复数）
+     */
+    private static final int MAX_GROUP_PAGE_SIZE = 200;
+
+    /**
+     * 明细面板一次最多返回多少条，防止某组被灌几千条把浏览器卡死
+     */
+    private static final int MAX_GROUP_DETAIL = 500;
+
+    /**
+     * 批量操作一次最多涉及多少个正则
+     */
+    private static final int MAX_BATCH_GROUPS = 500;
+
+    /**
+     * 触发范围的"群聊+私聊"：库里存 null，接口上用一个明确的值表示"设为不限"
+     */
+    private static final String MESSAGE_TYPE_ALL = "all";
 
     @Override
     public void loadToCache() {
@@ -89,6 +120,102 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
     }
 
     @Override
+    public IPage<CustomReplyGroup> searchGroups(CustomReplyGroupQueryReq request) {
+        CustomReplyGroupQueryReq req = request == null ? new CustomReplyGroupQueryReq() : request;
+
+        int pageSize = Math.min(Math.max(req.getPageSize(), 1), MAX_GROUP_PAGE_SIZE);
+        int currentPage = Math.max(req.getCurrentPage(), 1);
+        CustomReplyGroupQuery query = toGroupQuery(req, pageSize, currentPage);
+
+        Long counted = baseMapper.countGroups(query);
+        long total = counted == null ? 0L : counted;
+
+        // 分组分页的 total 是"组数"，插件自动 count 会数成行数，这里自己算完关掉它
+        Page<CustomReplyGroup> page = new Page<>(currentPage, pageSize, total);
+        page.setSearchCount(false);
+        if (total > 0) {
+            List<CustomReplyGroup> groups = baseMapper.searchGroups(query);
+            fillGroupAttrs(groups);
+            page.setRecords(groups);
+        }
+        return page;
+    }
+
+    @Override
+    public CustomReplyGroupDetail groupDetail(String regex) {
+        String value = StringUtils.trimToNull(regex);
+        CustomReplyGroupDetail detail = new CustomReplyGroupDetail();
+        if (value == null) {
+            return detail;
+        }
+        detail.setRegex(value);
+        long total = this.count(new LambdaQueryWrapper<CustomReplySqlite>()
+                .eq(CustomReplySqlite::getRegex, value));
+        detail.setTotal(total);
+        if (total == 0) {
+            return detail;
+        }
+        // 组内一般就几条，一次给全；真被灌到几百条时按上限截断，由 truncated 告诉前端
+        List<CustomReplySqlite> records = this.list(new LambdaQueryWrapper<CustomReplySqlite>()
+                .eq(CustomReplySqlite::getRegex, value)
+                .orderByAsc(CustomReplySqlite::getId)
+                .last("LIMIT " + MAX_GROUP_DETAIL));
+        detail.setRecords(records);
+        detail.setTruncated(total > records.size());
+        return detail;
+    }
+
+    @Override
+    public CustomReplyStats stats() {
+        CustomReplyStats totals = baseMapper.selectTotals();
+        if (totals == null) {
+            totals = new CustomReplyStats();
+        }
+        CustomReplyStats groupStats = baseMapper.selectGroupStats();
+        if (groupStats != null) {
+            totals.setAllEnabledRegexTotal(groupStats.getAllEnabledRegexTotal());
+            totals.setAllDisabledRegexTotal(groupStats.getAllDisabledRegexTotal());
+            totals.setMixedRegexTotal(groupStats.getMixedRegexTotal());
+        }
+        return totals;
+    }
+
+    @Override
+    public int batchUpdate(CustomReplyBatchUpdateReq request) {
+        if (request == null || request.isEmpty()) {
+            return 0;
+        }
+        List<String> regexList = normalizeRegexList(request.getRegexList());
+        if (regexList.isEmpty()) {
+            return 0;
+        }
+        LambdaUpdateWrapper<CustomReplySqlite> wrapper = new LambdaUpdateWrapper<CustomReplySqlite>()
+                .in(CustomReplySqlite::getRegex, regexList);
+        if (request.getMessageType() != null) {
+            // "all" = 群聊+私聊，落库为 null；其余按原值写
+            wrapper.set(CustomReplySqlite::getMessageType,
+                    MESSAGE_TYPE_ALL.equals(request.getMessageType()) ? null : request.getMessageType());
+        }
+        if (request.getAtBotMode() != null) {
+            wrapper.set(CustomReplySqlite::getAtBotMode, request.getAtBotMode());
+        }
+        if (request.getDeleted() != null) {
+            wrapper.set(CustomReplySqlite::getDeleted, request.getDeleted());
+        }
+        return baseMapper.update(null, wrapper);
+    }
+
+    @Override
+    public int deleteGroups(List<String> regexList) {
+        List<String> list = normalizeRegexList(regexList);
+        if (list.isEmpty()) {
+            return 0;
+        }
+        return baseMapper.delete(new LambdaQueryWrapper<CustomReplySqlite>()
+                .in(CustomReplySqlite::getRegex, list));
+    }
+
+    @Override
     public List<String> listAllRelativePaths() {
         // 禁用的记录同样占着文件，清理孤儿文件时要把它们算作"被引用"
         QueryWrapper<CustomReplySqlite> queryWrapper = new QueryWrapper<CustomReplySqlite>()
@@ -135,5 +262,96 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
             // 整组都被禁用时是 0，前端不显示"随机 N 条"
             record.setGroupCount(countMap.getOrDefault(record.getRegex(), 0));
         }
+    }
+
+    /**
+     * 补齐每个分组的属性取值与"是否混合"。
+     * <p>
+     * 一次查当前页所有正则的属性分布，避免每组一条 SQL。触发范围 / @模式 / 群号在库里是逐行存的
+     * （handler 逐行校验，同组可以不同），所以这里只能给出取值集合，不能合成"组的单一属性"。
+     */
+    private void fillGroupAttrs(List<CustomReplyGroup> groups) {
+        if (CollectionUtils.isEmpty(groups)) {
+            return;
+        }
+        List<String> regexList = groups.stream()
+                .map(CustomReplyGroup::getRegex)
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(regexList)) {
+            return;
+        }
+        Map<String, List<CustomReplyGroupAttr>> attrMap = baseMapper.listGroupAttrs(regexList).stream()
+                .collect(Collectors.groupingBy(CustomReplyGroupAttr::getRegex));
+
+        for (CustomReplyGroup group : groups) {
+            Set<String> cqTypes = new LinkedHashSet<>();
+            Set<String> messageTypes = new LinkedHashSet<>();
+            Set<String> atBotModes = new LinkedHashSet<>();
+            boolean hasGroupIds = false;
+            boolean hasUnlimitedRows = false;
+
+            for (CustomReplyGroupAttr attr : attrMap.getOrDefault(group.getRegex(), List.of())) {
+                // cq_type / message_type / at_bot_mode 已在 SQL 里归一，这里不用再处理空值
+                cqTypes.add(attr.getCqType());
+                messageTypes.add(attr.getMessageType());
+                atBotModes.add(attr.getAtBotMode());
+                if (StringUtils.isBlank(attr.getGroupIds())) {
+                    hasUnlimitedRows = true;
+                } else {
+                    hasGroupIds = true;
+                }
+            }
+
+            group.setCqTypes(new ArrayList<>(cqTypes));
+            group.setMessageTypes(new ArrayList<>(messageTypes));
+            group.setAtBotModes(new ArrayList<>(atBotModes));
+            group.setHasGroupIds(hasGroupIds);
+            group.setGroupIdsMixed(hasGroupIds && hasUnlimitedRows);
+            group.setMixed(cqTypes.size() > 1 || messageTypes.size() > 1 || atBotModes.size() > 1
+                    || (hasGroupIds && hasUnlimitedRows));
+        }
+    }
+
+    private CustomReplyGroupQuery toGroupQuery(CustomReplyGroupQueryReq request, int pageSize, int currentPage) {
+        CustomReplyGroupQuery query = new CustomReplyGroupQuery();
+        query.setRegexPattern(likePattern(request.getRegex()));
+        query.setReplyPattern(likePattern(request.getReply()));
+        query.setCqType(StringUtils.trimToNull(request.getCqType()));
+        query.setMessageType(StringUtils.trimToNull(request.getMessageType()));
+        query.setAtBotMode(StringUtils.trimToNull(request.getAtBotMode()));
+        query.setStatus(StringUtils.trimToNull(request.getStatus()));
+        query.setOrderBy(StringUtils.defaultIfBlank(request.getOrderBy(), "regex"));
+        query.setLimit(pageSize);
+        query.setOffset((currentPage - 1) * pageSize);
+        return query;
+    }
+
+    /**
+     * 转成 LIKE 的匹配串：转义 {@code ! % _}，否则用户输入一个 % 就会命中全部。
+     * 转义符用 {@code !} 而不是反斜杠：反斜杠在 MySQL 的字符串字面量里还要再转一次，{@code !} 两边都干净。
+     */
+    private static String likePattern(String keyword) {
+        String value = StringUtils.trimToNull(keyword);
+        if (value == null) {
+            return null;
+        }
+        return "%" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    }
+
+    /**
+     * 批量操作的正则列表：去空、去重、限个上限（防止一条请求带几万个正则）
+     */
+    private static List<String> normalizeRegexList(List<String> regexList) {
+        if (CollectionUtils.isEmpty(regexList)) {
+            return List.of();
+        }
+        return regexList.stream()
+                .map(StringUtils::trimToNull)
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .limit(MAX_BATCH_GROUPS)
+                .collect(Collectors.toList());
     }
 }

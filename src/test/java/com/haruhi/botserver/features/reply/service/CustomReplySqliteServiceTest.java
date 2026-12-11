@@ -1,20 +1,12 @@
 package com.haruhi.botserver.features.reply.service;
 
-import com.baomidou.mybatisplus.annotation.DbType;
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
-import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.haruhi.botserver.features.reply.handler.CustomReplyHandler;
 import com.haruhi.botserver.features.reply.model.CustomReplyQueryReq;
 import com.haruhi.botserver.features.reply.persistence.entity.CustomReplySqlite;
 import com.haruhi.botserver.features.reply.persistence.mapper.CustomReplySqliteMapper;
-import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
-import org.apache.ibatis.mapping.Environment;
+import com.haruhi.botserver.features.reply.support.CustomReplyTestDb;
 import org.apache.ibatis.session.SqlSession;
-import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,30 +31,10 @@ class CustomReplySqliteServiceTest {
     private CustomReplySqliteMapper mapper;
 
     @BeforeEach
-    void openDatabase() throws Exception {
-        MybatisConfiguration config = new MybatisConfiguration();
-        config.setEnvironment(new Environment("test", new JdbcTransactionFactory(),
-                new UnpooledDataSource("org.sqlite.JDBC", "jdbc:sqlite::memory:", null)));
-        config.addMapper(CustomReplySqliteMapper.class);
-        MybatisPlusInterceptor pagination = new MybatisPlusInterceptor();
-        pagination.addInnerInterceptor(new PaginationInnerInterceptor(DbType.SQLITE));
-        config.addInterceptor(pagination);
-        session = new MybatisSqlSessionFactoryBuilder().build(config).openSession(true);
-
-        try (var statement = session.getConnection().createStatement()) {
-            // 必须与 SqliteDatabaseInitMapper.xml 的 createCustomReply 完全一致
-            statement.execute("CREATE TABLE t_custom_reply ("
-                    + "`id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, `regex` TEXT NOT NULL, `reply` TEXT,"
-                    + "`deleted` INTEGER NOT NULL DEFAULT 0, `is_text` INTEGER NOT NULL DEFAULT 1,"
-                    + "`relative_path` TEXT, `cq_type` TEXT, `url` TEXT, `group_ids` TEXT, `message_type` TEXT,"
-                    + "`at_bot_mode` TEXT NOT NULL DEFAULT 'required')");
-        }
-
+    void openDatabase() {
+        session = CustomReplyTestDb.openSession();
         mapper = session.getMapper(CustomReplySqliteMapper.class);
-        service = new CustomReplySqliteServiceImpl();
-        Field field = ServiceImpl.class.getDeclaredField("baseMapper");
-        field.setAccessible(true);
-        field.set(service, mapper);
+        service = CustomReplyTestDb.newService(session);
 
         // 老数据：文本回复没有写 cq_type / at_bot_mode
         insert("^你好$", "你也好", null, null, null, null, 0);

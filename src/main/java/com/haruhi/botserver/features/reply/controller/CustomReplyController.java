@@ -5,8 +5,13 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.haruhi.botserver.bootstrap.SysConstants;
 import com.haruhi.botserver.features.reply.model.AtBotModeEnum;
+import com.haruhi.botserver.features.reply.model.CustomReplyBatchUpdateReq;
+import com.haruhi.botserver.features.reply.model.CustomReplyGroup;
+import com.haruhi.botserver.features.reply.model.CustomReplyGroupDetail;
+import com.haruhi.botserver.features.reply.model.CustomReplyGroupQueryReq;
 import com.haruhi.botserver.features.reply.model.CustomReplyQueryReq;
 import com.haruhi.botserver.features.reply.model.CustomReplySaveReq;
+import com.haruhi.botserver.features.reply.model.CustomReplyStats;
 import com.haruhi.botserver.features.reply.model.CustomReplyTypeEnum;
 import com.haruhi.botserver.features.reply.persistence.entity.CustomReplySqlite;
 import com.haruhi.botserver.features.reply.service.CustomReplySqliteService;
@@ -65,6 +70,26 @@ public class CustomReplyController {
     private static final int MAX_PATH_LENGTH = 500;
 
     /**
+     * 批量操作一次最多涉及多少个正则（与服务层的上限保持一致）
+     */
+    private static final int MAX_BATCH_GROUPS = 500;
+
+    /**
+     * 组状态筛选：全部启用 / 部分启用 / 全部禁用
+     */
+    private static final Set<String> GROUP_STATUS_VALUES = Set.of("all_on", "partial", "all_off");
+
+    /**
+     * 分组列表排序方式
+     */
+    private static final Set<String> GROUP_ORDER_VALUES = Set.of("regex", "replyCount", "recent");
+
+    /**
+     * 触发范围：all 表示群聊+私聊（库里存 null）
+     */
+    private static final Set<String> MESSAGE_TYPE_VALUES = Set.of("all", "group", "private");
+
+    /**
      * 上传文件的表单字段名，前端 FormData 必须用这个名字
      */
     private static final String FILE_PARAM = "file";
@@ -72,9 +97,186 @@ public class CustomReplyController {
     private final CustomReplySqliteService customReplySqliteService;
     private final CustomReplyFileStore fileStore;
 
+    /**
+     * 按「回复行」分页查询。
+     * <p>
+     * 老的管理页用它，返回的 {@code total} 是回复条数、一条正则可能占好几行。
+     * 新的管理页改用 {@link #groupSearch}（按正则分组，total 就是正则数），
+     * 这里保留是为了回滚和以后做导出，不要在新功能里依赖它。
+     */
     @PostMapping("/search")
     public HttpResp<IPage<CustomReplySqlite>> search(@RequestBody CustomReplyQueryReq request) {
         return HttpResp.success(customReplySqliteService.search(request));
+    }
+
+    /**
+     * 按「正则」分页查询：一条数据就是一个 regex，{@code total} 是正则数。
+     * <p>
+     * 筛选是组级语义（组内任意一条满足即命中），但返回的 {@code replyCount / enabledCount}
+     * 仍是整组真实条数。{@code cqTypes / messageTypes / atBotModes} 是组内出现过的取值集合，
+     * {@code mixed=true} 表示组内配置不一致。
+     */
+    @PostMapping("/groupSearch")
+    public HttpResp<IPage<CustomReplyGroup>> groupSearch(@RequestBody CustomReplyGroupQueryReq request) {
+        String status = StringUtils.trimToNull(request.getStatus());
+        if (status != null && !GROUP_STATUS_VALUES.contains(status)) {
+            return HttpResp.fail("组状态只支持 all_on（全部启用）/ partial（部分启用）/ all_off（全部禁用）", null);
+        }
+        String orderBy = StringUtils.trimToNull(request.getOrderBy());
+        if (orderBy != null && !GROUP_ORDER_VALUES.contains(orderBy)) {
+            return HttpResp.fail("排序方式只支持 regex / replyCount / recent", null);
+        }
+        String cqType = StringUtils.trimToNull(request.getCqType());
+        if (cqType != null) {
+            // 校验顺便归一大小写：库里存的是枚举名（小写），前端传 TEXT 也要能匹配到
+            CustomReplyTypeEnum replyType = CustomReplyTypeEnum.parse(cqType);
+            if (replyType == null) {
+                return HttpResp.fail("消息类型只支持 " + CustomReplyTypeEnum.names(), null);
+            }
+            cqType = replyType.name();
+        }
+        String messageType = StringUtils.trimToNull(request.getMessageType());
+        if (messageType != null) {
+            messageType = messageType.toLowerCase();
+            if (!MESSAGE_TYPE_VALUES.contains(messageType)) {
+                return HttpResp.fail("触发范围只支持 all（群聊+私聊）/ group / private", null);
+            }
+        }
+        String atBotMode = StringUtils.trimToNull(request.getAtBotMode());
+        if (atBotMode != null) {
+            atBotMode = atBotMode.toLowerCase();
+            if (!isValidAtBotMode(atBotMode)) {
+                return HttpResp.fail("触发@模式不合法", null);
+            }
+        }
+
+        request.setStatus(status);
+        request.setOrderBy(orderBy);
+        request.setCqType(cqType);
+        request.setMessageType(messageType);
+        request.setAtBotMode(atBotMode);
+        return HttpResp.success(customReplySqliteService.searchGroups(request));
+    }
+
+    /**
+     * 某个正则下的全部回复（含禁用），给右侧明细面板用。
+     * <p>
+     * 请求体：{@code {"regex":"^你好$"}}
+     */
+    @PostMapping("/groupDetail")
+    public HttpResp<CustomReplyGroupDetail> groupDetail(@RequestBody CustomReplySqlite request) {
+        String regex = StringUtils.trimToNull(request.getRegex());
+        if (regex == null) {
+            return HttpResp.fail("缺少参数：regex", null);
+        }
+        return HttpResp.success(customReplySqliteService.groupDetail(regex));
+    }
+
+    /**
+     * 顶部统计：正则数 / 回复数 / 启用数 / 全启用组数 / 全禁用组数 / 混合组数
+     */
+    @PostMapping("/stats")
+    public HttpResp<CustomReplyStats> stats() {
+        try {
+            return HttpResp.success(customReplySqliteService.stats());
+        } catch (Exception e) {
+            log.error("[webui][/customReply]统计异常", e);
+            return HttpResp.fail("统计异常：" + e.getMessage(), null);
+        }
+    }
+
+    /**
+     * 整组批量修改
+     * <p>
+     * 请求体：{@code {"regexList":["^a$","^b$"],"messageType":"all","atBotMode":"optional","deleted":0}}
+     * <ul>
+     *     <li>只作用于「触发范围 / @机器人 / 状态」三项，字段为 null 表示该项不修改；</li>
+     *     <li>请求模型里没有 reply / cqType / 文件 / 群号字段，整组修改改不到回复内容；</li>
+     *     <li>{@code messageType="all"} 表示设为"群聊+私聊"（落库为 null）。</li>
+     * </ul>
+     * 改完只重建一次缓存。
+     */
+    @PostMapping("/batchUpdate")
+    public HttpResp batchUpdate(@RequestBody CustomReplyBatchUpdateReq request) {
+        if (CollectionUtils.isEmpty(request.getRegexList())) {
+            return HttpResp.fail("缺少参数：regexList", null);
+        }
+        List<String> regexList = request.getRegexList().stream()
+                .map(StringUtils::trimToNull)
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .collect(Collectors.toList());
+        if (regexList.isEmpty()) {
+            return HttpResp.fail("regexList 中没有有效的正则", null);
+        }
+        if (regexList.size() > MAX_BATCH_GROUPS) {
+            return HttpResp.fail("一次最多修改 " + MAX_BATCH_GROUPS + " 个正则", null);
+        }
+        if (request.isEmpty()) {
+            return HttpResp.fail("请至少指定一项要修改的内容（触发范围 / @机器人 / 状态）", null);
+        }
+        String messageType = StringUtils.trimToNull(request.getMessageType());
+        if (messageType != null) {
+            messageType = messageType.toLowerCase();
+            if (!MESSAGE_TYPE_VALUES.contains(messageType)) {
+                return HttpResp.fail("触发范围只支持 all（群聊+私聊）/ group / private", null);
+            }
+        }
+        String atBotMode = StringUtils.trimToNull(request.getAtBotMode());
+        if (atBotMode != null) {
+            // 归一成小写再落库，避免库里出现 FORBIDDEN 这种大小写不一致的脏数据
+            atBotMode = atBotMode.toLowerCase();
+            if (!isValidAtBotMode(atBotMode)) {
+                return HttpResp.fail("触发@模式不合法", null);
+            }
+        }
+        if (request.getDeleted() != null && request.getDeleted() != 0 && request.getDeleted() != 1) {
+            return HttpResp.fail("状态只能是 0（启用）或 1（禁用）", null);
+        }
+
+        request.setRegexList(regexList);
+        request.setMessageType(messageType);
+        request.setAtBotMode(atBotMode);
+        try {
+            int rows = customReplySqliteService.batchUpdate(request);
+            if (rows == 0) {
+                return HttpResp.fail("没有数据被修改，分组可能已被删除，请刷新列表", null);
+            }
+            return HttpResp.success(withCacheTip("修改完成，共影响 " + rows + " 条回复"), rows);
+        } catch (Exception e) {
+            log.error("[webui][/customReply]整组修改异常：{}", regexList, e);
+            return HttpResp.fail("修改异常：" + e.getMessage(), null);
+        }
+    }
+
+    /**
+     * 删除整组：该 regex 下的所有回复
+     * <p>
+     * 请求体是一个正则数组：{@code ["^a$","^b$"]}
+     */
+    @PostMapping("/deleteGroups")
+    public HttpResp deleteGroups(@RequestBody List<String> request) {
+        List<String> regexList = CollectionUtils.isEmpty(request) ? List.of() : request.stream()
+                .map(StringUtils::trimToNull)
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .collect(Collectors.toList());
+        if (regexList.isEmpty()) {
+            return HttpResp.fail("缺少参数：要删除的正则", null);
+        }
+        if (regexList.size() > MAX_BATCH_GROUPS) {
+            return HttpResp.fail("一次最多删除 " + MAX_BATCH_GROUPS + " 个正则", null);
+        }
+        try {
+            int rows = customReplySqliteService.deleteGroups(regexList);
+            if (rows == 0) {
+                return HttpResp.fail("没有数据被删除，分组可能已不存在，请刷新列表", null);
+            }
+            return HttpResp.success(withCacheTip("删除完成，共删除 " + rows + " 条回复"), rows);
+        } catch (Exception e) {
+            log.error("[webui][/customReply]删除分组异常：{}", regexList, e);
+            return HttpResp.fail("删除异常：" + e.getMessage(), null);
+        }
     }
 
     /**
@@ -409,12 +611,17 @@ public class CustomReplyController {
 
         String rawAtBotMode = StringUtils.trimToNull(request.getAtBotMode());
         String atBotMode = rawAtBotMode == null ? AtBotModeEnum.required.name() : rawAtBotMode.toLowerCase();
-        boolean validAtBotMode = Arrays.stream(AtBotModeEnum.values())
-                .anyMatch(mode -> mode.name().equals(atBotMode));
-        if (!validAtBotMode) {
+        if (!isValidAtBotMode(atBotMode)) {
             return "触发@模式不合法";
         }
         entity.setAtBotMode(atBotMode);
         return null;
+    }
+
+    /**
+     * {@link AtBotModeEnum#getByCode} 会把非法值兜底成 required，不能用来做校验
+     */
+    private static boolean isValidAtBotMode(String value) {
+        return Arrays.stream(AtBotModeEnum.values()).anyMatch(mode -> mode.name().equalsIgnoreCase(value));
     }
 }

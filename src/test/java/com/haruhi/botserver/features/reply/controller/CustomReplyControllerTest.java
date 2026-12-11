@@ -1,20 +1,11 @@
 package com.haruhi.botserver.features.reply.controller;
 
-import com.baomidou.mybatisplus.annotation.DbType;
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
-import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
-import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.haruhi.botserver.features.reply.handler.CustomReplyHandler;
-import com.haruhi.botserver.features.reply.persistence.mapper.CustomReplySqliteMapper;
 import com.haruhi.botserver.features.reply.service.CustomReplySqliteServiceImpl;
 import com.haruhi.botserver.features.reply.support.CustomReplyFileStore;
+import com.haruhi.botserver.features.reply.support.CustomReplyTestDb;
 import com.haruhi.botserver.shared.util.FileUtil;
-import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
-import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.SqlSession;
-import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +13,6 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,28 +43,9 @@ class CustomReplyControllerTest {
     private final List<Path> createdFiles = new ArrayList<>();
 
     @BeforeEach
-    void openDatabase() throws Exception {
-        MybatisConfiguration config = new MybatisConfiguration();
-        config.setEnvironment(new Environment("test", new JdbcTransactionFactory(),
-                new UnpooledDataSource("org.sqlite.JDBC", "jdbc:sqlite::memory:", null)));
-        config.addMapper(CustomReplySqliteMapper.class);
-        MybatisPlusInterceptor pagination = new MybatisPlusInterceptor();
-        pagination.addInnerInterceptor(new PaginationInnerInterceptor(DbType.SQLITE));
-        config.addInterceptor(pagination);
-        session = new MybatisSqlSessionFactoryBuilder().build(config).openSession(true);
-
-        try (var statement = session.getConnection().createStatement()) {
-            statement.execute("CREATE TABLE t_custom_reply ("
-                    + "`id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, `regex` TEXT NOT NULL, `reply` TEXT,"
-                    + "`deleted` INTEGER NOT NULL DEFAULT 0, `is_text` INTEGER NOT NULL DEFAULT 1,"
-                    + "`relative_path` TEXT, `cq_type` TEXT, `url` TEXT, `group_ids` TEXT, `message_type` TEXT,"
-                    + "`at_bot_mode` TEXT NOT NULL DEFAULT 'required')");
-        }
-
-        CustomReplySqliteServiceImpl service = new CustomReplySqliteServiceImpl();
-        Field field = ServiceImpl.class.getDeclaredField("baseMapper");
-        field.setAccessible(true);
-        field.set(service, session.getMapper(CustomReplySqliteMapper.class));
+    void openDatabase() {
+        session = CustomReplyTestDb.openSession();
+        CustomReplySqliteServiceImpl service = CustomReplyTestDb.newService(session);
         mvc = MockMvcBuilders.standaloneSetup(new CustomReplyController(service, new CustomReplyFileStore())).build();
     }
 
@@ -259,6 +230,178 @@ class CustomReplyControllerTest {
                         .param("regex", "^坏文件$").param("cqType", "image"))
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message", containsString("只支持")));
+    }
+
+    /**
+     * 正则视图：total 是正则数（2 个），不是回复条数（3 条）
+     */
+    @Test
+    void groupSearchReturnsRegexGroupsNotReplyRows() throws Exception {
+        addText("^组$", "a");
+        addText("^组$", "b");
+        addText("^另一个$", "c");
+
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{}"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.total").value(2));
+
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"组\"}"))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].regex").value("^组$"))
+                .andExpect(jsonPath("$.data.records[0].replyCount").value(2))
+                .andExpect(jsonPath("$.data.records[0].enabledCount").value(2))
+                .andExpect(jsonPath("$.data.records[0].mixed").value(false));
+
+        // 大小写归一：库里存的是枚举名（小写）
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{\"cqType\":\"TEXT\"}"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.total").value(2));
+    }
+
+    @Test
+    void groupSearchRejectsUnknownEnumValues() throws Exception {
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{\"status\":\"whatever\"}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("组状态")));
+
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{\"orderBy\":\"id\"}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("排序方式")));
+
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{\"atBotMode\":\"sometimes\"}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("触发@模式")));
+    }
+
+    @Test
+    void groupDetailReturnsAllRepliesIncludingDisabled() throws Exception {
+        addText("^明细$", "a");
+        addText("^明细$", "b");
+        updateStatus(firstIdOf("^明细$"), 1);
+
+        mvc.perform(post("/api/customReply/groupDetail").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"^明细$\"}"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.truncated").value(false))
+                .andExpect(jsonPath("$.data.records.length()").value(2))
+                .andExpect(jsonPath("$.data.records[0].deleted").value(1));
+
+        mvc.perform(post("/api/customReply/groupDetail").contentType("application/json;charset=UTF-8")
+                        .content("{}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("缺少参数")));
+    }
+
+    /**
+     * 整组修改：三项都能改到全组，且碰不到回复内容与消息类型
+     */
+    @Test
+    void batchUpdateChangesWholeGroupButNotReplyContent() throws Exception {
+        addText("^批量$", "原样保留");
+        addText("^批量$", "第二条");
+        updateStatus(firstIdOf("^批量$"), 1);
+
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^批量$\"],\"messageType\":\"private\","
+                                + "\"atBotMode\":\"forbidden\",\"deleted\":0,\"reply\":\"想偷偷改内容\"}"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message", containsString("已生效")))
+                .andExpect(jsonPath("$.data").value(2));
+
+        mvc.perform(post("/api/customReply/groupDetail").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"^批量$\"}"))
+                .andExpect(jsonPath("$.data.records[0].reply").value("原样保留"))
+                .andExpect(jsonPath("$.data.records[0].cqType").value("text"))
+                .andExpect(jsonPath("$.data.records[0].messageType").value("private"))
+                .andExpect(jsonPath("$.data.records[0].atBotMode").value("forbidden"))
+                .andExpect(jsonPath("$.data.records[0].deleted").value(0))
+                .andExpect(jsonPath("$.data.records[1].deleted").value(0));
+    }
+
+    @Test
+    void batchUpdateValidatesInput() throws Exception {
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[],\"deleted\":0}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("缺少参数")));
+
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^没有这个$\"]}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("至少指定一项")));
+
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^没有这个$\"],\"deleted\":2}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("状态只能是")));
+
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^没有这个$\"],\"messageType\":\"somewhere\"}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("触发范围")));
+
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^没有这个$\"],\"deleted\":0}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("没有数据被修改")));
+    }
+
+    @Test
+    void deleteGroupsRemovesEveryReplyOfRegex() throws Exception {
+        addText("^整组删$", "a");
+        addText("^整组删$", "b");
+        addText("^留着$", "c");
+
+        mvc.perform(post("/api/customReply/deleteGroups").contentType("application/json;charset=UTF-8")
+                        .content("[\"^整组删$\"]"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message", containsString("删除完成")))
+                .andExpect(jsonPath("$.data").value(2));
+
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{}"))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].regex").value("^留着$"));
+
+        mvc.perform(post("/api/customReply/deleteGroups").contentType("application/json;charset=UTF-8")
+                        .content("[]"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("缺少参数")));
+    }
+
+    @Test
+    void statsCountsRegexesRepliesAndStatus() throws Exception {
+        addText("^统计$", "a");
+        addText("^统计$", "b");
+        addText("^统计2$", "c");
+        updateStatus(firstIdOf("^统计2$"), 1);
+
+        mvc.perform(post("/api/customReply/stats"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.regexTotal").value(2))
+                .andExpect(jsonPath("$.data.replyTotal").value(3))
+                .andExpect(jsonPath("$.data.enabledReplyTotal").value(2))
+                .andExpect(jsonPath("$.data.allEnabledRegexTotal").value(1))
+                .andExpect(jsonPath("$.data.allDisabledRegexTotal").value(1));
+    }
+
+    private void addText(String regex, String reply) throws Exception {
+        mvc.perform(multipart("/api/customReply/add").param("regex", regex).param("reply", reply))
+                .andExpect(jsonPath("$.code").value(200));
+    }
+
+    private void updateStatus(String id, int deleted) throws Exception {
+        mvc.perform(post("/api/customReply/updateStatus")
+                        .contentType("application/json;charset=UTF-8")
+                        .content("{\"id\":" + id + ",\"deleted\":" + deleted + "}"))
+                .andExpect(jsonPath("$.code").value(200));
     }
 
     private String firstIdOf(String regex) throws Exception {

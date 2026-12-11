@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.haruhi.botserver.features.reply.persistence.mapper.CustomReplySqliteMapper">
+
+    <!--
+      正则视图（分组）查询。表名与 DataBaseConst.T_CUSTOM_REPLY 一致，启动时由 SqliteDatabaseService 建表。
+      两个约定：
+      1) 筛选一律用 EXISTS 走组级语义 —— 组内任意一条命中即算该组命中，但返回的 replyCount / enabledCount
+         仍然是整组真实条数。若直接写在 WHERE 里，先过滤行再聚合，回复数会变成"命中数"，正是老列表误导人的地方。
+      2) 老数据的 cq_type / message_type / at_bot_mode 可能为空（等价 text / 群聊+私聊 / required），
+         统一用 IFNULL(NULLIF(x,''),'默认值') 归一后再比较，避免每个条件写一遍 OR IS NULL。
+    -->
+    <sql id="groupFilter">
+        <where>
+            <if test="q.regexPattern != null">
+                AND r.regex LIKE #{q.regexPattern} ESCAPE '!'
+            </if>
+            <if test="q.replyPattern != null">
+                AND EXISTS (SELECT 1 FROM `t_custom_reply` x
+                            WHERE x.regex = r.regex AND x.reply LIKE #{q.replyPattern} ESCAPE '!')
+            </if>
+            <if test="q.cqType != null and q.cqType != ''">
+                AND EXISTS (SELECT 1 FROM `t_custom_reply` y
+                            WHERE y.regex = r.regex
+                              AND IFNULL(NULLIF(y.cq_type, ''), 'text') = #{q.cqType})
+            </if>
+            <if test="q.messageType != null and q.messageType != ''">
+                AND EXISTS (SELECT 1 FROM `t_custom_reply` y
+                            WHERE y.regex = r.regex
+                              AND IFNULL(NULLIF(y.message_type, ''), 'all') = #{q.messageType})
+            </if>
+            <if test="q.atBotMode != null and q.atBotMode != ''">
+                AND EXISTS (SELECT 1 FROM `t_custom_reply` y
+                            WHERE y.regex = r.regex
+                              AND IFNULL(NULLIF(y.at_bot_mode, ''), 'required') = #{q.atBotMode})
+            </if>
+        </where>
+    </sql>
+
+    <!-- 组状态只能靠聚合结果判断，所以走 HAVING 而不是 WHERE -->
+    <sql id="groupHaving">
+        <if test="q.status != null and q.status != ''">
+            HAVING 1 = 1
+            <if test="'all_on'.equals(q.status)">
+                AND SUM(CASE WHEN r.deleted = 1 THEN 1 ELSE 0 END) = 0
+            </if>
+            <if test="'partial'.equals(q.status)">
+                AND SUM(CASE WHEN r.deleted = 0 THEN 1 ELSE 0 END) &gt; 0
+                AND SUM(CASE WHEN r.deleted = 1 THEN 1 ELSE 0 END) &gt; 0
+            </if>
+            <if test="'all_off'.equals(q.status)">
+                AND SUM(CASE WHEN r.deleted = 0 THEN 1 ELSE 0 END) = 0
+            </if>
+        </if>
+    </sql>
+
+    <select id="searchGroups" resultType="com.haruhi.botserver.features.reply.model.CustomReplyGroup">
+        SELECT r.regex AS regex,
+               COUNT(1) AS replyCount,
+               SUM(CASE WHEN r.deleted = 0 THEN 1 ELSE 0 END) AS enabledCount,
+               MAX(r.id) AS maxId
+        FROM `t_custom_reply` r
+        <include refid="groupFilter"/>
+        GROUP BY r.regex
+        <include refid="groupHaving"/>
+        <choose>
+            <when test="'replyCount'.equals(q.orderBy)">ORDER BY replyCount DESC, r.regex ASC</when>
+            <when test="'recent'.equals(q.orderBy)">ORDER BY maxId DESC</when>
+            <otherwise>ORDER BY r.regex ASC</otherwise>
+        </choose>
+        LIMIT #{q.limit} OFFSET #{q.offset}
+    </select>
+
+    <!-- 分组分页的 total 必须是"组数"，不能交给分页插件（它会数行数），所以单独算 -->
+    <select id="countGroups" resultType="java.lang.Long">
+        SELECT COUNT(1) FROM (
+            SELECT r.regex
+            FROM `t_custom_reply` r
+            <include refid="groupFilter"/>
+            GROUP BY r.regex
+            <include refid="groupHaving"/>
+        ) g
+    </select>
+
+    <!--
+      当前页每个组的属性取值分布：按（类型 + 范围 + @模式 + 群号）组合聚合，在 Java 里拼成
+      "出现过哪些取值"和"是否混合"。不用 GROUP_CONCAT：group_ids 本身就是逗号分隔的，拼起来会串味。
+    -->
+    <select id="listGroupAttrs" resultType="com.haruhi.botserver.features.reply.model.CustomReplyGroupAttr">
+        SELECT r.regex AS regex,
+               IFNULL(NULLIF(r.cq_type, ''), 'text') AS cqType,
+               IFNULL(NULLIF(r.message_type, ''), 'all') AS messageType,
+               IFNULL(NULLIF(r.at_bot_mode, ''), 'required') AS atBotMode,
+               IFNULL(r.group_ids, '') AS groupIds,
+               COUNT(1) AS cnt
+        FROM `t_custom_reply` r
+        WHERE r.regex IN
+        <foreach collection="regexList" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+        GROUP BY r.regex,
+                 IFNULL(NULLIF(r.cq_type, ''), 'text'),
+                 IFNULL(NULLIF(r.message_type, ''), 'all'),
+                 IFNULL(NULLIF(r.at_bot_mode, ''), 'required'),
+                 IFNULL(r.group_ids, '')
+    </select>
+
+    <!-- 总量口径：一条 SQL 拿到正则数、回复数、启用数（空表时 SUM 返回 NULL，用 IFNULL 兜住） -->
+    <select id="selectTotals" resultType="com.haruhi.botserver.features.reply.model.CustomReplyStats">
+        SELECT COUNT(DISTINCT regex) AS regexTotal,
+               COUNT(1) AS replyTotal,
+               IFNULL(SUM(CASE WHEN deleted = 0 THEN 1 ELSE 0 END), 0) AS enabledReplyTotal,
+               COUNT(DISTINCT CASE WHEN deleted = 0 THEN regex END) AS enabledRegexTotal
+        FROM `t_custom_reply`
+    </select>
+
+    <!-- 组状态分布 + 混合组数：先按 regex 聚合成一行一组，再在外面做条件计数 -->
+    <select id="selectGroupStats" resultType="com.haruhi.botserver.features.reply.model.CustomReplyStats">
+        SELECT IFNULL(SUM(CASE WHEN disabledCnt = 0 THEN 1 ELSE 0 END), 0) AS allEnabledRegexTotal,
+               IFNULL(SUM(CASE WHEN enabledCnt = 0 THEN 1 ELSE 0 END), 0) AS allDisabledRegexTotal,
+               IFNULL(SUM(mixed), 0) AS mixedRegexTotal
+        FROM (
+            SELECT r.regex AS regex,
+                   SUM(CASE WHEN r.deleted = 0 THEN 1 ELSE 0 END) AS enabledCnt,
+                   SUM(CASE WHEN r.deleted = 1 THEN 1 ELSE 0 END) AS disabledCnt,
+                   CASE WHEN COUNT(DISTINCT IFNULL(NULLIF(r.cq_type, ''), 'text')) &gt; 1
+                          OR COUNT(DISTINCT IFNULL(NULLIF(r.message_type, ''), 'all')) &gt; 1
+                          OR COUNT(DISTINCT IFNULL(NULLIF(r.at_bot_mode, ''), 'required')) &gt; 1
+                          OR COUNT(DISTINCT IFNULL(r.group_ids, '')) &gt; 1
+                        THEN 1 ELSE 0 END AS mixed
+            FROM `t_custom_reply` r
+            GROUP BY r.regex
+        ) g
+    </select>
+
+</mapper>
