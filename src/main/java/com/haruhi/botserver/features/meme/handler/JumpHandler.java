@@ -121,6 +121,12 @@ public class JumpHandler implements IGroupMessageHandler {
 
         return MatchResult.unmatched();
     }
+
+
+    public static void main(String[] args) {
+        new JumpHandler().makeHuaQFace(1527188922L,"D:\\temp\\jumptest.gif");
+    }
+
     private String makeHuaQFace(Long atQQ, String out){
         InputStream inputStream = null;
         OutputStream outputStream = null;

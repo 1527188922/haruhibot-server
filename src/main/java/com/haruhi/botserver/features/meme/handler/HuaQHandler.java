@@ -116,19 +116,20 @@ public class HuaQHandler implements IGroupMessageHandler {
 
 
     public static void main(String[] args) throws IOException {
+//
+//        String imgPath = "D:\\Pictures\\temp\\nezha2\\929C26690B4E6E92A2B0EFA5847155A1.gif";
+//        GifDecoder gifDecoder = new GifDecoder();
+//        try (FileInputStream fileInputStream = new FileInputStream(imgPath)){
+//            gifDecoder.read(fileInputStream);
+//            int n = gifDecoder.getFrameCount();
+//
+//            for (int i = 0; i < n; i++) {
+//                BufferedImage frame = gifDecoder.getFrame(i);  // 原gif的帧
+//                ImageIO.write(frame,"jpg", new File("D:\\Pictures\\temp\\nezha2\\nezha2_frame_"+i+".jpg"));
+//            }
+//        }
 
-        String imgPath = "D:\\Pictures\\temp\\nezha2\\929C26690B4E6E92A2B0EFA5847155A1.gif";
-        GifDecoder gifDecoder = new GifDecoder();
-        try (FileInputStream fileInputStream = new FileInputStream(imgPath)){
-            gifDecoder.read(fileInputStream);
-            int n = gifDecoder.getFrameCount();
-
-            for (int i = 0; i < n; i++) {
-                BufferedImage frame = gifDecoder.getFrame(i);  // 原gif的帧
-                ImageIO.write(frame,"jpg", new File("D:\\Pictures\\temp\\nezha2\\nezha2_frame_"+i+".jpg"));
-            }
-        }
-
+        new HuaQHandler().makeHuaQFace(1527188922L,1527188922L,"D:\\temp\\huaqtest.gif");
         System.out.println();
     }
     private String makeHuaQFace(Long userId, Long atQQ, String out){
