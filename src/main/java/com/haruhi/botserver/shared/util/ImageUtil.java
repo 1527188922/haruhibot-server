@@ -1,0 +1,346 @@
+package com.haruhi.botserver.shared.util;
+
+import cn.hutool.core.img.gif.AnimatedGifEncoder;
+import cn.hutool.core.img.gif.GifDecoder;
+import net.coobird.thumbnailator.Thumbnails;
+
+import javax.imageio.ImageIO;
+import java.awt.AlphaComposite;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.AffineTransformOp;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 图片处理工具：圆形头像、旋转、下载头像、GIF 逐帧合成。
+ * <p>
+ * 两条贯穿全类的约定：
+ * <ol>
+ *     <li><b>所有重采样只在高分辨率上做，最后一次性降采样。</b>
+ *     先缩到目标尺寸再旋转/裁剪，会让每一步都引入一次混叠，误差逐级叠加；</li>
+ *     <li><b>圆边只能靠 alpha，不能靠“预铺底色”。</b>
+ *     曾经为了让 GIF 编码不受半透明影响，先在画布上铺一层白色再把头像裁圆画上去，
+ *     结果圆边像素被白色预先稀释、又叠加一层 alpha 遮罩——双重软化，
+ *     叠到模板上就是一圈比头像和背景都亮的白边。正确做法是保持直通 alpha：
+ *     圆边像素的颜色始终是头像自身的颜色，只有 alpha 在变，
+ *     由真正叠上去的那一刻与模板背景混合，软边才不会带错色。</li>
+ * </ol>
+ * 无状态静态工具，不注册到 Spring 容器。
+ */
+public final class ImageUtil {
+
+    /**
+     * 超采样倍数：圆形裁剪与旋转前先放大 {@code size * SUPERSAMPLE} 再做，
+     * 抗锯齿阶梯被摊薄到 1/SUPERSAMPLE 像素，降采样时被平均掉。
+     */
+    private static final int SUPERSAMPLE = 4;
+
+    private static final Duration AVATAR_CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
+    private static final Duration AVATAR_READ_TIMEOUT = Duration.ofSeconds(8);
+
+    /**
+     * HttpClient 线程安全，复用一份，避免每次请求都新建连接池
+     */
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(AVATAR_CONNECT_TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+
+    private ImageUtil() {
+    }
+
+    /**
+     * 一帧上要叠加的图片及其左上角坐标
+     */
+    public record Overlay(BufferedImage image, int x, int y) {
+    }
+
+    /**
+     * 下载头像并做成指定尺寸的圆形头像；需要旋转时在超采样尺寸上旋转。
+     *
+     * @param qq      QQ 号
+     * @param size    最终正方形边长
+     * @param theta   旋转角度，正数表示逆时针（与旧实现方向一致）；0 表示不旋转
+     * @param matte   仅用于旋转后空白角落的填充色（90° 倍数时不会产生空白，可传 {@code null}）
+     */
+    public static BufferedImage roundAvatar(long qq, int size, double theta, Color matte) throws IOException {
+        BufferedImage hires = fetchAvatar(qq, size * SUPERSAMPLE);
+        if (normalizeDegrees(theta) != 0) {
+            hires = rotate(hires, theta, matte);
+        }
+        return circleCrop(hires, size);
+    }
+
+    /**
+     * 下载 QQ 头像并缩放到精确的 {@code size × size}（不保持宽高比）。
+     * <p>
+     * 旧实现直接用 {@code ImageIO.read(new URL(...))}：连接不关闭、无超时，
+     * 而且 {@code Thumbnails.size()} 默认保持宽高比，非正方形头像会让后续圆形直径对不上偏移表。
+     */
+    public static BufferedImage fetchAvatar(long qq, int size) throws IOException {
+        String url = CommonUtil.getAvatarUrl(qq, true);
+        BufferedImage raw;
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(AVATAR_READ_TIMEOUT)
+                    .GET()
+                    .build();
+            HttpResponse<byte[]> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            byte[] body = response.body();
+            if (response.statusCode() != 200 || body == null || body.length == 0) {
+                throw new IOException("头像下载失败 status=" + response.statusCode() + " url=" + url);
+            }
+            try (InputStream in = new ByteArrayInputStream(body)) {
+                raw = ImageIO.read(in);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("头像下载被中断 url=" + url, e);
+        }
+        if (raw == null) {
+            throw new IOException("头像解码失败，格式不支持 url=" + url);
+        }
+        return scale(raw, size);
+    }
+
+    /**
+     * 裁成圆形：圆内是头像本体、圆外完全透明，边缘只有 alpha 过渡、颜色不变。
+     * <p>
+     * 两个关键点：
+     * <ul>
+     *     <li><b>不能用 {@code setClip(Shape)} 指望抗锯齿</b>——Java2D 的形状裁剪是硬掩码，
+     *     {@code RenderingHints} 对 clip 不起作用。这里把头像画在 {@code size * SUPERSAMPLE}
+     *     的画布上再一次性降采样，4 倍过采样把阶梯摊成 1/4 像素的覆盖率，降采样时平均成软过渡；</li>
+     *     <li><b>画布不要预先铺底色</b>。铺了底色，圆边像素就成了“头像与底色的混合”，
+     *     叠到实际背景上会多出一层不存在的亮色，表现就是头像周围一圈白边。
+     *     这里画布保持透明，圆边像素的颜色恒等于头像自身的颜色，只由 alpha 决定覆盖程度，
+     *     最终与模板背景混合时才是正确的边缘颜色。</li>
+     * </ul>
+     *
+     * @param src  任意尺寸的方图，最好是 {@code size * SUPERSAMPLE} 左右
+     * @param size 输出边长
+     */
+    public static BufferedImage circleCrop(BufferedImage src, int size) {
+        if (src == null) {
+            throw new IllegalArgumentException("源图不能为空");
+        }
+        if (size <= 0) {
+            throw new IllegalArgumentException("尺寸必须大于 0：" + size);
+        }
+        int hiresSide = size * SUPERSAMPLE;
+
+        // 透明画布 + 硬裁圆：此时圆边是硬阶梯，但阶梯宽度不足 1/SUPERSAMPLE 像素，
+        // 降采样会把每个输出像素覆盖到的 4×4 子像素平均掉，得到真实的 alpha 覆盖率。
+        BufferedImage hires = new BufferedImage(hiresSide, hiresSide, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = newGraphics(hires);
+        g.setClip(new Ellipse2D.Double(0, 0, hiresSide, hiresSide));
+        g.drawImage(src, 0, 0, hiresSide, hiresSide, null);
+        g.dispose();
+
+        return scale(hires, size);
+    }
+
+    /**
+     * 任意角度旋转，画布随旋转后的外接矩形变化，空白处填 {@code matte}（为 {@code null} 时留透明）。
+     * <p>
+     * 旧实现用逐像素逆映射（{@code acos/asin} + {@code getRGB/setRGB}）：
+     * 120×120 就要算上万次三角函数、近三万次单像素访问，而且本质是最近邻采样，
+     * 边缘必然锯齿；{@code (int)(xCoords[3] - xCoords[0])} 的截断还会让 90° 旋转少 1 像素、补出白边。
+     *
+     * @param theta 旋转角度，正数表示逆时针
+     */
+    public static BufferedImage rotate(BufferedImage src, double theta, Color matte) {
+        if (src == null) {
+            throw new IllegalArgumentException("源图不能为空");
+        }
+        double degrees = normalizeDegrees(theta);
+        if (degrees == 0) {
+            return copyOf(src);
+        }
+        int width = src.getWidth();
+        int height = src.getHeight();
+
+        // 屏幕坐标 y 向下，AffineTransform 的正角度是顺时针，取负号才能和旧实现的方向一致
+        AffineTransform rotation = AffineTransform.getRotateInstance(
+                -Math.toRadians(degrees), width / 2.0, height / 2.0);
+        Rectangle2D bounds = rotation.createTransformedShape(new Rectangle(0, 0, width, height)).getBounds2D();
+        int targetWidth = Math.max(1, (int) Math.ceil(bounds.getWidth() - 1e-6));
+        int targetHeight = Math.max(1, (int) Math.ceil(bounds.getHeight() - 1e-6));
+        rotation.preConcatenate(AffineTransform.getTranslateInstance(-bounds.getX(), -bounds.getY()));
+
+        // 90 的整数倍是纯像素重排，用最近邻保证零损失；其它角度才需要插值
+        boolean rightAngle = Math.abs(degrees % 90) < 1e-9;
+        RenderingHints hints = new RenderingHints(RenderingHints.KEY_INTERPOLATION,
+                rightAngle ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
+                        : RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+
+        BufferedImage result = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_ARGB);
+        if (matte != null) {
+            // 只有非 90° 倍数才会留出空白角落，而空白位于圆的外接区域之外，填色不影响圆边颜色
+            Graphics2D graphics = result.createGraphics();
+            graphics.setColor(matte);
+            graphics.fillRect(0, 0, targetWidth, targetHeight);
+            graphics.dispose();
+        }
+        new AffineTransformOp(rotation, hints).filter(src, result);
+        return result;
+    }
+
+    /**
+     * 把模板 GIF 逐帧合成后写到 {@code outPath}，编码完成后原子替换目标文件。
+     * <p>
+     * 调用方无需关心解码/编码细节。这里的三个修正：
+     * <ul>
+     *     <li>不再把帧画到它自己的 Graphics2D 上：SrcOver 自合成会把半透明像素算成
+     *     {@code α' = 2α - α²}，等于把模板自带的抗锯齿软边“画硬”一次；</li>
+     *     <li>逐帧写回 {@code getDelay(i)}，旧实现只取第 0 帧延时，整段节奏是错的；</li>
+     *     <li>显式 {@code setBackground}/{@code setDispose}/{@code setQuality}，
+     *     旧实现全用默认值，压平色与残影行为都不受控。</li>
+     * </ul>
+     *
+     * @param templateGifPath 模板 GIF 路径
+     * @param outPath         输出路径
+     * @param overlaysByFrame 帧序号 → 该帧要叠加的图片；没登记的帧原样输出
+     * @param matte           编码器压平 alpha 用的底色
+     */
+    public static void composeGif(String templateGifPath, String outPath,
+                                  Map<Integer, List<Overlay>> overlaysByFrame, Color matte) throws IOException {
+        Path target = Paths.get(outPath).toAbsolutePath();
+        Path parent = target.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Path temp = Files.createTempFile(parent, ".face-", ".tmp");
+        try {
+            List<BufferedImage> frames = new ArrayList<>();
+            int[] delays;
+            try (InputStream in = Files.newInputStream(Paths.get(templateGifPath))) {
+                GifDecoder decoder = new GifDecoder();
+                if (decoder.read(in) != 0) {
+                    throw new IOException("GIF 模板解码失败：" + templateGifPath);
+                }
+                int count = decoder.getFrameCount();
+                if (count <= 0) {
+                    throw new IOException("GIF 模板没有帧：" + templateGifPath);
+                }
+                delays = new int[count];
+                for (int i = 0; i < count; i++) {
+                    BufferedImage frame = copyOf(decoder.getFrame(i));
+                    List<Overlay> overlays = overlaysByFrame == null ? null : overlaysByFrame.get(i);
+                    if (overlays != null && !overlays.isEmpty()) {
+                        Graphics2D graphics = newGraphics(frame);
+                        for (Overlay overlay : overlays) {
+                            graphics.drawImage(overlay.image(), overlay.x(), overlay.y(), null);
+                        }
+                        graphics.dispose();
+                    }
+                    frames.add(frame);
+                    delays[i] = Math.max(1, decoder.getDelay(i));
+                }
+            }
+
+            try (OutputStream out = Files.newOutputStream(temp,
+                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                AnimatedGifEncoder encoder = new AnimatedGifEncoder();
+                encoder.setBackground(matte);
+                encoder.setDispose(1);
+                encoder.setQuality(10);
+                encoder.setRepeat(0);
+                if (!encoder.start(out)) {
+                    throw new IOException("GIF 编码器启动失败：" + outPath);
+                }
+                for (int i = 0; i < frames.size(); i++) {
+                    encoder.setDelay(delays[i]);
+                    encoder.addFrame(frames.get(i));
+                }
+                encoder.finish();
+            }
+
+            if (Files.size(temp) <= 0) {
+                throw new IOException("GIF 输出为空：" + outPath);
+            }
+            moveAtomic(temp, target);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /**
+     * 统一创建 Graphics2D 并打开全部渲染提示。旧代码从未设置过这些，
+     * 默认是最近邻插值 + 无抗锯齿。
+     */
+    private static Graphics2D newGraphics(BufferedImage image) {
+        Graphics2D graphics = image.createGraphics();
+        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        graphics.setRenderingHint(RenderingHints.KEY_ALPHA_INTERPOLATION,
+                RenderingHints.VALUE_ALPHA_INTERPOLATION_QUALITY);
+        graphics.setRenderingHint(RenderingHints.KEY_COLOR_RENDERING, RenderingHints.VALUE_COLOR_RENDER_QUALITY);
+        graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        return graphics;
+    }
+
+    private static BufferedImage scale(BufferedImage src, int size) {
+        try {
+            return Thumbnails.of(src).forceSize(size, size).asBufferedImage();
+        } catch (IOException e) {
+            throw new IllegalStateException("图片缩放失败，size=" + size, e);
+        }
+    }
+
+    /**
+     * 用 {@link AlphaComposite#Src} 拷贝，避免 SrcOver 把半透明像素的 alpha 叠加放大
+     */
+    private static BufferedImage copyOf(BufferedImage src) {
+        if (src == null) {
+            throw new IllegalArgumentException("源图不能为空");
+        }
+        BufferedImage copy = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = copy.createGraphics();
+        graphics.setComposite(AlphaComposite.Src);
+        graphics.drawImage(src, 0, 0, null);
+        graphics.dispose();
+        return copy;
+    }
+
+    private static double normalizeDegrees(double theta) {
+        double degrees = theta % 360;
+        if (degrees < 0) {
+            degrees += 360;
+        }
+        return degrees;
+    }
+
+    private static void moveAtomic(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+}

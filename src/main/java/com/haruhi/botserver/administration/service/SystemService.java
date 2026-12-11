@@ -17,8 +17,7 @@ import com.haruhi.botserver.infrastructure.persistence.persistence.entity.IndexI
 import com.haruhi.botserver.infrastructure.persistence.persistence.entity.SqliteSchema;
 import com.haruhi.botserver.infrastructure.persistence.persistence.entity.TableInfoSqlite;
 import com.haruhi.botserver.shared.error.BusinessException;
-import com.haruhi.botserver.features.meme.handler.HuaQHandler;
-import com.haruhi.botserver.features.meme.handler.JumpHandler;
+import com.haruhi.botserver.features.meme.support.FaceGifTemplates;
 import com.haruhi.botserver.infrastructure.persistence.persistence.mapper.SqliteDatabaseInitMapper;
 import com.haruhi.botserver.infrastructure.persistence.persistence.mapper.SqliteSchemaMapper;
 import com.haruhi.botserver.shared.util.CMDUtil;
@@ -123,8 +122,7 @@ public class SystemService {
         pokeReplyService.clearCache();
         customReplySqliteService.clearCache();
         wordStripService.clearCache();
-        HuaQHandler.clearHuaQFace();
-        JumpHandler.clearJumpFace();
+        FaceGifTemplates.clearAll();
         log.info("清除缓存完成");
     }
 
