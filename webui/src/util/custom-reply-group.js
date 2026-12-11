@@ -35,8 +35,9 @@ export const BATCH_MESSAGE_TYPE_OPTIONS = [
 export const FILTER_MESSAGE_TYPE_OPTIONS = MESSAGE_TYPE_OPTIONS.filter(o => o.value);
 
 export const BATCH_AT_BOT_OPTIONS = [
-  { value: 'required', label: '必须@' },
+  { value: 'required', label: '必须@机器人' },
   { value: 'optional', label: '不要求@' },
+  { value: 'atAny', label: '必须@任意人' },
   { value: 'forbidden', label: '不能@' }
 ];
 
@@ -48,12 +49,14 @@ export const BATCH_STATUS_OPTIONS = [
 const AT_BOT_SHORT_LABELS = {
   required: '必须@',
   optional: '不要求@',
+  atAny: '必须@人',
   forbidden: '不能@'
 };
 
 const AT_BOT_TAG_TYPES = {
   required: 'danger',
   optional: 'success',
+  atAny: 'warning',
   forbidden: 'info'
 };
 

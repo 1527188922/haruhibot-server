@@ -34,7 +34,7 @@ public class CustomReplyBatchUpdateReq {
     private String messageType;
 
     /**
-     * @机器人 要求：required / optional / forbidden；null 表示不修改
+     * @ 要求：required / optional / atAny / forbidden；null 表示不修改
      */
     private String atBotMode;
 

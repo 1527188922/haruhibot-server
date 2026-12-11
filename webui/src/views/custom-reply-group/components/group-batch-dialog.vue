@@ -4,7 +4,7 @@
                :close-on-click-modal="false" @closed="reset">
       <div class="batch-tip">
         将作用于 <b>{{regexList.length}}</b> 个正则下的<b>全部回复</b>。
-        整组修改只能改触发范围 / @机器人 / 状态 / 指定群这四项，
+        整组修改只能改触发范围 / @要求 / 状态 / 指定群这四项，
         回复内容、消息类型（文本/图片/音视频）不受影响（各条可以不同）。
       </div>
 
@@ -18,7 +18,7 @@
           </el-radio-group>
         </el-form-item>
 
-        <el-form-item label="@机器人">
+        <el-form-item label="@要求">
           <el-radio-group v-model="form.atBotMode">
             <el-radio label="">不修改</el-radio>
             <el-radio v-for="o in atBotOptions" :key="o.value" :label="o.value">{{o.label}}</el-radio>

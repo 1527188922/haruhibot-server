@@ -121,6 +121,10 @@ public class WebResourceConfig implements ConfigApplier {
         return webResourcesImagePath() + "/" + FileUtil.DIR_FACE;
     }
 
+    public String webCustomReplyPath() {
+        return webHomePath() + "/" + FileUtil.DIR_CUSTOM_REPLY;
+    }
+
     public String webResourcesAudioPath() {
         return webHomePath() + "/" + FileUtil.DIR_AUDIO;
     }

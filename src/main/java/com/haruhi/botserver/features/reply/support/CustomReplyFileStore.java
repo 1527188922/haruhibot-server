@@ -33,7 +33,7 @@ import java.util.stream.Stream;
  * 不再按消息类型分子目录：早期版本数据都是直接放在 customReply 下的，分子目录只会让线上文件需要迁移，
  * 而类型在库里已经有 {@code cq_type} 字段，靠目录区分没有收益。
  * <p>
- * 文件名用 uuid、不保留原名：{@code getFile()} 是把绝对路径直接拼成 {@code file:///...} 传给 onebot，
+ * 文件名用 uuid、不保留原名：发送时是把绝对路径直接拼成 {@code file:///...} 传给 onebot，
  * 没有做 URI 编码，中文和空格容易在传输时出问题，用 ASCII 文件名从根上避免。
  */
 @Slf4j

@@ -96,6 +96,40 @@ public class Message extends BaseEvent implements Serializable {
     }
 
     /**
+     * 「@任意人 + 文本」：段只能是 text / at，至少有一段非空文本，且至少有一个 at 段。
+     * <p>
+     * 与 {@link #isTextAndAtBotMsg()} 的区别是 at 的对象不限定为机器人，@别人、@全体都算；
+     * 与 {@link #isTextOrAtBotMsg(boolean)} 的区别是后者明确要求 at 段<b>全是</b>机器人。
+     * <p>
+     * 自定义回复要支持「必须@任意人」的配置（例如「@张三 捏」），所以入口需要放到这么宽；
+     * 具体 at 到了谁、算不算命中，由每条数据的 {@code at_bot_mode} 再去判断。
+     */
+    public boolean isTextWithAnyAtMsg(){
+        if(CollectionUtils.isEmpty(this.message)){
+            return false;
+        }
+        boolean hasText = false;
+        boolean hasAt = false;
+        for (MessageHolder holder : this.message) {
+            if(holder == null || holder.getType() == null){
+                return false;
+            }
+            String type = holder.getType();
+            if(MessageHolderTypeEnum.text.name().equals(type)){
+                MessageData data = holder.getData();
+                if(data != null && StringUtils.isNotBlank(data.getText())){
+                    hasText = true;
+                }
+            }else if(MessageHolderTypeEnum.at.name().equals(type)){
+                hasAt = true;
+            }else{
+                return false;
+            }
+        }
+        return hasText && hasAt;
+    }
+
+    /**
      * @param requireText 是否要求至少存在一段非空白文本；传 false 时「只 at 机器人、无任何内容」也返回 true
      * @see #isTextOrAtBotMsg()
      */

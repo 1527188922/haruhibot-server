@@ -43,7 +43,7 @@
           <el-option v-for="o in messageTypeOptions" :key="o.value" :label="o.label" :value="o.value"></el-option>
         </el-select>
         <el-select v-model="query.atBotMode" class="toolbar__select" size="small" clearable
-                   placeholder="@机器人" @change="search">
+                   placeholder="@要求" @change="search">
           <el-option v-for="o in atBotOptions" :key="o.value" :label="o.label" :value="o.value"></el-option>
         </el-select>
         <el-select v-model="query.status" class="toolbar__select" size="small" clearable

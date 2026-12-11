@@ -54,7 +54,9 @@ import java.util.stream.Collectors;
  *     <li>{@code regex} 允许重复，同一个 regex 的多条数据 = 命中后随机取一条回复；</li>
  *     <li>{@code regex} 保存时统一转小写：匹配前消息已经 lower-case 过（见 CustomReplyHandler#onMessage），
  *         正则里的大写字母永远不会命中；</li>
- *     <li>{@code cq_type} 为空等价 text，{@code at_bot_mode} 为空等价 required（兼容老数据）；</li>
+ *     <li>{@code cq_type} 为空等价 text，{@code at_bot_mode} 为空等价 required（兼容老数据）；
+ *         取值 required / optional / atAny / forbidden，atAny 表示必须 @ 任意人（@机器人、@别人、@全体，
+ *         不含自己），原来的「捏」就是这样一条数据；</li>
  *     <li>{@code deleted} 名不副实：实际是状态开关，0 启用 / 1 禁用，禁用的数据不进缓存、不参与匹配，但列表里照常展示；</li>
  *     <li>新增/修改/删除/启停后都重建一次内存缓存，保存即生效。</li>
  * </ul>
@@ -146,8 +148,9 @@ public class CustomReplyController {
         }
         String atBotMode = StringUtils.trimToNull(request.getAtBotMode());
         if (atBotMode != null) {
-            atBotMode = atBotMode.toLowerCase();
-            if (!isValidAtBotMode(atBotMode)) {
+            // 归一成枚举名，前端传 ATANY 也能匹配到库里的 atAny
+            atBotMode = AtBotModeEnum.canonical(atBotMode);
+            if (atBotMode == null) {
                 return HttpResp.fail("触发@模式不合法", null);
             }
         }
@@ -230,9 +233,9 @@ public class CustomReplyController {
         }
         String atBotMode = StringUtils.trimToNull(request.getAtBotMode());
         if (atBotMode != null) {
-            // 归一成小写再落库，避免库里出现 FORBIDDEN 这种大小写不一致的脏数据
-            atBotMode = atBotMode.toLowerCase();
-            if (!isValidAtBotMode(atBotMode)) {
+            // 归一成枚举名再落库（atAny 带大小写，不能简单 toLowerCase）
+            atBotMode = AtBotModeEnum.canonical(atBotMode);
+            if (atBotMode == null) {
                 return HttpResp.fail("触发@模式不合法", null);
             }
         }
@@ -646,18 +649,14 @@ public class CustomReplyController {
         entity.setGroupIds(groupIds.isEmpty() ? null : String.join(",", groupIds));
 
         String rawAtBotMode = StringUtils.trimToNull(request.getAtBotMode());
-        String atBotMode = rawAtBotMode == null ? AtBotModeEnum.required.name() : rawAtBotMode.toLowerCase();
-        if (!isValidAtBotMode(atBotMode)) {
+        // atAny 带大小写，归一成枚举名而不是 toLowerCase，否则库里会出现 atany 这种跟枚举对不上的值
+        String atBotMode = rawAtBotMode == null
+                ? AtBotModeEnum.required.name()
+                : AtBotModeEnum.canonical(rawAtBotMode);
+        if (atBotMode == null) {
             return "触发@模式不合法";
         }
         entity.setAtBotMode(atBotMode);
         return null;
-    }
-
-    /**
-     * {@link AtBotModeEnum#getByCode} 会把非法值兜底成 required，不能用来做校验
-     */
-    private static boolean isValidAtBotMode(String value) {
-        return Arrays.stream(AtBotModeEnum.values()).anyMatch(mode -> mode.name().equalsIgnoreCase(value));
     }
 }

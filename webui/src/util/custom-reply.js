@@ -65,9 +65,14 @@ export const AT_BOT_MODE_OPTIONS = [
     desc: '@ 与不 @ 都能触发：群里直接说这句也会被接住'
   },
   {
+    value: 'atAny',
+    label: '必须@任意人',
+    desc: '@机器人、@别人、@全体都能触发，但不能 @ 自己（原来「捏」这类必须先 @ 一个人的回复）'
+  },
+  {
     value: 'forbidden',
     label: '不能@机器人',
-    desc: '只有不 @机器人 时才触发，@了机器人就交给后面的处理器（比如 AI 对话）'
+    desc: '消息里不能有任何 @，只吃纯文本；@了机器人或别人都不触发'
   }
 ]
 
@@ -98,6 +103,7 @@ const CQ_TYPE_TAG_TYPES = {
 const AT_BOT_TAG_TYPES = {
   required: 'danger',
   optional: 'success',
+  atAny: 'warning',
   forbidden: 'info'
 }
 

@@ -43,9 +43,9 @@ public class CustomReplySqlite {
     private String messageType;// 为空：群聊私聊都可触发
 
     /**
-     * 触发时对 @机器人 的要求，取值见 {@link AtBotModeEnum}，默认 required
+     * 触发时对 @ 的要求，取值见 {@link AtBotModeEnum}，默认 required
      * <p>
-     * 私聊没有 at 概念，三种状态都按纯文本处理
+     * 私聊没有 at 概念，四种状态都按纯文本处理
      */
     private String atBotMode;
 
@@ -54,8 +54,6 @@ public class CustomReplySqlite {
      */
     @TableField(exist = false)
     private Integer groupCount;
-
-    private static final String FILE_URI_PREFIX = "file:///";
 
     /**
      * 非法/空值按默认的 required 处理
@@ -73,12 +71,11 @@ public class CustomReplySqlite {
     }
 
     /**
-     * 非文本消息发送时使用的文件地址：优先本地相对路径，其次 url
-     * @return 都为空时返回 null
+     * 发送时用的文件地址，由 {@code CustomReplyHandler} 按部署形态决定：
+     * 同机发 {@code file:///...}，不同机走 http 静态资源。这里只负责给出相对路径的原始值。
      */
-    public String getFile(){
-        String absolutePath = getAbsolutePath();
-        return StringUtils.isNotBlank(absolutePath) ? FILE_URI_PREFIX + absolutePath : url;
+    public String relativePath(){
+        return StringUtils.trimToNull(relativePath);
     }
 
 

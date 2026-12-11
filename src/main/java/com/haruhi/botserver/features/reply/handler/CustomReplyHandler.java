@@ -3,7 +3,10 @@ package com.haruhi.botserver.features.reply.handler;
 import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 
 import com.alibaba.fastjson.JSONObject;
+import com.haruhi.botserver.bootstrap.WebResourceConfig;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
+import com.haruhi.botserver.configuration.metadata.ConfigKey;
+import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.MessageHolderTypeEnum;
@@ -15,18 +18,26 @@ import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
 /**
  * 自定义回复
+ * <p>
+ * 原来的「捏」「骂我」这类硬编码 handler 已经合并到这里：它们的本质都是
+ * 「一句文本 → 随机挑一条内容」，现在只是库里的若干行数据。
  */
 @Slf4j
 @Component
 public class CustomReplyHandler implements IAllMessageHandler {
+
+    @Autowired
+    private WebResourceConfig webResourceConfig;
 
     @Override
     public int weight() {
@@ -83,9 +94,7 @@ public class CustomReplyHandler implements IAllMessageHandler {
             return false;
         }
 
-        // 这里先放行「纯文本」以及「at机器人+文本」，具体是否 @机器人 由每一行数据的 atBotMode 决定
-        if((message.isPrivateMsg() && message.isTextMsgOnly())
-                || (message.isGroupMsg() && (message.isTextMsgOnly() || message.isTextAndAtBotMsg()))){
+        if (admits(message)) {
             List<CustomReplySqlite> replyList = null;
             String lowerCase = message.getText(-1).trim().toLowerCase();
             for (Map.Entry<String, List<CustomReplySqlite>> item : cache.entrySet()) {
@@ -98,7 +107,7 @@ public class CustomReplyHandler implements IAllMessageHandler {
                 return false;
             }
 
-            // 先按「触发范围 + @机器人要求」过滤再随机：同一组里可能混着不同配置，
+            // 先按「触发范围 + @要求」过滤再随机：同一组里可能混着不同配置，
             // 先随机再校验会让命中的那条被筛掉时整组都不回复
             String groupId = message.getGroupId() == null ? null : String.valueOf(message.getGroupId());
             List<CustomReplySqlite> candidates = replyList.stream()
@@ -120,17 +129,38 @@ public class CustomReplyHandler implements IAllMessageHandler {
     }
 
     /**
-     * 按每行配置校验 @机器人 条件，私聊没有 at 概念，三种状态都放行
+     * 入口形状：私聊纯文本、群纯文本、群「文本 + at」。
+     * <p>
+     * at 的对象这里不限定：可能是机器人、别人，也可能是全体。
+     * 「到底算不算命中」交给每条数据的 {@code at_bot_mode} 判断
+     * （required 要 @机器人、atAny 要 @任意人、forbidden 要求没有任何 at）。
      */
-    private boolean atBotPass(Message message, CustomReplySqlite customReply){
+    boolean admits(Message message){
+        if(message.isPrivateMsg()){
+            return message.isTextMsgOnly();
+        }
+        if(!message.isGroupMsg()){
+            return false;
+        }
+        return message.isTextMsgOnly() || message.isTextWithAnyAtMsg();
+    }
+
+    /**
+     * 按每行配置校验 @ 条件，私聊没有 at 概念，四种状态都放行
+     */
+    boolean atBotPass(Message message, CustomReplySqlite customReply){
         if(!message.isGroupMsg()){
             return true;
         }
         boolean atBot = message.isAtBot();
+        boolean atAny = message.isAtMsg() && !message.isAtSelf();
         return switch (customReply.atBotMode()){
             case required -> atBot;
             case optional -> true;
-            case forbidden -> !atBot;
+            // 必须是「at 了某个人」，@机器人 / @别人 / @全体都算，但不能是发送者自己（与旧的「捏」一致）
+            case atAny -> atAny;
+            // 收紧成「不能有任何 at 段」：入口放开 @别人 之后，这类回复仍然只吃纯文本
+            case forbidden -> !message.isAtMsg();
         };
     }
 
@@ -151,6 +181,24 @@ public class CustomReplyHandler implements IAllMessageHandler {
         bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), messageHolders);
     }
 
+    /**
+     * 媒体文件地址。
+     * <p>
+     * qq 客户端和 bot 在同一台机器上时直接发本地路径；不是同一台机器就发 http 静态资源地址
+     * （{@code WebServletConfig} 把程序目录 {@code /**} 映射出去了），否则对方根本读不到这个文件。
+     */
+    String resolveFile(CustomReplySqlite customReply){
+        String relativePath = customReply.relativePath();
+        if(relativePath == null){
+            return customReply.getUrl();
+        }
+        if(Configs.getBool(ConfigKey.SAME_MACHINE_QQCLIENT)){
+            return "file:///" + customReply.getAbsolutePath();
+        }
+        // 相对路径固定用 '/' 分隔，存库时就是按这个约定写的
+        return webResourceConfig.webCustomReplyPath() + "/" + relativePath.replace(File.separatorChar, '/');
+    }
+
     private List<MessageHolder> buildMessageHolders(CustomReplySqlite customReply, MessageHolderTypeEnum holderType){
         if(MessageHolderTypeEnum.text == holderType){
             if(StringUtils.isBlank(customReply.getReply())){
@@ -160,7 +208,7 @@ public class CustomReplyHandler implements IAllMessageHandler {
             return MessageHolder.instanceText(customReply.getReply());
         }
 
-        String file = customReply.getFile();
+        String file = resolveFile(customReply);
         if(StringUtils.isBlank(file)){
             log.error("{}类型自定义回复中，relativePath和url都为空 {}", holderType.name(), JSONObject.toJSONString(customReply));
             return null;

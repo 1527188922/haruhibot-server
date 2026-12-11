@@ -18,7 +18,6 @@ import com.haruhi.botserver.infrastructure.persistence.persistence.entity.Sqlite
 import com.haruhi.botserver.infrastructure.persistence.persistence.entity.TableInfoSqlite;
 import com.haruhi.botserver.shared.error.BusinessException;
 import com.haruhi.botserver.features.meme.handler.HuaQHandler;
-import com.haruhi.botserver.features.reply.handler.ScoldMeHandler;
 import com.haruhi.botserver.features.meme.handler.JumpHandler;
 import com.haruhi.botserver.infrastructure.persistence.persistence.mapper.SqliteDatabaseInitMapper;
 import com.haruhi.botserver.infrastructure.persistence.persistence.mapper.SqliteSchemaMapper;
@@ -114,7 +113,6 @@ public class SystemService {
            pokeReplyService.loadPokeReply();
            customReplySqliteService.loadToCache();
            wordStripService.loadWordStrip();
-           ScoldMeHandler.refreshFile();
            log.info("加载缓存完成 mode:{}", mode);
        }catch (Exception e){
            log.error("加载缓存异常",e);

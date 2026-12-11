@@ -93,7 +93,7 @@
           <div class="form-tip">只在这些群里触发；留空表示所有群都生效（仅群聊有效）。</div>
         </el-form-item>
 
-        <el-form-item label="@机器人要求" prop="atBotMode">
+        <el-form-item label="@要求" prop="atBotMode">
           <el-radio-group v-model="formData.atBotMode" class="at-mode-group">
             <el-radio v-for="o in atBotModeOptions" :key="o.value" :label="o.value">{{o.label}}</el-radio>
           </el-radio-group>

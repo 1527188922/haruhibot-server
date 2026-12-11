@@ -34,7 +34,7 @@ public class CustomReplyGroupQueryReq extends PageReq {
     private String messageType;
 
     /**
-     * @机器人 要求，等价 AtBotModeEnum：required/optional/forbidden
+     * @ 要求，等价 AtBotModeEnum：required/optional/atAny/forbidden
      */
     private String atBotMode;
 

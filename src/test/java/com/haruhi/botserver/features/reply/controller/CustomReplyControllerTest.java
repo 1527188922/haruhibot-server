@@ -323,6 +323,39 @@ class CustomReplyControllerTest {
     }
 
     /**
+     * atAny 是新加的第 4 种取值：大小写不敏感地归一成枚举名再落库，
+     * 否则库里会出现 {@code atany}，和枚举名对不上。
+     */
+    @Test
+    void atAnyModeIsAcceptedAndCanonicalized() throws Exception {
+        mvc.perform(multipart("/api/customReply/add")
+                        .param("regex", "^捏$").param("cqType", "image")
+                        .param("relativePath", "face_nie_1.gif").param("messageType", "group")
+                        .param("atBotMode", "ATANY"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.atBotMode").value("atAny"));
+
+        String id = firstIdOf("^捏$");
+        mvc.perform(multipart("/api/customReply/update")
+                        .param("id", id).param("regex", "^捏$").param("cqType", "image")
+                        .param("relativePath", "face_nie_1.gif").param("messageType", "group")
+                        .param("atBotMode", "atany"))
+                .andExpect(jsonPath("$.data.atBotMode").value("atAny"));
+
+        // 筛选同样按枚举名归一，大写也能查到
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{\"atBotMode\":\"ATANY\"}"))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].atBotModes[0]").value("atAny"));
+
+        // 非法取值仍然拒绝
+        mvc.perform(multipart("/api/customReply/add")
+                        .param("regex", "^非法$").param("reply", "x").param("atBotMode", "any"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("触发@模式")));
+    }
+
+    /**
      * 整组修改：四项（触发范围 / @机器人 / 状态 / 指定群）都能改到全组，且碰不到回复内容与消息类型
      */
     @Test
