@@ -265,7 +265,8 @@ const release = [{
 },{
     label: "自定义回复",
     path: '/custom-reply',
-    component: 'views/custom-reply/index',
+    // 新管理页：左列正则、右侧该正则下的回复；老页面 views/custom-reply 保留未删，回滚时改回这里即可
+    component: 'views/custom-reply-group/index',
     icon: 'el-icon-chat-line-square',
     iconBgColor: randomColor(),
     meta: {

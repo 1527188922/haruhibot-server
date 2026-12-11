@@ -14,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -191,7 +192,7 @@ class CustomReplyGroupServiceTest {
     }
 
     @Test
-    void batchUpdateOnlyTouchesThreeColumns() {
+    void batchUpdateOnlyTouchesAllowedColumns() {
         CustomReplyBatchUpdateReq request = new CustomReplyBatchUpdateReq();
         request.setRegexList(List.of("^你好$"));
         request.setMessageType("all");
@@ -210,6 +211,35 @@ class CustomReplyGroupServiceTest {
         assertEquals(List.of("你也好", "好呀", "在的"),
                 detail.getRecords().stream().map(CustomReplySqlite::getReply).toList(),
                 "整组修改不能动回复内容");
+        assertEquals(Arrays.asList(null, "123", "123"),
+                detail.getRecords().stream().map(CustomReplySqlite::getGroupIds).toList(),
+                "没给 groupIds 就不动群号");
+    }
+
+    @Test
+    void batchUpdateGroupIdsOverwritesAndClears() {
+        CustomReplyBatchUpdateReq request = new CustomReplyBatchUpdateReq();
+        request.setRegexList(List.of("^你好$"));
+        request.setGroupIds("888,999");
+
+        assertEquals(3, service.batchUpdate(request));
+
+        CustomReplyGroupDetail detail = service.groupDetail("^你好$");
+        for (CustomReplySqlite row : detail.getRecords()) {
+            assertEquals("888,999", row.getGroupIds(), "整组指定群要覆盖原先各条不同的群号");
+            assertEquals("text", row.getCqType(), "群号之外不受影响");
+        }
+        assertEquals(List.of("你也好", "好呀", "在的"),
+                detail.getRecords().stream().map(CustomReplySqlite::getReply).toList());
+
+        CustomReplyBatchUpdateReq clear = new CustomReplyBatchUpdateReq();
+        clear.setRegexList(List.of("^你好$"));
+        clear.setGroupIds(CustomReplyBatchUpdateReq.GROUP_IDS_ALL);
+        assertEquals(3, service.batchUpdate(clear));
+
+        for (CustomReplySqlite row : service.groupDetail("^你好$").getRecords()) {
+            assertNull(row.getGroupIds(), "all 表示不限群，落库为 null");
+        }
     }
 
     @Test

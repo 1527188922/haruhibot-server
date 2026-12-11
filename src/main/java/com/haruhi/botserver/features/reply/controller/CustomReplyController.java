@@ -188,11 +188,15 @@ public class CustomReplyController {
     /**
      * 整组批量修改
      * <p>
-     * 请求体：{@code {"regexList":["^a$","^b$"],"messageType":"all","atBotMode":"optional","deleted":0}}
+     * 请求体：{@code {"regexList":["^a$","^b$"],"messageType":"all","atBotMode":"optional","deleted":0,"groupIds":"123,456"}}
      * <ul>
-     *     <li>只作用于「触发范围 / @机器人 / 状态」三项，字段为 null 表示该项不修改；</li>
-     *     <li>请求模型里没有 reply / cqType / 文件 / 群号字段，整组修改改不到回复内容；</li>
-     *     <li>{@code messageType="all"} 表示设为"群聊+私聊"（落库为 null）。</li>
+     *     <li>只作用于「触发范围 / @机器人 / 状态 / 指定群」四项，字段为 null 表示该项不修改；</li>
+     *     <li>请求模型里没有 reply / cqType / 文件字段，整组修改改不到回复内容；</li>
+     *     <li>{@code messageType="all"} 表示设为"群聊+私聊"（落库为 null）；</li>
+     *     <li>{@code groupIds="all"} 表示清空群号限制（落库为 null），
+     *         其它值按逗号拆分、去重、校验纯数字；</li>
+     *     <li>本次把触发范围改成"仅私聊"时，群号会一并清空（私聊用不上群号，
+     *         留着只会让列表显示"限定某几个群"却实际不生效）。</li>
      * </ul>
      * 改完只重建一次缓存。
      */
@@ -213,7 +217,7 @@ public class CustomReplyController {
             return HttpResp.fail("一次最多修改 " + MAX_BATCH_GROUPS + " 个正则", null);
         }
         if (request.isEmpty()) {
-            return HttpResp.fail("请至少指定一项要修改的内容（触发范围 / @机器人 / 状态）", null);
+            return HttpResp.fail("请至少指定一项要修改的内容（触发范围 / @机器人 / 状态 / 群号）", null);
         }
         String messageType = StringUtils.trimToNull(request.getMessageType());
         if (messageType != null) {
@@ -233,10 +237,37 @@ public class CustomReplyController {
         if (request.getDeleted() != null && request.getDeleted() != 0 && request.getDeleted() != 1) {
             return HttpResp.fail("状态只能是 0（启用）或 1（禁用）", null);
         }
+        String groupIds;
+        String rawGroupIds = StringUtils.trimToNull(request.getGroupIds());
+        if (rawGroupIds == null) {
+            groupIds = null;
+        } else if (CustomReplyBatchUpdateReq.GROUP_IDS_ALL.equalsIgnoreCase(rawGroupIds)) {
+            groupIds = CustomReplyBatchUpdateReq.GROUP_IDS_ALL;
+        } else {
+            Set<String> ids = new LinkedHashSet<>();
+            for (String item : rawGroupIds.split(",")) {
+                String groupId = item.trim();
+                if (groupId.isEmpty()) {
+                    continue;
+                }
+                if (!StringUtils.isNumeric(groupId)) {
+                    return HttpResp.fail("群号只能是数字：" + groupId, null);
+                }
+                ids.add(groupId);
+            }
+            // 传了但全是逗号/空格：按"清空"处理，避免出现"指定了群却一条都没有"的空值
+            groupIds = ids.isEmpty() ? CustomReplyBatchUpdateReq.GROUP_IDS_ALL : String.join(",", ids);
+        }
+        if (MessageTypeEnum.privat.getType().equals(messageType)
+                && groupIds != null && !CustomReplyBatchUpdateReq.GROUP_IDS_ALL.equals(groupIds)) {
+            // 仅私聊下群号无意义，直接清掉
+            groupIds = CustomReplyBatchUpdateReq.GROUP_IDS_ALL;
+        }
 
         request.setRegexList(regexList);
         request.setMessageType(messageType);
         request.setAtBotMode(atBotMode);
+        request.setGroupIds(groupIds);
         try {
             int rows = customReplySqliteService.batchUpdate(request);
             if (rows == 0) {

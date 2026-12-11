@@ -300,7 +300,7 @@ class CustomReplyControllerTest {
     }
 
     /**
-     * 整组修改：三项都能改到全组，且碰不到回复内容与消息类型
+     * 整组修改：四项（触发范围 / @机器人 / 状态 / 指定群）都能改到全组，且碰不到回复内容与消息类型
      */
     @Test
     void batchUpdateChangesWholeGroupButNotReplyContent() throws Exception {
@@ -309,8 +309,9 @@ class CustomReplyControllerTest {
         updateStatus(firstIdOf("^批量$"), 1);
 
         mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
-                        .content("{\"regexList\":[\"^批量$\"],\"messageType\":\"private\","
-                                + "\"atBotMode\":\"forbidden\",\"deleted\":0,\"reply\":\"想偷偷改内容\"}"))
+                        .content("{\"regexList\":[\"^批量$\"],\"messageType\":\"group\","
+                                + "\"atBotMode\":\"forbidden\",\"deleted\":0,"
+                                + "\"groupIds\":\" 888, 999 ,888 \",\"reply\":\"想偷偷改内容\"}"))
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message", containsString("已生效")))
                 .andExpect(jsonPath("$.data").value(2));
@@ -319,10 +320,50 @@ class CustomReplyControllerTest {
                         .content("{\"regex\":\"^批量$\"}"))
                 .andExpect(jsonPath("$.data.records[0].reply").value("原样保留"))
                 .andExpect(jsonPath("$.data.records[0].cqType").value("text"))
-                .andExpect(jsonPath("$.data.records[0].messageType").value("private"))
+                .andExpect(jsonPath("$.data.records[0].messageType").value("group"))
                 .andExpect(jsonPath("$.data.records[0].atBotMode").value("forbidden"))
                 .andExpect(jsonPath("$.data.records[0].deleted").value(0))
+                // 群号要归一：去空格、去重、按输入顺序
+                .andExpect(jsonPath("$.data.records[0].groupIds").value("888,999"))
+                .andExpect(jsonPath("$.data.records[1].groupIds").value("888,999"))
                 .andExpect(jsonPath("$.data.records[1].deleted").value(0));
+    }
+
+    /**
+     * 群号的三种写法：不传=不修改、all=清空、仅私聊时强制清空
+     */
+    @Test
+    void batchUpdateGroupIdsSupportClearAndPrivateScope() throws Exception {
+        addText("^群号$", "a");
+        mvc.perform(multipart("/api/customReply/add").param("regex", "^群号$")
+                        .param("reply", "b").param("groupIds", "123"))
+                .andExpect(jsonPath("$.code").value(200));
+
+        // 只改状态，群号保持原样
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^群号$\"],\"deleted\":0}"))
+                .andExpect(jsonPath("$.code").value(200));
+        mvc.perform(post("/api/customReply/groupDetail").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"^群号$\"}"))
+                .andExpect(jsonPath("$.data.records[0].groupIds").value(nullValue()))
+                .andExpect(jsonPath("$.data.records[1].groupIds").value("123"));
+
+        // all = 清空成不限群
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^群号$\"],\"groupIds\":\"ALL\"}"))
+                .andExpect(jsonPath("$.code").value(200));
+        mvc.perform(post("/api/customReply/groupDetail").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"^群号$\"}"))
+                .andExpect(jsonPath("$.data.records[1].groupIds").value(nullValue()));
+
+        // 指定群 + 仅私聊：群号无意义，一并清空
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^群号$\"],\"messageType\":\"private\",\"groupIds\":\"456\"}"))
+                .andExpect(jsonPath("$.code").value(200));
+        mvc.perform(post("/api/customReply/groupDetail").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"^群号$\"}"))
+                .andExpect(jsonPath("$.data.records[0].messageType").value("private"))
+                .andExpect(jsonPath("$.data.records[0].groupIds").value(nullValue()));
     }
 
     @Test
@@ -346,6 +387,11 @@ class CustomReplyControllerTest {
                         .content("{\"regexList\":[\"^没有这个$\"],\"messageType\":\"somewhere\"}"))
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message", containsString("触发范围")));
+
+        mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
+                        .content("{\"regexList\":[\"^没有这个$\"],\"groupIds\":\"888,abc\"}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("群号只能是数字")));
 
         mvc.perform(post("/api/customReply/batchUpdate").contentType("application/json;charset=UTF-8")
                         .content("{\"regexList\":[\"^没有这个$\"],\"deleted\":0}"))

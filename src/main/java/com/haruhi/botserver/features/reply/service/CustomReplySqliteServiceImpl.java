@@ -202,6 +202,12 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
         if (request.getDeleted() != null) {
             wrapper.set(CustomReplySqlite::getDeleted, request.getDeleted());
         }
+        if (request.getGroupIds() != null) {
+            // "all" = 不限群，落库为 null；其余是已经归一过的逗号串
+            wrapper.set(CustomReplySqlite::getGroupIds,
+                    CustomReplyBatchUpdateReq.GROUP_IDS_ALL.equals(request.getGroupIds())
+                            ? null : request.getGroupIds());
+        }
         return baseMapper.update(null, wrapper);
     }
 

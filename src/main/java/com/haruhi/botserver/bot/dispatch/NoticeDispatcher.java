@@ -49,8 +49,8 @@ public class NoticeDispatcher {
         if (event.isGroupNotice()) {
             List<Long> accessGroups = Configs.getList(ConfigKey.BOT_ACCESS_GROUP, Long.class, Collections.emptyList());
             if (!CollectionUtils.isEmpty(accessGroups) && !accessGroups.contains(event.getGroupId())) {
-                log.info("群通知事件所在群不在可访问群范围内，已忽略 noticeType：{}，subType：{}",
-                        event.getNoticeType(), event.getSubType());
+//                log.info("群通知事件所在群不在可访问群范围内，已忽略 noticeType：{}，subType：{}",
+//                        event.getNoticeType(), event.getSubType());
                 return;
             }
             if (Configs.getBool(ConfigKey.BOT_SWITCH_DISABLE_GROUP)) {

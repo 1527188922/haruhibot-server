@@ -41,7 +41,7 @@ public interface CustomReplySqliteService extends IService<CustomReplySqlite> {
     CustomReplyStats stats();
 
     /**
-     * 整组批量修改：只改触发范围、@机器人、状态三项
+     * 整组批量修改：只改触发范围、@机器人、状态、指定群四项
      *
      * @return 实际影响的行数
      */
