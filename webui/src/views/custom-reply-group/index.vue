@@ -50,9 +50,6 @@
                    placeholder="组状态" @change="search">
           <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value"></el-option>
         </el-select>
-        <el-select v-model="query.orderBy" class="toolbar__select" size="small" placeholder="排序" @change="search">
-          <el-option v-for="o in orderOptions" :key="o.value" :label="o.label" :value="o.value"></el-option>
-        </el-select>
         <el-button size="small" type="primary" plain icon="el-icon-search" @click="search">查询</el-button>
         <el-button size="small" plain icon="el-icon-refresh-right" @click="resetQuery">重置</el-button>
       </div>
@@ -81,8 +78,10 @@
                     :loading="groupsLoading"
                     :loading-more="loadingMore"
                     :has-more="hasMore"
+                    :order-by="query.orderBy"
                     @select="selectGroup"
                     @check="onCheckGroup"
+                    @sort="changeSort"
                     @load-more="loadGroups()"></group-list>
 
         <group-detail class="split__detail"
@@ -124,7 +123,6 @@ import {
 } from "@/util/custom-reply";
 import {
   FILTER_MESSAGE_TYPE_OPTIONS,
-  GROUP_ORDER_OPTIONS,
   GROUP_STATUS_OPTIONS
 } from "@/util/custom-reply-group";
 import GroupList from "./components/group-list";
@@ -165,7 +163,6 @@ export default {
       messageTypeOptions: FILTER_MESSAGE_TYPE_OPTIONS,
       atBotOptions: AT_BOT_MODE_OPTIONS.map(o => ({ value: o.value, label: o.label })),
       statusOptions: GROUP_STATUS_OPTIONS,
-      orderOptions: GROUP_ORDER_OPTIONS,
       uploadTypes: [],
       groups: [],
       total: 0,
@@ -225,7 +222,7 @@ export default {
     /**
      * @param reset true 时从第一页重新查，false 时往后追加
      */
-    loadGroups({ reset = false } = {}) {
+    loadGroups({ reset = false, keepSelection = false } = {}) {
       if (this.groupsLoading || this.loadingMore) {
         return Promise.resolve();
       }
@@ -244,8 +241,8 @@ export default {
           const records = (data.data && data.data.records) || [];
           this.total = (data.data && data.data.total) || 0;
           this.groups = reset ? records : this.groups.concat(records);
-          if (reset) {
-            // 重新查询后已勾选的正则可能不在结果里，剔除掉避免误操作
+          if (reset && !keepSelection) {
+            // 筛选条件变了：已勾选的正则可能不在结果里，剔除掉避免误操作
             this.selectedRegexes = this.selectedRegexes.filter(regex =>
               this.groups.some(g => g.regex === regex));
           }
@@ -351,6 +348,17 @@ export default {
         orderBy: 'recent'
       };
       this.search();
+    },
+    /**
+     * 排序换的是这一列的先后，不是筛选条件：等价于重新查第一页，
+     * 已勾选的正则按 regex 保留（不用像其它筛选那样清空）
+     */
+    changeSort(orderBy) {
+      if (!orderBy || orderBy === this.query.orderBy) {
+        return;
+      }
+      this.query.orderBy = orderBy;
+      this.loadGroups({ reset: true, keepSelection: true });
     },
     filterStatus(status) {
       this.query.status = status;

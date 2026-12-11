@@ -322,7 +322,8 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
 
     private CustomReplyGroupQuery toGroupQuery(CustomReplyGroupQueryReq request, int pageSize, int currentPage) {
         CustomReplyGroupQuery query = new CustomReplyGroupQuery();
-        query.setRegexPattern(likePattern(request.getRegex()));
+        // 正则存的是小写，关键字也按小写匹配（SQL 里再用 LOWER 兜住老数据的大写正则）
+        query.setRegexPattern(lowerCase(likePattern(request.getRegex())));
         query.setReplyPattern(likePattern(request.getReply()));
         query.setCqType(StringUtils.trimToNull(request.getCqType()));
         query.setMessageType(StringUtils.trimToNull(request.getMessageType()));
@@ -344,6 +345,13 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
             return null;
         }
         return "%" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    }
+
+    /**
+     * 正则保存时统一小写，搜关键字也跟着小写，配合 SQL 里的 {@code LOWER(regex)} 做到大小写都搜得到
+     */
+    private static String lowerCase(String value) {
+        return value == null ? null : value.toLowerCase();
     }
 
     /**

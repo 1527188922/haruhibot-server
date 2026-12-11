@@ -87,8 +87,9 @@ public class CustomReplyHandler implements IAllMessageHandler {
         if((message.isPrivateMsg() && message.isTextMsgOnly())
                 || (message.isGroupMsg() && (message.isTextMsgOnly() || message.isTextAndAtBotMsg()))){
             List<CustomReplySqlite> replyList = null;
+            String lowerCase = message.getText(-1).trim().toLowerCase();
             for (Map.Entry<String, List<CustomReplySqlite>> item : cache.entrySet()) {
-                if (message.getText(0).trim().matches(item.getKey())) {
+                if (lowerCase.matches(item.getKey())) {
                     replyList = item.getValue();
                     break;
                 }

@@ -8,6 +8,7 @@
 
         <el-form-item label="正则表达式" prop="regex" :error="regexError">
           <el-input v-model.trim="formData.regex" maxlength="500" :disabled="regexReadonly"
+                    @blur="normalizeRegex"
                     placeholder="与消息文本完全匹配，例如：^(你好|hi)$"></el-input>
           <div class="form-tip">
             <template v-if="regexReadonly">
@@ -17,6 +18,9 @@
               整条文本要整体匹配（等价后端的 matches），想"包含关键字"请写成 .*关键字.*；
               同一个正则配多条数据时，命中后随机取一条发送。
             </template>
+          </div>
+          <div class="form-tip">
+            匹配前消息会统一转成小写，所以正则保存时也会自动转小写（大写字母永远匹配不到）。
           </div>
           <div v-if="regexMoved" class="form-tip is-warning">
             修改后会从原分组移出，归到「{{formData.regex}}」这个分组下。
@@ -179,7 +183,8 @@ export default {
       if (this.regexError) {
         return { type: 'danger', label: '正则不合法' };
       }
-      return testRegex(this.formData.regex, this.testText.trim())
+      // 和 handler 一致：消息先 trim + 转小写再 matches
+      return testRegex(this.formData.regex, this.testText.trim().toLowerCase())
         ? { type: 'success', label: '匹配，会触发' }
         : { type: 'info', label: '不匹配' };
     },
@@ -290,6 +295,15 @@ export default {
         atBotMode: row.atBotMode || 'required'
       };
     },
+    /**
+     * 正则统一小写：handler 匹配前会把消息转小写，大写字母永远命中不了，
+     * 这里在失焦时就转掉，省得保存后列表里"看起来变了"
+     */
+    normalizeRegex() {
+      if (this.formData.regex) {
+        this.formData.regex = this.formData.regex.toLowerCase();
+      }
+    },
     onCqTypeChange(value) {
       // 文本与文件字段互斥，切换时清掉另一半，避免保存时被静默丢弃
       this.previewFailed = false;
@@ -353,6 +367,8 @@ export default {
       }
     },
     submit() {
+      // 先转小写再校验，保证"校验的就是要保存的"
+      this.normalizeRegex();
       const error = this.validate();
       if (error) {
         return this.$message.error(error);
@@ -371,8 +387,8 @@ export default {
           }
           this.$message.success(message);
           this.visible = false;
-          // 把正则回传，父组件可以直接跳到这个分组（新增或改了正则时尤其有用）
-          this.$emit('saved', (this.formData.regex || '').trim());
+          // 把正则回传（已转小写），父组件可以直接跳到这个分组
+          this.$emit('saved', (this.formData.regex || '').trim().toLowerCase());
         }).catch(e => {
           this.$message.error(e.message);
         }).finally(() => {
@@ -390,7 +406,7 @@ export default {
         }
       };
       append('id', this.formData.id);
-      append('regex', (this.formData.regex || '').trim());
+      append('regex', (this.formData.regex || '').trim().toLowerCase());
       append('cqType', isText ? 'text' : this.formData.cqType);
       if (isText) {
         append('reply', this.formData.reply);

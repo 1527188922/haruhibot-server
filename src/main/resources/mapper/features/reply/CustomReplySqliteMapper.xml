@@ -13,7 +13,8 @@
     <sql id="groupFilter">
         <where>
             <if test="q.regexPattern != null">
-                AND r.regex LIKE #{q.regexPattern} ESCAPE '!'
+                <!-- 正则统一小写保存，老数据可能还是大写：两边都 LOWER 一下，关键字大小写都能搜到 -->
+                AND LOWER(r.regex) LIKE #{q.regexPattern} ESCAPE '!'
             </if>
             <if test="q.replyPattern != null">
                 AND EXISTS (SELECT 1 FROM `t_custom_reply` x

@@ -300,6 +300,29 @@ class CustomReplyControllerTest {
     }
 
     /**
+     * 正则统一小写保存：handler 匹配前会把消息转小写，大写字母永远命中不了，
+     * 所以新增/修改都要归一，同时搜索关键字大小写都能命中
+     */
+    @Test
+    void regexIsNormalizedToLowerCase() throws Exception {
+        mvc.perform(multipart("/api/customReply/add").param("regex", "^HeLLo$").param("reply", "hi"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.regex").value("^hello$"));
+
+        String id = firstIdOf("^hello$");
+        mvc.perform(multipart("/api/customReply/update")
+                        .param("id", id).param("regex", "^HeLLo$").param("reply", "改一下"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.regex").value("^hello$"));
+
+        // 关键字用大写也能搜到（SQL 里两边都 LOWER）
+        mvc.perform(post("/api/customReply/groupSearch").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"HELLO\"}"))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].regex").value("^hello$"));
+    }
+
+    /**
      * 整组修改：四项（触发范围 / @机器人 / 状态 / 指定群）都能改到全组，且碰不到回复内容与消息类型
      */
     @Test

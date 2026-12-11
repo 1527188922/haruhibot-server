@@ -1,8 +1,12 @@
 <template>
   <div class="group-list">
     <div class="group-list__head">
-      <span>共 <b>{{total}}</b> 个正则</span>
-      <span v-if="total">已加载 {{groups.length}}</span>
+      <span>共 <b>{{total}}</b> 个正则<em v-if="total > groups.length">（已加载 {{groups.length}}）</em></span>
+      <!-- 排序就近放在列表头上：改变的是这一列的先后顺序，不是筛选条件 -->
+      <el-select :value="orderBy" class="group-list__sort" size="mini" :disabled="loading"
+                 @change="v => $emit('sort', v)">
+        <el-option v-for="o in orderOptions" :key="o.value" :label="o.label" :value="o.value"></el-option>
+      </el-select>
     </div>
 
     <div class="group-list__body" v-loading="loading">
@@ -51,7 +55,7 @@
 </template>
 
 <script>
-import { groupStatusOf, groupStatusLabel } from "@/util/custom-reply-group";
+import { GROUP_ORDER_OPTIONS, groupStatusOf, groupStatusLabel } from "@/util/custom-reply-group";
 
 export default {
   name: "CustomReplyGroupList",
@@ -63,7 +67,14 @@ export default {
     selected: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false },
     loadingMore: { type: Boolean, default: false },
-    hasMore: { type: Boolean, default: false }
+    hasMore: { type: Boolean, default: false },
+    // 排序方式由父组件持有（它才负责重新请求），这里只负责展示与回传
+    orderBy: { type: String, default: 'regex' }
+  },
+  data() {
+    return {
+      orderOptions: GROUP_ORDER_OPTIONS
+    };
   },
   methods: {
     statusOf: groupStatusOf,
@@ -95,10 +106,34 @@ export default {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 12px;
+    gap: 8px;
+    padding: 6px 10px;
     font-size: 12px;
     color: #909399;
     border-bottom: 1px solid #ebeef5;
+
+    b{ color: #303133; font-weight: 500; }
+
+    em{
+      font-style: normal;
+      color: #c0c4cc;
+    }
+  }
+
+  &__sort{
+    flex-shrink: 0;
+    width: 96px;
+
+    ::v-deep .el-input__inner{
+      height: 24px;
+      line-height: 24px;
+      padding: 0 20px 0 6px;
+      font-size: 12px;
+    }
+    ::v-deep .el-input__icon{
+      line-height: 24px;
+      width: 20px;
+    }
   }
 
   &__body{

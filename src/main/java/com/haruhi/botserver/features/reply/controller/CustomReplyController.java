@@ -52,6 +52,8 @@ import java.util.stream.Collectors;
  * 与 bot 端的约定：
  * <ul>
  *     <li>{@code regex} 允许重复，同一个 regex 的多条数据 = 命中后随机取一条回复；</li>
+ *     <li>{@code regex} 保存时统一转小写：匹配前消息已经 lower-case 过（见 CustomReplyHandler#onMessage），
+ *         正则里的大写字母永远不会命中；</li>
  *     <li>{@code cq_type} 为空等价 text，{@code at_bot_mode} 为空等价 required（兼容老数据）；</li>
  *     <li>{@code deleted} 名不副实：实际是状态开关，0 启用 / 1 禁用，禁用的数据不进缓存、不参与匹配，但列表里照常展示；</li>
  *     <li>新增/修改/删除/启停后都重建一次内存缓存，保存即生效。</li>
@@ -600,6 +602,9 @@ public class CustomReplyController {
         if (regex == null) {
             return "正则表达式不能为空";
         }
+        // 匹配时消息已经统一转成小写再 matches（见 CustomReplyHandler#onMessage），
+        // 正则里的大写字母永远不会命中，所以保存时直接归一小写，避免"配了却没反应"
+        regex = regex.toLowerCase();
         if (regex.length() > MAX_REGEX_LENGTH) {
             return "正则表达式不能超过 " + MAX_REGEX_LENGTH + " 个字符";
         }

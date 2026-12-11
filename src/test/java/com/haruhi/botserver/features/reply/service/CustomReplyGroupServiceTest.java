@@ -171,6 +171,20 @@ class CustomReplyGroupServiceTest {
         assertEquals(0, service.searchGroups(request).getTotal(), "输入的 % 要当成普通字符，不能命中全部");
     }
 
+    /**
+     * 正则按小写保存，老数据里可能还有大写：关键字大小写都要搜得到
+     */
+    @Test
+    void searchRegexKeywordIsCaseInsensitive() {
+        insert("^ABC$", "老数据大写", "text", "group", "required", null, 0);
+
+        CustomReplyGroupQueryReq request = new CustomReplyGroupQueryReq();
+        request.setRegex("abc");
+
+        assertEquals(1, service.searchGroups(request).getTotal());
+        assertEquals("^ABC$", service.searchGroups(request).getRecords().get(0).getRegex());
+    }
+
     @Test
     void groupDetailReturnsAllRowsIncludingDisabled() {
         CustomReplyGroupDetail detail = service.groupDetail("^你好$");
