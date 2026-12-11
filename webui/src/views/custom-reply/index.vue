@@ -26,6 +26,11 @@
               <el-option v-for="o in filterMessageTypeOptions" :key="o.value" :label="o.label" :value="o.value"></el-option>
             </el-select>
           </el-form-item>
+          <el-form-item prop="deleted">
+            <el-select v-model="queryFormObj.deleted" class="form-input" clearable placeholder="状态">
+              <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value"></el-option>
+            </el-select>
+          </el-form-item>
         </query-form>
       </el-row>
       <el-row class="query-form-option-buts">
@@ -48,10 +53,11 @@
         <el-button @click="deleteData" type="danger" size="small" plain
                    :disabled="deleteBatchDisabled"
                    icon="el-icon-delete">删除</el-button>
-        <span class="option-tip">同一个正则配多条回复时会随机挑一条发送</span>
+        <span class="option-tip">同一个正则配多条回复时会随机挑一条发送；禁用的数据仍留在列表里，但不参与匹配</span>
       </div>
       <el-table tooltip-effect="light" :data="tableData" v-loading="tableLoading" border
                 stripe max-height="800" size="small" ref="dataTable" highlight-current-row
+                :row-class-name="rowClassName"
                 @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="50" align="center"></el-table-column>
         <el-table-column :fixed="!isMobileView" label="序号" width="45" align="center">
@@ -103,7 +109,14 @@
             <el-tag size="mini" effect="plain" :type="atBotModeTagType(row.atBotMode)">{{atBotModeLabel(row.atBotMode)}}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="ID" prop="id" width="70" align="center"></el-table-column>
+        <el-table-column label="状态" width="80" align="center">
+          <template slot-scope="{row}">
+            <!-- 0 启用 / 1 禁用：值就是库里的 deleted 列 -->
+            <el-switch :value="row.deleted" :active-value="0" :inactive-value="1"
+                       :disabled="!!row.switchLoading"
+                       @change="v => changeStatus(row, v)"></el-switch>
+          </template>
+        </el-table-column>
       </el-table>
       <div class="pagination-box">
         <el-pagination v-bind="responsivePagination(pagination)" @size-change="sizeChange" @current-change="currentChange" />
@@ -119,10 +132,12 @@ import {
   loadUploadTypes,
   search as searchApi,
   refresh as refreshApi,
-  deleteBatch
+  deleteBatch,
+  updateStatus
 } from "@/api/custom-reply";
 import {
   AT_BOT_MODE_OPTIONS,
+  STATUS_OPTIONS,
   MESSAGE_TYPE_OPTIONS,
   buildCqTypeOptions,
   cqTypeLabel,
@@ -147,6 +162,7 @@ export default {
       refreshLoading:false,
       cleanupLoading:false,
       atBotModeOptions: AT_BOT_MODE_OPTIONS,
+      statusOptions: STATUS_OPTIONS,
       // 查询区的触发范围没有"全部"选项，清空即代表不筛选
       filterMessageTypeOptions: MESSAGE_TYPE_OPTIONS.filter(o => o.value),
       // 后端下发的类型列表（含中文名与扩展名），拿不到时退回本地兜底列表
@@ -158,7 +174,8 @@ export default {
         reply:'',
         cqType:'',
         atBotMode:'',
-        messageType:''
+        messageType:'',
+        deleted:''
       },
       tableData:[],
       pagination:{
@@ -210,6 +227,34 @@ export default {
     },
     handleSelectionChange(val){
       this.multipleSelection = val
+    },
+    /**
+     * 禁用的行压暗一点，扫列表时能一眼看出哪些不生效
+     */
+    rowClassName({row}){
+      return row.deleted === 1 ? 'row-disabled' : ''
+    },
+    /**
+     * 启用/禁用：只是不参与匹配，不删数据，保存后立即重建缓存。
+     * value 是 0（启用）/ 1（禁用）
+     */
+    changeStatus(row, value){
+      const previous = row.deleted
+      // 先改本地值，开关才会跟着动（el-switch 是受控组件）
+      row.deleted = value
+      this.$set(row, 'switchLoading', true)
+      updateStatus({id: row.id, deleted: value}).then(({data:{code,message}})=>{
+        if(code !== 200){
+          row.deleted = previous
+          return this.$message.error(message)
+        }
+        this.$message.success(message)
+      }).catch(e=>{
+        row.deleted = previous
+        this.$message.error(e.message)
+      }).finally(()=>{
+        this.$set(row, 'switchLoading', false)
+      })
     },
     add(){
       this.$refs.editDialog.open(null)
@@ -296,12 +341,21 @@ export default {
     },
     selectTableData(){
       this.tableLoading = true
-      searchApi({
+      const query = {
         ...this.queryFormObj,
         currentPage:this.pagination.currentPage,
         pageSize:this.pagination.pageSize
-      }).then(({data:{data}})=>{
-        this.tableData = data.records || []
+      }
+      // 状态下拉清空后是空串，后端是 Integer，空串不传
+      if(query.deleted === '' || query.deleted === null || query.deleted === undefined){
+        delete query.deleted
+      }
+      searchApi(query).then(({data:{data}})=>{
+        // deleted 统一成 0/1（0 启用 / 1 禁用）：取值异常时按启用处理，保证开关不会卡在半截状态
+        this.tableData = (data.records || []).map(row => ({
+          ...row,
+          deleted: row.deleted === 1 ? 1 : 0
+        }))
         this.pagination.total = data.total
         // 数据重新拉取后旧的选中行已经失效，避免"删除"按钮停留在可用状态
         this.$refs.dataTable.clearSelection()
@@ -354,6 +408,13 @@ export default {
   }
   .el-tag + .el-tag{
     margin-left: 4px;
+  }
+  ::v-deep .el-table__body tr.row-disabled > td{
+    background-color: #fafbfc;
+    color: #a8abb2;
+  }
+  ::v-deep .el-table__body tr.row-disabled .regex-text{
+    color: #a8abb2;
   }
 }
 </style>

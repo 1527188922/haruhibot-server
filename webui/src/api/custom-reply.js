@@ -34,6 +34,18 @@ export const deleteBatch = (data) => request({
     data
 });
 
+/**
+ * 启用/禁用：{id, deleted}，deleted=0 启用、1 禁用。
+ * 字段名沿用库里的 deleted，实际作用是状态开关：禁用只是不参与匹配，记录仍在列表里；
+ * 要真删走 deleteBatch。
+ */
+export const updateStatus = (data) => request({
+    url: baseUrl + '/customReply/updateStatus',
+    method: 'post',
+    timeout: 60 * 1000,
+    data
+});
+
 export const refresh = () => request({
     url: baseUrl + '/customReply/refresh',
     method: 'post',

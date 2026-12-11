@@ -48,10 +48,11 @@ import java.util.stream.Collectors;
  * <ul>
  *     <li>{@code regex} 允许重复，同一个 regex 的多条数据 = 命中后随机取一条回复；</li>
  *     <li>{@code cq_type} 为空等价 text，{@code at_bot_mode} 为空等价 required（兼容老数据）；</li>
- *     <li>新增/修改/删除后都重建一次内存缓存，保存即生效。</li>
+ *     <li>{@code deleted} 名不副实：实际是状态开关，0 启用 / 1 禁用，禁用的数据不进缓存、不参与匹配，但列表里照常展示；</li>
+ *     <li>新增/修改/删除/启停后都重建一次内存缓存，保存即生效。</li>
  * </ul>
  * 新增/修改是 {@code multipart/form-data}：除 {@code file} 外都是普通表单字段，
- * 媒体类型的文件上传后落盘到程序目录的 {@code customReply/<类型>/}，库里只存相对路径。
+ * 媒体类型的文件上传后落盘到程序目录的 {@code customReply/}，库里只存相对路径。
  */
 @Slf4j
 @RestController
@@ -153,6 +154,36 @@ public class CustomReplyController {
     }
 
     /**
+     * 启用 / 禁用（状态开关）
+     * <p>
+     * 请求体：{@code {"id":1,"deleted":0}}，deleted=0 启用、1 禁用（字段名沿用历史列，
+     * 语义已改成启用开关）。禁用只是不参与 bot 匹配，数据仍留在列表里；
+     * 只是临时停用用这个接口，彻底不要了走 deleteBatch。
+     */
+    @PostMapping("/updateStatus")
+    public HttpResp updateStatus(@RequestBody CustomReplySqlite request) {
+        if (request.getId() == null) {
+            return HttpResp.fail("缺少参数：id", null);
+        }
+        Integer deleted = request.getDeleted();
+        if (deleted == null || (deleted != 0 && deleted != 1)) {
+            return HttpResp.fail("状态只能是 0（启用）或 1（禁用）", null);
+        }
+        try {
+            boolean updated = customReplySqliteService.update(new LambdaUpdateWrapper<CustomReplySqlite>()
+                    .eq(CustomReplySqlite::getId, request.getId())
+                    .set(CustomReplySqlite::getDeleted, deleted));
+            if (!updated) {
+                return HttpResp.fail("该自定义回复不存在，请刷新列表", null);
+            }
+        } catch (Exception e) {
+            log.error("[webui][/customReply]切换启用状态异常：{}", request.getId(), e);
+            return HttpResp.fail("切换异常：" + e.getMessage(), null);
+        }
+        return HttpResp.success(withCacheTip(deleted == 0 ? "启用成功" : "禁用成功"), null);
+    }
+
+    /**
      * 清理没有被任何记录引用的文件
      * <p>
      * 换文件/删记录都不会自动删盘上的文件（同一个文件可能被"复制新增"出来的多条记录共用），
@@ -232,6 +263,7 @@ public class CustomReplyController {
         if (error != null) {
             return HttpResp.fail(error, null);
         }
+        // 新增默认启用（deleted=0）；修改不动状态，避免"编辑一条禁用数据反而把它打开了"
         entity.setDeleted(0);
 
         try {
@@ -246,11 +278,10 @@ public class CustomReplyController {
                         .set(CustomReplySqlite::getUrl, entity.getUrl())
                         .set(CustomReplySqlite::getGroupIds, entity.getGroupIds())
                         .set(CustomReplySqlite::getMessageType, entity.getMessageType())
-                        .set(CustomReplySqlite::getAtBotMode, entity.getAtBotMode())
-                        .set(CustomReplySqlite::getDeleted, 0);
+                        .set(CustomReplySqlite::getAtBotMode, entity.getAtBotMode());
                 if (!customReplySqliteService.update(updateWrapper)) {
                     fileStore.deleteQuietly(storedRelativePath);
-                    return HttpResp.fail("该自定义回复已被删除，请刷新列表", null);
+                    return HttpResp.fail("该自定义回复不存在，请刷新列表", null);
                 }
             } else {
                 customReplySqliteService.save(entity);

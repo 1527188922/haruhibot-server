@@ -28,8 +28,9 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
 
     @Override
     public void loadToCache() {
+        // 只加载启用中的（deleted=0）：禁用的留在库里供管理端维护，但不参与匹配
         List<CustomReplySqlite> all = this.list(new LambdaQueryWrapper<CustomReplySqlite>()
-                .eq(CustomReplySqlite::getDeleted,0));
+                .eq(CustomReplySqlite::getDeleted, 0));
         if(CollectionUtils.isEmpty(all)){
             // 覆盖式重建：数据被删空时缓存也要跟着空，否则会按老数据继续回复
             CustomReplyHandler.clearCache();
@@ -49,8 +50,9 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
 
     @Override
     public IPage<CustomReplySqlite> search(CustomReplyQueryReq request) {
+        // 列表不做状态过滤：禁用的数据也要看得见，才能在页面上改回启用
         LambdaQueryWrapper<CustomReplySqlite> queryWrapper = new LambdaQueryWrapper<CustomReplySqlite>()
-                .eq(CustomReplySqlite::getDeleted, 0)
+                .eq(request.getDeleted() != null, CustomReplySqlite::getDeleted, request.getDeleted())
                 .like(StringUtils.isNotBlank(request.getRegex()), CustomReplySqlite::getRegex, request.getRegex())
                 .like(StringUtils.isNotBlank(request.getReply()), CustomReplySqlite::getReply, request.getReply())
                 .eq(StringUtils.isNotBlank(request.getMessageType()), CustomReplySqlite::getMessageType, request.getMessageType());
@@ -88,9 +90,9 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
 
     @Override
     public List<String> listAllRelativePaths() {
+        // 禁用的记录同样占着文件，清理孤儿文件时要把它们算作"被引用"
         QueryWrapper<CustomReplySqlite> queryWrapper = new QueryWrapper<CustomReplySqlite>()
                 .select("relative_path")
-                .eq("deleted", 0)
                 .isNotNull("relative_path");
         return this.list(queryWrapper).stream()
                 .map(CustomReplySqlite::getRelativePath)
@@ -100,8 +102,10 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
     }
 
     /**
-     * 补齐每条数据所属分组的条数，列表上用来说明"这一组有几条随机回复"
-     */    private void fillGroupCount(List<CustomReplySqlite> records) {
+     * 补齐每条数据所属分组的条数，列表上用来说明"这一组有几条随机回复"。
+     * 只统计启用中的数据：禁用的不会被抽到，算进去会误导
+     */
+    private void fillGroupCount(List<CustomReplySqlite> records) {
         if (CollectionUtils.isEmpty(records)) {
             return;
         }
@@ -128,7 +132,8 @@ public class CustomReplySqliteServiceImpl extends ServiceImpl<CustomReplySqliteM
             }
         }
         for (CustomReplySqlite record : records) {
-            record.setGroupCount(countMap.getOrDefault(record.getRegex(), 1));
+            // 整组都被禁用时是 0，前端不显示"随机 N 条"
+            record.setGroupCount(countMap.getOrDefault(record.getRegex(), 0));
         }
     }
 }

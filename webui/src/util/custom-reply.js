@@ -77,6 +77,16 @@ export const MESSAGE_TYPE_OPTIONS = [
   {value: 'private', label: '仅私聊'}
 ]
 
+/**
+ * 状态开关：0 启用 / 1 禁用。
+ * 取值就是库里的 deleted 列（字段名是历史遗留，实际作用已经改成启用开关）：
+ * 禁用的数据只是不参与匹配，仍在列表里，随时可以改回启用。
+ */
+export const STATUS_OPTIONS = [
+  {value: 0, label: '启用'},
+  {value: 1, label: '禁用'}
+]
+
 /** 表格里 tag 的颜色 */
 const CQ_TYPE_TAG_TYPES = {
   text: '',

@@ -101,6 +101,7 @@ class CustomReplyControllerTest {
                 // cq_type 为空按 text，at_bot_mode 为空按 required
                 .andExpect(jsonPath("$.data.cqType").value("text"))
                 .andExpect(jsonPath("$.data.atBotMode").value("required"))
+                // 新增默认启用
                 .andExpect(jsonPath("$.data.deleted").value(0));
     }
 
@@ -165,6 +166,45 @@ class CustomReplyControllerTest {
                 .andExpect(jsonPath("$.data.records[0].reply").value("现在是文本"))
                 .andExpect(jsonPath("$.data.records[0].relativePath").value(nullValue()))
                 .andExpect(jsonPath("$.data.records[0].url").value(nullValue()));
+    }
+
+    /**
+     * 启用/禁用（deleted 复用为状态开关，0 启用 / 1 禁用）：
+     * 记录本身还在，只是不参与匹配；编辑一条禁用的记录也不能把它顺手改回启用
+     */
+    @Test
+    void toggleStatusKeepsRowAndSurvivesUpdate() throws Exception {
+        mvc.perform(multipart("/api/customReply/add").param("regex", "^停用$").param("reply", "x"))
+                .andExpect(jsonPath("$.data.deleted").value(0));
+
+        String id = firstIdOf("^停用$");
+
+        mvc.perform(post("/api/customReply/updateStatus")
+                        .contentType("application/json;charset=UTF-8")
+                        .content("{\"id\":" + id + ",\"deleted\":1}"))
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message", containsString("禁用成功")));
+
+        mvc.perform(post("/api/customReply/search").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"^停用$\",\"currentPage\":1,\"pageSize\":10}"))
+                .andExpect(jsonPath("$.data.records[0].deleted").value(1))
+                .andExpect(jsonPath("$.data.records[0].groupCount").value(0));
+
+        mvc.perform(multipart("/api/customReply/update")
+                        .param("id", id).param("regex", "^停用$").param("reply", "改个内容"))
+                .andExpect(jsonPath("$.code").value(200));
+
+        mvc.perform(post("/api/customReply/search").contentType("application/json;charset=UTF-8")
+                        .content("{\"regex\":\"^停用$\",\"currentPage\":1,\"pageSize\":10}"))
+                .andExpect(jsonPath("$.data.records[0].reply").value("改个内容"))
+                .andExpect(jsonPath("$.data.records[0].deleted").value(1));
+
+        // 取值只能是 0/1
+        mvc.perform(post("/api/customReply/updateStatus")
+                        .contentType("application/json;charset=UTF-8")
+                        .content("{\"id\":" + id + ",\"deleted\":2}"))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message", containsString("状态只能是")));
     }
 
     /**

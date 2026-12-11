@@ -23,6 +23,13 @@ public class CustomReplySqlite {
     private Long id;
     private String regex;
     private String reply;
+    /**
+     * 状态开关：0 启用 / 1 禁用，默认 0（启用）
+     * <p>
+     * 字段名是历史遗留（原来表示"已删除"），实际作用已改成启用开关：
+     * 1 只是不参与 bot 匹配（不进内存缓存），数据仍然留在管理端列表里，随时可以改回 0 重新启用。
+     * 真正不要了的记录走 deleteBatch 从库里删掉。
+     */
     private Integer deleted;
 
     /**

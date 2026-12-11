@@ -23,4 +23,10 @@ public class CustomReplyQueryReq extends PageReq {
      * 触发范围：group / private，为空表示不筛选
      */
     private String messageType;
+
+    /**
+     * 状态：0 启用 / 1 禁用，为空表示不筛选（启用禁用的都返回）。
+     * 字段名沿用库里的 deleted，语义已改成启用开关
+     */
+    private Integer deleted;
 }

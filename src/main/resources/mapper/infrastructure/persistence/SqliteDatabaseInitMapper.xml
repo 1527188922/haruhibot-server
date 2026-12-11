@@ -86,7 +86,9 @@
             `reply` TEXT NOT NULL
         );
     </update>
-    <!-- is_text 已废弃：代码不再读写，消息类型统一看 cq_type -->
+    <!-- 自定义回复
+         deleted：名不副实的历史列，实际是状态开关 —— 0 启用 / 1 禁用（禁用只是不参与匹配，数据仍在列表里）
+         is_text：已废弃，消息类型统一看 cq_type -->
     <update id="createCustomReply">
         CREATE TABLE IF NOT EXISTS `${tableName}` (
             `id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,

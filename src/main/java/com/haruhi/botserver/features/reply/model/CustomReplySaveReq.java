@@ -5,8 +5,9 @@ import lombok.Data;
 /**
  * 自定义回复新增/修改的表单参数
  * <p>
- * 与 {@code CustomReplySqlite} 的区别：不含 {@code deleted} / {@code groupCount} 这些不让前端改的字段，
- * 文件通过 multipart 的 {@code file} 单独传，不放在这里。
+ * 与 {@code CustomReplySqlite} 的区别：不含 {@code deleted} / {@code groupCount} ——
+ * 状态（启用/禁用）由列表上的开关单独走 {@code /customReply/updateStatus} 切换，
+ * {@code groupCount} 是查询时算出来的；文件通过 multipart 的 {@code file} 单独传，不放在这里。
  */
 @Data
 public class CustomReplySaveReq {
