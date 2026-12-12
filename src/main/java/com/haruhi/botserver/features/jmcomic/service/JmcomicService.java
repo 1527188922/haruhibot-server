@@ -30,6 +30,7 @@ import com.haruhi.botserver.features.jmcomic.model.JmTaskAction;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskInfo;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskSnapshot;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskStatusEnum;
+import com.haruhi.botserver.features.jmcomic.util.JmFailMessages;
 import com.haruhi.botserver.features.jmcomic.util.JmImageCipherUtil;
 import com.haruhi.botserver.features.jmcomic.util.JmLineCatalog;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
@@ -238,6 +239,42 @@ public class JmcomicService {
         return false;
     }
 
+    /**
+     * 解析JM接口的JSON响应，非JSON（网关错误页、上游数据库故障提示等）统一折叠成简短提示。
+     * <p>
+     * 原文（可能是一整页HTML）只写日志，异常信息里只带 {@link JmFailMessages} 加工过的一句话，
+     * 避免它被层层拼接到QQ消息/管理端提示里。
+     *
+     * @param body    响应原文
+     * @param apiName 接口名，仅用于日志
+     * @return 解析后的JSON
+     */
+    private static JSONObject parseJmBody(String body, String apiName) {
+        String abnormal = JmFailMessages.abnormalBody(body);
+        if (abnormal != null) {
+            log.error("JM {}接口返回异常内容 body:{}", apiName, body);
+            throw new IllegalStateException(abnormal);
+        }
+        try {
+            return JSONObject.parseObject(body);
+        } catch (Exception e) {
+            log.error(StrFormatter.format("JM {}接口响应解析异常 body:{}", apiName, body), e);
+            throw new IllegalStateException(JmFailMessages.parseFail(body), e);
+        }
+    }
+
+    /**
+     * 取响应里的加密data字段并校验，为空时给出简短提示
+     */
+    private static String requireData(JSONObject jsonObject, String apiName) {
+        String encryptedData = jsonObject.getString("data");
+        if (StringUtils.isBlank(encryptedData)) {
+            log.error("JM {}接口响应 data字段为空", apiName);
+            throw new IllegalStateException("JM服务器返回数据为空，请稍后重试");
+        }
+        return encryptedData;
+    }
+
 
     public UserProfile login(String username, String password) throws Exception {
         return login(username, password, JmApiLanguage.DEFAULT);
@@ -266,8 +303,8 @@ public class JmcomicService {
                 .addHeaders(headerParam.toSingleValueMap())
                 .timeout(10000);
         try (HttpResponse httpResponse = httpRequest.execute()){
-            JSONObject jsonObject = JSONObject.parseObject(httpResponse.body());
-            String data = decryptData(ts, jsonObject.getString("data"));
+            JSONObject jsonObject = parseJmBody(httpResponse.body(), "/login");
+            String data = decryptData(ts, requireData(jsonObject, "/login"));
             return JSONObject.parseObject(data, UserProfile.class);
         }
     }
@@ -392,7 +429,7 @@ public class JmcomicService {
             return operation.execute();
         } catch (Exception e) {
             log.error("JM漫画操作异常 aid:{} action:{}", aid, actionName, e);
-            return BaseResp.fail(actionName + "异常：" + e.getMessage());
+            return BaseResp.fail(actionName + "异常：" + JmFailMessages.abbreviate(e.getMessage(), "请稍后重试"));
         }
     }
 
@@ -1128,8 +1165,9 @@ public class JmcomicService {
 //                        System.gc();
                 }catch (Exception e) {
                     DbLog.error(BusinessModuleEnum.JMCOMIC,
-                            "下载章节异常 Album:{}\nChapter:{}",JSONObject.toJSONString(album), JSONObject.toJSONString(series), e);
-                    return BaseResp.fail(StrFormatter.format("下载章节异常：{} \n{}",series.getTitle(),e.getMessage()));
+                            "下载章节异常 AlbumId:{}\nChapter:{}",aid, series.getId(), e);
+                    return BaseResp.fail(StrFormatter.format("下载章节异常：{} \n{}", series.getTitle(),
+                            JmFailMessages.abbreviate(e.getMessage(), "请稍后重试")));
                 }
             }
         }
@@ -1534,22 +1572,8 @@ public class JmcomicService {
             // 网络超时按 jm.request.album.retry 重试；ts 不变，重试拿到的响应仍能正常解密
             String body = withTimeoutRetry(Configs.getInt(ConfigKey.JM_REQUEST_ALBUM_RETRY, 0),
                     () -> executeGet(s, headerParam, false));
-            if (StringUtils.isBlank(body)) {
-                log.error("请求/album响应空");
-                return BaseResp.fail("请求/album响应空");
-            }
-            String encryptedData = null;
-            try {
-                JSONObject jsonObject = JSONObject.parseObject(body);
-                encryptedData = jsonObject.getString("data");
-                if (StringUtils.isBlank(encryptedData)) {
-                    log.error("请求/album data字段为空");
-                    return BaseResp.fail("请求/album data字段为空");
-                }
-            } catch (Exception e) {
-                log.error(StrFormatter.format("解析响应结果异常 body:{}", body), e);
-                return BaseResp.fail("解析响应结果异常：" + e.getMessage());
-            }
+            JSONObject jsonObject = parseJmBody(body, "/album");
+            String encryptedData = requireData(jsonObject, "/album");
 
             if (Objects.equals("[]", encryptedData)) {
                 return BaseResp.fail("未搜索到：JM" + aid);
@@ -1567,9 +1591,12 @@ public class JmcomicService {
                 reporter.albumName(album.getName());
             }
             return BaseResp.success(album);
+        } catch (IllegalStateException e) {
+            // JM接口返回异常（网关错误页/上游故障/响应格式变化），提示在 parseJmBody 里已加工成短句
+            return BaseResp.fail(e.getMessage());
         } catch (Exception e) {
             log.error("请求/album异常",e);
-            return BaseResp.fail("请求/album异常"+e.getMessage());
+            return BaseResp.fail("请求本子详情失败：" + JmFailMessages.abbreviate(e.getMessage(), "请稍后重试"));
         }
     }
 
@@ -1615,8 +1642,8 @@ public class JmcomicService {
         // 网络超时按 jm.request.search.retry 重试
         String body = withTimeoutRetry(Configs.getInt(ConfigKey.JM_REQUEST_SEARCH_RETRY, 0),
                 () -> executeGet(s, headerParam, true));
-        JSONObject jsonObject = JSONObject.parseObject(body);
-        String data = decryptData(ts, jsonObject.getString("data"));
+        JSONObject jsonObject = parseJmBody(body, "/search");
+        String data = decryptData(ts, requireData(jsonObject, "/search"));
         return JSONObject.parseObject(data, SearchResp.class);
     }
 
@@ -1785,8 +1812,8 @@ public class JmcomicService {
         // 网络超时按 jm.request.chapter.retry 重试；下载任务重试时也是从这里继续请求章节
         String body = withTimeoutRetry(Configs.getInt(ConfigKey.JM_REQUEST_CHAPTER_RETRY, 0),
                 () -> executeGet(s, headerParam, false));
-        JSONObject jsonObject = JSONObject.parseObject(body);
-        String data = decryptData(ts, jsonObject.getString("data"));
+        JSONObject jsonObject = parseJmBody(body, "/chapter");
+        String data = decryptData(ts, requireData(jsonObject, "/chapter"));
         return JSONObject.parseObject(data, Chapter.class);
     }
 

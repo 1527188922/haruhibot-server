@@ -4,6 +4,7 @@ import com.haruhi.botserver.features.jmcomic.model.JmTaskAction;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskInfo;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskSnapshot;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskStatusEnum;
+import com.haruhi.botserver.features.jmcomic.util.JmFailMessages;
 import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
 import lombok.extern.slf4j.Slf4j;
@@ -185,7 +186,8 @@ public class JmTaskQueue {
             result = body.run();
         } catch (Throwable t) {
             log.error("JM任务执行异常 aid:{} action:{}", aid, action.getActionName(), t);
-            result = TaskResult.fail(action.getActionName() + "异常：" + t.getMessage());
+            result = TaskResult.fail(action.getActionName() + "异常："
+                    + JmFailMessages.abbreviate(t.getMessage(), "请稍后重试"));
         } finally {
             JmTaskContext.clear();
         }
@@ -344,7 +346,8 @@ public class JmTaskQueue {
                 // 队列任务由常驻线程执行，按入队时保存的事件恢复日志上下文
                 result = EventContext.callWith(task.sourceEvent, task.body::run);
             } catch (Throwable t) {
-                result = TaskResult.fail(task.action.getActionName() + "异常：" + t.getMessage());
+                result = TaskResult.fail(task.action.getActionName() + "异常："
+                        + JmFailMessages.abbreviate(t.getMessage(), "请稍后重试"));
                 // 异常日志同样带上任务的事件上下文
                 try (EventContext.Scope ignored = EventContext.open(task.sourceEvent)) {
                     log.error("JM任务执行异常 aid:{} action:{}", task.aid, task.action.getActionName(), t);

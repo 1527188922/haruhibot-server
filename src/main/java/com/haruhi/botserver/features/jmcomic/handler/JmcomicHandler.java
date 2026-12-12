@@ -24,6 +24,7 @@ import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.features.jmcomic.service.JmcomicService;
+import com.haruhi.botserver.features.jmcomic.util.JmFailMessages;
 import com.haruhi.botserver.shared.util.*;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.infrastructure.image.HtmlToImageUtils;
@@ -130,8 +131,10 @@ public class JmcomicHandler implements IAllMessageHandler {
 //                        MessageHolder.instanceText(resp.getMsg()));
             }
         } catch (Exception e) {
+            // 异常信息可能是整页HTML/上游故障原文，这里统一截断成一句话，原文只进日志
             bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),
-                    MessageHolder.instanceText(MessageFormat.format("下载【JM{0}】异常"+e.getMessage(), finalAid)));
+                    MessageHolder.instanceText(StrFormatter.format("下载【JM{}】异常：{}",
+                            finalAid, JmFailMessages.abbreviate(e.getMessage(), "请稍后重试"))));
             log.error("处理本子下载命令异常 【{}】",finalAid,e);
         }
     }

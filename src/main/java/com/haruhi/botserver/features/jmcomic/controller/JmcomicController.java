@@ -9,6 +9,7 @@ import com.haruhi.botserver.features.jmcomic.client.model.Chapter;
 import com.haruhi.botserver.features.jmcomic.service.JmLineProbeService;
 import com.haruhi.botserver.features.jmcomic.service.JmcomicService;
 import com.haruhi.botserver.features.jmcomic.service.JmcomicSqliteService;
+import com.haruhi.botserver.features.jmcomic.util.JmFailMessages;
 import com.haruhi.botserver.features.jmcomic.util.JmLineCatalog;
 import com.haruhi.botserver.shared.model.HttpResp;
 import com.haruhi.botserver.features.jmcomic.model.JmAlbumCollectReq;
@@ -138,10 +139,11 @@ public class JmcomicController {
         try {
             return HttpResp.success(jmcomicService.onlineSearch(request));
         } catch (IllegalArgumentException | IllegalStateException e) {
+            // JM接口异常（网关错误页、上游数据库故障、响应格式变化）已经加工成简短提示，直接下发
             return HttpResp.fail(e.getMessage(), null);
         } catch (Exception e) {
             log.error("JM在线搜索异常", e);
-            return HttpResp.fail("JM在线搜索异常：" + e.getMessage(), null);
+            return HttpResp.fail("JM在线搜索异常：" + JmFailMessages.abbreviate(e.getMessage(), "请稍后重试"), null);
         }
     }
 
@@ -379,8 +381,11 @@ public class JmcomicController {
             Chapter chapter = jmcomicService.requestChapter(String.valueOf(request.getChapterId()));
             jmcomicSqliteService.saveOrUpdateChapterImages(request.getAlbumId(), chapter);
             return HttpResp.success("拉取完成", null);
+        } catch (IllegalStateException e) {
+            return HttpResp.fail(e.getMessage(), null);
         } catch (Exception e) {
-            return HttpResp.fail("拉取章节异常：" + e.getMessage(), null);
+            log.error("拉取章节异常", e);
+            return HttpResp.fail("拉取章节异常：" + JmFailMessages.abbreviate(e.getMessage(), "请稍后重试"), null);
         }
     }
 
