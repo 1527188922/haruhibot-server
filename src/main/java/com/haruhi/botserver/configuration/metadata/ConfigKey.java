@@ -103,6 +103,32 @@ public enum ConfigKey {
     WS_MAX_CONNECTIONS(ConfigFile.WEBSOCKET, "bot.ws.max_connections", ConfigType.INT, "5", true,
             "机器人Websocket服务最大连接数，小于0无限制，0表示禁止连接（改成0不会断开已有连接）", 20, "最大连接数"),
 
+    // ============================ 企业微信 ============================
+    WECOM_CORP_ID(ConfigFile.WECOM, "wecom.corp-id", ConfigType.STRING, "", true,
+            "企业ID，企业微信管理后台-我的企业-企业信息-最底部，形如 wwxxxxxxxx", 10, "企业ID"),
+    WECOM_AGENT_ID(ConfigFile.WECOM, "wecom.agent-id", ConfigType.STRING, "", true,
+            "自建应用的AgentId，纯数字，企业微信管理后台-应用管理-自建-应用详情页顶部", 20, "应用AgentId"),
+    WECOM_SECRET(ConfigFile.WECOM, "wecom.secret", ConfigType.SECRET, "", true,
+            "自建应用的Secret，用于换取access_token，泄露等于别人能以该应用身份发消息", 30, "应用Secret"),
+    WECOM_CALLBACK_ENABLED(ConfigFile.WECOM, "wecom.callback.enabled", ConfigType.BOOL, "false", true,
+            "是否启用接收消息回调端点。企业未认证时，需先配置公网IP形式的回调URL通过验证，才能配置企业可信IP", 40,
+            "启用接收消息回调"),
+    WECOM_CALLBACK_TOKEN(ConfigFile.WECOM, "wecom.callback.token", ConfigType.SECRET, "", true,
+            "接收消息回调的Token，自定义任意字符串，需与企业微信后台-应用-接收消息中填写的Token一致", 50,
+            "回调Token"),
+    WECOM_CALLBACK_AES_KEY(ConfigFile.WECOM, "wecom.callback.aes-key", ConfigType.SECRET, "", true,
+            "接收消息回调的EncodingAESKey，43位，需与企业微信后台-应用-接收消息中填写的值一致", 60,
+            "回调EncodingAESKey"),
+    WECOM_PUSH_ENABLED(ConfigFile.WECOM, "wecom.push.enabled", ConfigType.BOOL, "false", true,
+            "是否启用企业微信应用消息推送（掉线通知使用），需先配置企业ID、AgentId、Secret并配好企业可信IP", 70,
+            "启用应用消息推送"),
+    WECOM_PUSH_TO(ConfigFile.WECOM, "wecom.push.to", ConfigType.STRING, "@all", true,
+            "应用消息接收人，填通讯录中的账号(UserID)，多人用|分隔；@all表示应用可见范围内所有人", 80,
+            "消息接收人"),
+    WECOM_PUSH_MSGTYPE(ConfigFile.WECOM, "wecom.push.msgtype", ConfigType.STRING, "text", true,
+            "应用消息类型：text 或 markdown。微信插件（普通微信）不支持 markdown，会显示「暂不支持此消息类型」，"
+                    + "需要普通微信接收时必须用 text", 90, "消息类型"),
+
     // ============================ 识图 ============================
     SEARCH_IMG_SAUCENAO_BASEURL(ConfigFile.SEARCH_IMG, "searchimg.saucenao.baseurl", ConfigType.STRING,
             "https://saucenao.com/search.php", true,

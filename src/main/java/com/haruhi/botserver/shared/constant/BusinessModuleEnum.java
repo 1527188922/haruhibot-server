@@ -25,6 +25,7 @@ public enum BusinessModuleEnum {
     AI_CHAT("AI聊天"),
     HTML_TO_IMAGE("HTML转图片"),
     EXPRESS("快递查询"),
+    WECOM("企业微信"),
     ;
 
     private final String name;
