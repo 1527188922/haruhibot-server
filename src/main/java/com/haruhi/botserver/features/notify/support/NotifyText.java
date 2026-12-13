@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter;
 /**
  * 推送文案的公共片段：时间与服务标识
  * <p>
- * 告警类消息最怕「半夜收到一条，但不知道是哪台机器」，
+ * 推送消息最怕「半夜收到一条，但不知道是哪台机器」，
  * 所以每条推送都带上时间与服务器名，单独抽出来避免各处写法不一致。
  */
 public final class NotifyText {

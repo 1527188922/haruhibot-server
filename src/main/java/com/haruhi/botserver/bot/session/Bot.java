@@ -106,6 +106,17 @@ public class Bot implements Closeable {
         return session != null ? session.getId() : null;
     }
 
+    /**
+     * 会话是否还开着
+     * <p>
+     * 与 {@link #isOnline()} 不是一回事：QQ 已登录不代表链接还在，
+     * 主动发送前需要确认连接没断，否则消息写进已关闭的会话只会抛异常。
+     */
+    public boolean isSessionOpen(){
+        WebSocketSession current = this.session;
+        return current != null && current.isOpen();
+    }
+
     public String getBotName(){
         if (selfInfo != null) {
             return StringUtils.isNotBlank(selfInfo.getNickname()) ? selfInfo.getNickname() : SysConstants.DEFAULT_NAME;
