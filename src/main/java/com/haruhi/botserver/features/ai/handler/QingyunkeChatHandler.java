@@ -54,7 +54,7 @@ public class QingyunkeChatHandler implements IAllMessageHandler, IDebounceable<M
 
     @Override
     public DebounceParam debounceParam(Message event) {
-        if (event == null || event.getUserId() == null) {
+        if (event == null || event.getUserId() == null || (event.isGroupMsg() && !event.isTextAndAtBotMsg())) {
             return null;
         }
         // 群消息：群号:用户号:机器人号
