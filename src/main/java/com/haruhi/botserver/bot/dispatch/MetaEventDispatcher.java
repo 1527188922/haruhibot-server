@@ -2,7 +2,7 @@ package com.haruhi.botserver.bot.dispatch;
 
 import com.haruhi.botserver.bot.handler.IMetaEventHandler;
 import com.haruhi.botserver.bot.session.Bot;
-import com.haruhi.botserver.features.alert.service.BotEventNotifier;
+import com.haruhi.botserver.features.notify.service.BotEventNotifier;
 import com.haruhi.botserver.features.contacts.service.FriendSqliteService;
 import com.haruhi.botserver.features.contacts.service.GroupInfoSqliteService;
 import com.haruhi.botserver.integration.onebot.model.MetaEventEnum;

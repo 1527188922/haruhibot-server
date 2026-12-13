@@ -93,10 +93,12 @@ class WeComCallbackControllerTest {
     void 配置缺失时返回500() throws Exception {
         writeConfig(true);
         Configs.reloadAll();
-        // 清空 aes-key 模拟配置遗漏
-        Path file = baseDir.resolve("config").resolve("alert.properties");
-        Files.writeString(file, "wecom.callback.enabled=true\nwecom.callback.token="
-                + WeComTestVectors.TOKEN + "\n", StandardCharsets.UTF_8);
+        // 清空 aes-key 模拟配置遗漏。必须显式写成空值：classpath 里的模板会作为兜底，
+        // 文件里不出现该键的话会沿用模板值，测不到「配置缺失」这条分支
+        Path file = baseDir.resolve("config").resolve("notify.properties");
+        Files.writeString(file, "wecom.corp-id=" + WeComTestVectors.CORP_ID
+                + "\nwecom.callback.enabled=true\nwecom.callback.token=" + WeComTestVectors.TOKEN
+                + "\nwecom.callback.aes-key=\n", StandardCharsets.UTF_8);
         Configs.reloadAll();
 
         String echostr = WeComTestVectors.encrypt(WeComTestVectors.AES_KEY, WeComTestVectors.CORP_ID, "abc");
@@ -120,6 +122,6 @@ class WeComCallbackControllerTest {
         lines.add("wecom.callback.enabled=" + enabled);
         lines.add("wecom.callback.token=" + WeComTestVectors.TOKEN);
         lines.add("wecom.callback.aes-key=" + WeComTestVectors.AES_KEY);
-        Files.write(baseDir.resolve("config").resolve("alert.properties"), lines, StandardCharsets.UTF_8);
+        Files.write(baseDir.resolve("config").resolve("notify.properties"), lines, StandardCharsets.UTF_8);
     }
 }

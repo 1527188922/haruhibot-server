@@ -1,4 +1,4 @@
-package com.haruhi.botserver.features.alert.service;
+package com.haruhi.botserver.features.notify.service;
 
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
@@ -14,9 +14,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 /**
- * bot 连接事件通知
+ * bot 连接事件的消息推送
  * <p>
- * 只在事件发生时发一条消息，不做状态机、不做延迟确认、不做心跳检测：
+ * 只负责把事件拼成给人看的文案，发送交给 {@link NotificationService}。事件发生即推一条，
+ * 不做状态机、不做延迟确认、不做心跳检测：
  * <ul>
  *     <li>{@link #wsConnected} NapCat 的 websocket 连上来</li>
  *     <li>{@link #botOnline} 收到生命周期 connect/enable，QQ 登录成功</li>
@@ -37,13 +38,13 @@ public class BotEventNotifier {
 
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final AlertNotifier alertNotifier;
+    private final NotificationService notificationService;
 
     /**
      * NapCat 的 websocket 连上来了，此时还没收到 QQ 登录成功的事件
      */
     public void wsConnected(String sessionId) {
-        send(TITLE_CONNECTED, "状态：WebSocket 已连接",
+        push(TITLE_CONNECTED, "状态：WebSocket 已连接",
                 "会话：" + shortSession(sessionId));
     }
 
@@ -51,7 +52,7 @@ public class BotEventNotifier {
      * QQ 登录成功（生命周期 connect/enable）
      */
     public void botOnline(Long botId) {
-        send(TITLE_ONLINE, "QQ：" + botId, "状态：登录成功");
+        push(TITLE_ONLINE, "QQ：" + botId, "状态：登录成功");
     }
 
     /**
@@ -62,7 +63,7 @@ public class BotEventNotifier {
      * @param reason    断开原因
      */
     public void wsClosed(Long botId, String sessionId, String reason) {
-        send(TITLE_OFFLINE,
+        push(TITLE_OFFLINE,
                 botId == null ? "QQ：未知（连接未上报登录事件）" : "QQ：" + botId,
                 "原因：" + reason,
                 "会话：" + shortSession(sessionId));
@@ -72,14 +73,14 @@ public class BotEventNotifier {
      * QQ 已下线（生命周期 disable），连接可能还在，但已经发不出消息
      */
     public void botOffline(Long botId) {
-        send(TITLE_QQ_OFFLINE, "QQ：" + botId, "原因：QQ 已下线（被踢或账号异常）");
+        push(TITLE_QQ_OFFLINE, "QQ：" + botId, "原因：QQ 已下线（被踢或账号异常）");
     }
 
-    private void send(String title, String... lines) {
+    private void push(String title, String... lines) {
         String content = String.join("\n", lines) + "\n时间：" + LocalDateTime.now().format(TIME_FORMAT)
                 + "\n服务器：" + hostName();
-        DbLog.info(BusinessModuleEnum.ALERT, "发送通知 title:{}", title);
-        alertNotifier.sendAsync(title, content);
+        DbLog.info(BusinessModuleEnum.NOTIFY, "推送消息 title:{}", title);
+        notificationService.send(title, content);
     }
 
     private String shortSession(String sessionId) {

@@ -1,11 +1,11 @@
-package com.haruhi.botserver.features.alert.model;
+package com.haruhi.botserver.features.notify.model;
 
 import java.util.List;
 
 /**
- * 一次告警的发送结果
+ * 一次推送的发送结果
  * <p>
- * 多渠道是「尽力而为」：只要有一个渠道成功，就认为用户能看到这条告警，
+ * 多渠道是「尽力而为」：只要有一个渠道成功，就认为接收方能看到这条消息，
  * 但每个渠道的明细都会保留，配置阶段排查「为什么没收到」时直接看明细即可。
  *
  * @param success  是否至少有一个渠道发送成功
@@ -36,7 +36,7 @@ public record NotifyReport(boolean success, List<ChannelResult> channels) {
      */
     public String summary() {
         if (channels == null || channels.isEmpty()) {
-            return "没有可用的通知渠道";
+            return "没有可用的推送渠道";
         }
         StringBuilder sb = new StringBuilder();
         for (ChannelResult result : channels) {

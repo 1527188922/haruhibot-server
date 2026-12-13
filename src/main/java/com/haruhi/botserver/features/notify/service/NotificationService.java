@@ -1,4 +1,4 @@
-package com.haruhi.botserver.features.alert.service;
+package com.haruhi.botserver.features.notify.service;
 
 import cn.hutool.http.HttpRequest;
 import cn.hutool.http.HttpResponse;
@@ -6,11 +6,10 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
-import com.haruhi.botserver.features.alert.model.NotifyReport;
+import com.haruhi.botserver.features.notify.model.NotifyReport;
 import com.haruhi.botserver.features.wecom.service.WeComPushService;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
-import com.haruhi.botserver.shared.context.EventContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -20,13 +19,14 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
- * 告警发送实现
+ * 消息推送
  * <p>
- * 渠道由 {@code alert.channels} 决定，可多选，逐个发、互不影响：
+ * 与具体业务无关：给一个标题和正文，按配置的渠道发出去。bot 连接事件只是当前的一个使用者，
+ * 以后任何需要推送到手机的消息都走这里。
+ * <p>
+ * 渠道由 {@code notify.channels} 决定，可多选，逐个发、互不影响：
  * <ul>
  *     <li><b>wecom</b>：走企业微信自建应用，能落到普通微信（微信插件），errcode=0 才是真发出</li>
  *     <li><b>webhook</b>：直连群机器人或 Bark，绕开第三方与自建应用，用于兜底</li>
@@ -34,44 +34,31 @@ import java.util.concurrent.Executors;
  * 只要有一个渠道成功就算送达成功，避免单个渠道故障导致完全收不到消息。
  * <p>
  * webhook 地址和 access_token 一样是凭证，日志里一律不打印地址本身。
+ * <p>
+ * 发送是同步的：调用方已在虚拟线程（事件分发、消息处理）上执行，再套一层线程池不会更快，
+ * 只会多一次线程切换和一份需要管理的资源。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AlertNotifier {
+public class NotificationService {
 
     private static final int HTTP_TIMEOUT_MILLIS = 5000;
     private static final String CHANNEL_WECOM = "wecom";
     private static final String CHANNEL_WEBHOOK = "webhook";
 
-    /** 发一条消息开一个虚拟线程，避免在 ws 回调线程里阻塞 */
-    private static final ExecutorService EXECUTOR = EventContext.wrap(Executors.newVirtualThreadPerTaskExecutor());
-
     private final WeComPushService weComPushService;
-
-    /**
-     * 异步发送，调用方（websocket 回调、元事件回调）不会被网络请求阻塞
-     */
-    public void sendAsync(String title, String content) {
-        EXECUTOR.execute(() -> {
-            try {
-                send(title, content);
-            } catch (Exception e) {
-                log.error("发送通知异常 title:{}", title, e);
-            }
-        });
-    }
 
     public NotifyReport send(String title, String content) {
         List<NotifyReport.ChannelResult> results = new ArrayList<>();
-        if (!Configs.getBool(ConfigKey.ALERT_ENABLED)) {
-            results.add(new NotifyReport.ChannelResult("all", false, "通知未开启（alert.enabled=false）"));
+        if (!Configs.getBool(ConfigKey.NOTIFY_ENABLED)) {
+            results.add(new NotifyReport.ChannelResult("all", false, "推送未开启（notify.enabled=false）"));
             return NotifyReport.fail(results);
         }
 
-        List<String> channels = Configs.getStrList(ConfigKey.ALERT_CHANNELS);
+        List<String> channels = Configs.getStrList(ConfigKey.NOTIFY_CHANNELS);
         if (channels == null || channels.isEmpty()) {
-            results.add(new NotifyReport.ChannelResult("all", false, "未配置通知渠道（alert.channels）"));
+            results.add(new NotifyReport.ChannelResult("all", false, "未配置推送渠道（notify.channels）"));
             return NotifyReport.fail(results);
         }
 
@@ -87,7 +74,7 @@ public class AlertNotifier {
                     default -> new NotifyReport.ChannelResult(channel, false, "未知渠道");
                 });
             } catch (Exception e) {
-                log.error("告警渠道发送异常 channel:{}", channel, e);
+                log.error("推送渠道发送异常 channel:{}", channel, e);
                 results.add(new NotifyReport.ChannelResult(channel, false, e.getClass().getSimpleName()));
             }
         }
@@ -95,9 +82,9 @@ public class AlertNotifier {
         boolean success = results.stream().anyMatch(NotifyReport.ChannelResult::success);
         NotifyReport report = success ? NotifyReport.ok(results) : NotifyReport.fail(results);
         if (success) {
-            DbLog.info(BusinessModuleEnum.ALERT, "告警已发送 title:{} 结果:{}", title, report.summary());
+            DbLog.info(BusinessModuleEnum.NOTIFY, "消息已推送 title:{} 结果:{}", title, report.summary());
         } else {
-            DbLog.warn(BusinessModuleEnum.ALERT, "告警发送失败 title:{} 结果:{}", title, report.summary());
+            DbLog.warn(BusinessModuleEnum.NOTIFY, "消息推送失败 title:{} 结果:{}", title, report.summary());
         }
         return report;
     }
@@ -120,11 +107,11 @@ public class AlertNotifier {
     // ==================================================================
 
     private NotifyReport.ChannelResult sendByWebhook(String title, String content) {
-        String url = StringUtils.trimToEmpty(Configs.getStr(ConfigKey.ALERT_WEBHOOK_URL));
+        String url = StringUtils.trimToEmpty(Configs.getStr(ConfigKey.NOTIFY_WEBHOOK_URL));
         if (url.isEmpty()) {
-            return new NotifyReport.ChannelResult(CHANNEL_WEBHOOK, false, "未配置 alert.webhook.url");
+            return new NotifyReport.ChannelResult(CHANNEL_WEBHOOK, false, "未配置 notify.webhook.url");
         }
-        String type = StringUtils.trimToEmpty(Configs.getStr(ConfigKey.ALERT_WEBHOOK_TYPE, "wecom")).toLowerCase();
+        String type = StringUtils.trimToEmpty(Configs.getStr(ConfigKey.NOTIFY_WEBHOOK_TYPE, "wecom")).toLowerCase();
         if ("bark".equals(type)) {
             return sendBark(url, title, content);
         }
