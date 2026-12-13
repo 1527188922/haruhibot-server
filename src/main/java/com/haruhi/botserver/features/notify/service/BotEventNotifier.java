@@ -1,17 +1,12 @@
 package com.haruhi.botserver.features.notify.service;
 
-import com.haruhi.botserver.configuration.metadata.ConfigKey;
-import com.haruhi.botserver.configuration.service.Configs;
+import com.haruhi.botserver.features.notify.support.NotifyText;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
-
-import java.net.InetAddress;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 /**
  * bot 连接事件的消息推送
@@ -36,9 +31,8 @@ public class BotEventNotifier {
     private static final String TITLE_OFFLINE = "Bot 掉线";
     private static final String TITLE_QQ_OFFLINE = "Bot 离线";
 
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
     private final NotificationService notificationService;
+    private final ShutdownNotifier shutdownNotifier;
 
     /**
      * NapCat 的 websocket 连上来了，此时还没收到 QQ 登录成功的事件
@@ -77,8 +71,12 @@ public class BotEventNotifier {
     }
 
     private void push(String title, String... lines) {
-        String content = String.join("\n", lines) + "\n时间：" + LocalDateTime.now().format(TIME_FORMAT)
-                + "\n服务器：" + hostName();
+        if (shutdownNotifier.isShuttingDown()) {
+            // 进程正在退出：容器关闭连接产生的「掉线」不是真掉线，由 ShutdownNotifier 统一发一条
+            return;
+        }
+        String content = String.join("\n", lines) + "\n时间：" + NotifyText.now()
+                + "\n服务器：" + NotifyText.serverName();
         DbLog.info(BusinessModuleEnum.NOTIFY, "推送消息 title:{}", title);
         notificationService.send(title, content);
     }
@@ -86,17 +84,5 @@ public class BotEventNotifier {
     private String shortSession(String sessionId) {
         String value = StringUtils.defaultString(sessionId);
         return value.length() > 8 ? value.substring(0, 8) : value;
-    }
-
-    private String hostName() {
-        String configured = StringUtils.trimToEmpty(Configs.getStr(ConfigKey.INTERNET_HOST, ""));
-        if (!configured.isEmpty()) {
-            return configured;
-        }
-        try {
-            return InetAddress.getLocalHost().getHostName();
-        } catch (Exception e) {
-            return "未知";
-        }
     }
 }
