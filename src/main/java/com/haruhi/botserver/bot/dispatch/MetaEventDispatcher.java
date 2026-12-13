@@ -2,6 +2,7 @@ package com.haruhi.botserver.bot.dispatch;
 
 import com.haruhi.botserver.bot.handler.IMetaEventHandler;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.features.alert.service.BotEventNotifier;
 import com.haruhi.botserver.features.contacts.service.FriendSqliteService;
 import com.haruhi.botserver.features.contacts.service.GroupInfoSqliteService;
 import com.haruhi.botserver.integration.onebot.model.MetaEventEnum;
@@ -31,6 +32,8 @@ public class MetaEventDispatcher {
     private GroupInfoSqliteService groupInfoSqliteService;
     @Autowired
     private FriendSqliteService friendSqliteService;
+    @Autowired
+    private BotEventNotifier botEventNotifier;
 
     public MetaEventDispatcher(Map<String, IMetaEventHandler> handlerMap, DebounceSupport debounceSupport) {
         this.debounceSupport = debounceSupport;
@@ -83,6 +86,8 @@ public class MetaEventDispatcher {
             log.info("收到QQ号连接：{} sub_type:{} sessionId：{}", event.getSelfId(),
                     subType,
                     bot.getSessionId());
+            // 先同步在线状态，再去做耗时的初始化加载，恢复通知不会被加载过程拖慢
+            botEventNotifier.botOnline(event.getSelfId());
             try {
                 // 刷新bot信息
                 bot.refreshSelfInfo();
@@ -96,6 +101,7 @@ public class MetaEventDispatcher {
         } else if (SubTypeEnum.disable.name().equals(subType)) {
             // qq客户端已停止
             bot.markOffline();
+            botEventNotifier.botOffline(event.getSelfId());
             log.warn("机器人已停止运行，botId：{}", event.getSelfId());
         }
     }

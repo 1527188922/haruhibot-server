@@ -21,7 +21,7 @@
 
 ### 1. 填写本地配置
 
-编辑运行目录下的 `config/wecom.properties`：
+编辑运行目录下的 `config/alert.properties`（企业微信与通知渠道共用一个文件）：
 
 ```properties
 wecom.corp-id=wwxxxxxxxx

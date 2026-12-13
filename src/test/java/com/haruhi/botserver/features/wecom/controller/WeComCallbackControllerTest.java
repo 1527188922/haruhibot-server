@@ -94,7 +94,7 @@ class WeComCallbackControllerTest {
         writeConfig(true);
         Configs.reloadAll();
         // 清空 aes-key 模拟配置遗漏
-        Path file = baseDir.resolve("config").resolve("wecom.properties");
+        Path file = baseDir.resolve("config").resolve("alert.properties");
         Files.writeString(file, "wecom.callback.enabled=true\nwecom.callback.token="
                 + WeComTestVectors.TOKEN + "\n", StandardCharsets.UTF_8);
         Configs.reloadAll();
@@ -120,6 +120,6 @@ class WeComCallbackControllerTest {
         lines.add("wecom.callback.enabled=" + enabled);
         lines.add("wecom.callback.token=" + WeComTestVectors.TOKEN);
         lines.add("wecom.callback.aes-key=" + WeComTestVectors.AES_KEY);
-        Files.write(baseDir.resolve("config").resolve("wecom.properties"), lines, StandardCharsets.UTF_8);
+        Files.write(baseDir.resolve("config").resolve("alert.properties"), lines, StandardCharsets.UTF_8);
     }
 }

@@ -26,6 +26,7 @@ public enum BusinessModuleEnum {
     HTML_TO_IMAGE("HTML转图片"),
     EXPRESS("快递查询"),
     WECOM("企业微信"),
+    ALERT("掉线通知"),
     ;
 
     private final String name;

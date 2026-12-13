@@ -38,7 +38,8 @@ public enum ConfigFile {
     URL("url.properties", "站点地址", "第三方站点与接口地址", 30),
     DATABASE("database.properties", "数据库", "数据源配置（jdbc url、驱动、druid参数），修改后需重启", 30),
     CHAT_RECORD("chat_record.properties", "聊天记录", "聊天记录存储相关配置", 30),
-    WECOM("wecom.properties", "企业微信", "企业微信应用（掉线通知）与接收消息回调配置", 30),
+    ALERT("alert.properties", "消息通知",
+            "bot连接/断开事件的通知渠道，企业微信应用（含接收消息回调）与Webhook配置", 30),
     ;
 
     /** 文件名，位于程序目录（yml）或程序目录下的 config 目录（properties） */
