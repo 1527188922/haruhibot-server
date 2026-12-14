@@ -12,11 +12,12 @@ import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.chatrecord.model.ChatRecordVo;
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
+import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.features.chatrecord.model.ChatRecordQueryReq;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.MatchResult;
 import com.simplerobot.modules.utils.KQCodeUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -48,9 +49,8 @@ public class WhoTaggedMeHandler  implements IGroupMessageHandler {
      */
     @Override
     public boolean support(Message message) {
-        String text = message.getText(0);
-        return StringUtils.isNotBlank(text)
-                && ("谁at我".equalsIgnoreCase(text.trim()) || "谁@我".equalsIgnoreCase(text.trim()));
+        MatchResult matchResult = CommandUtil.eq(message.getText(-1), "刚刚谁@我|刚才谁@我|刚刚谁at我|刚才谁at我|谁at我|谁@我");
+        return message.isTextOrAtBotMsg() && matchResult.isMatched();
     }
 
     @Override
