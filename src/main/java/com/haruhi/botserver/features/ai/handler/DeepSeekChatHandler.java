@@ -55,7 +55,7 @@ public class DeepSeekChatHandler implements IAllMessageHandler, IDebounceable<Me
 
     @Override
     public DebounceParam debounceParam(Message message) {
-        if (message == null || message.isSelfMsg() || !scopeService.enabled(message)) {
+        if (message.isSelfMsg() || !scopeService.enabled(message)) {
             return null;
         }
         String messageId = message.getMessageId();

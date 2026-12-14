@@ -81,9 +81,9 @@ public class MessageDispatcher {
             return;
         }
         if (message.isGroupMsg()) {
-            executeGroupMessageHandler(groupContainer,bot,message);
+            executeGroupMessageHandler(groupContainer, bot, message);
         } else if (message.isPrivateMsg()) {
-            executePrivateMessageHandler(privateContainer,bot,message);
+            executePrivateMessageHandler(privateContainer, bot, message);
         } else {
             DbLog.warn(BusinessModuleEnum.MSG_HANDLE,"未知message_type：{}", message.getMessageType());
         }

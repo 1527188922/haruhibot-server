@@ -19,7 +19,6 @@ import com.haruhi.botserver.features.ai.client.model.qingyunke.ChatResp;
 import com.haruhi.botserver.features.ai.service.AiScopeService;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
-import com.haruhi.botserver.shared.util.MatchResult;
 import com.haruhi.botserver.bot.session.Bot;
 import com.simplerobot.modules.utils.KQCodeUtils;
 import lombok.RequiredArgsConstructor;
@@ -53,10 +52,22 @@ public class QingyunkeChatHandler implements IAllMessageHandler, IDebounceable<M
 
 
     @Override
-    public DebounceParam debounceParam(Message event) {
-        if (event == null || event.getUserId() == null || (event.isGroupMsg() && !event.isTextAndAtBotMsg())) {
-            return null;
+    public boolean support(Message message) {
+        // AI 启用范围内由 DeepSeekChatHandler 接管，青云客不再抢话
+        if (aiScopeService.enabled(message)) {
+            return false;
         }
+        if (!Configs.getBool(ConfigKey.BOT_SWITCH_QINGYUNKE_CHAT, false)) {
+            return false;
+        }
+        // 群里必须 at 了机器人且带文本；私聊只接纯文本，避免抢走图片/json 消息
+        return (message.isGroupMsg() && message.isTextAndAtBotMsg())
+                || (message.isPrivateMsg() && message.isTextMsgOnly());
+    }
+
+    @Override
+    public DebounceParam debounceParam(Message event) {
+        // support 已限定只处理群/私聊文本消息，这里只按发送者维度组装 key，同一人窗口内只回一次
         // 群消息：群号:用户号:机器人号
         // 私聊：用户号:机器人号
         String key = event.isGroupMsg()
@@ -78,22 +89,8 @@ public class QingyunkeChatHandler implements IAllMessageHandler, IDebounceable<M
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-
-        // AI 启用范围内由 DeepSeekChatHandler 接管，青云客不再抢话
-        if (aiScopeService.enabled(message)) {
-            return false;
-        }
-        boolean qingyunkeChat = Configs.getBool(ConfigKey.BOT_SWITCH_QINGYUNKE_CHAT, false);
-        if(!qingyunkeChat){
-            return false;
-        }
-
-        if((message.isGroupMsg() && message.isTextAndAtBotMsg())
-                || (message.isPrivateMsg() && message.isTextMsgOnly())){
-            handle(bot, message);
-            return true;
-        }
-        return false;
+        handle(bot, message);
+        return true;
     }
 
     private void handle(Bot bot, Message message) {
