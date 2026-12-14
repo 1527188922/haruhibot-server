@@ -40,11 +40,16 @@ public class NewsHandler implements IAllMessageHandler {
         return HandlerWeightEnum.W_400.getName();
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
         String text = message.getText(-1);
 
         MatchResult matchResult = CommandUtil.eq(text, "今日新闻|今日要闻|看新闻|今日热点");

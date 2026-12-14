@@ -32,12 +32,18 @@ public class AiContextCollectorHandler implements IAllMessageHandler {
         return HandlerWeightEnum.W_998.getName();
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isGroupMsg() && message.getGroupId() != null
+                && scopeService.groupEnabled(message.getGroupId());
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (message != null && message.isGroupMsg() && message.getGroupId() != null
-                && scopeService.groupEnabled(message.getGroupId())) {
-            contextService.record(message);
-        }
+        contextService.record(message);
         return false;
     }
 }

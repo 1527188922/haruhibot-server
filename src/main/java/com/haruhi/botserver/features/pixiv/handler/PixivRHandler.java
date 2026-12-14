@@ -34,12 +34,16 @@ public class PixivRHandler implements IAllMessageHandler {
         return HandlerWeightEnum.W_820.getName();
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
-
         // 参数即 tag，数量 0~20：0 个是"pixr"裸命令，随机发 r18 图，属于合法形态
         MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases("pixr")
                 .argCountBetween(0, 20));

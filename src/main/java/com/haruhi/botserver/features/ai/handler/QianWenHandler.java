@@ -58,12 +58,16 @@ public class QianWenHandler implements IAllMessageHandler {
     }
     
     
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
-
         MatchResult<String> result = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases("/qw|/千问")
                 .restAsText()
                 .argCount(1)

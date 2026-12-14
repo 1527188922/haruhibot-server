@@ -42,12 +42,17 @@ public class RefreshCacheHandler implements IAllMessageHandler {
         return HandlerWeightEnum.W_200.getName();
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     @SuperuserAuthentication
     public boolean onMessage(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
         MatchResult matchResult = CommandUtil.eq(message.getText(-1), "刷新缓存");
         if (!matchResult.isMatched()){
             return false;

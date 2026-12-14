@@ -36,12 +36,16 @@ public class WordStripShowHandler implements IGroupMessageHandler {
 
     private final WordStripSqliteService wordStripService;
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
-
         MatchResult matchResult = CommandUtil.eq(message.getText(-1), "当前词条|本群词条|所有词条|查看所有词条|显示所有词条");
         if (!matchResult.isMatched()) {
             return false;

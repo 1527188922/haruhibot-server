@@ -50,12 +50,16 @@ public class RecordStatisticsHandler implements IGroupMessageHandler {
         return HandlerWeightEnum.W_250.getName();
     }
     
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
-
         MatchResult matchResult = CommandUtil.eq(message.getText(-1), "聊天统计|聊天排名");
         if(!matchResult.isMatched()){
             return false;

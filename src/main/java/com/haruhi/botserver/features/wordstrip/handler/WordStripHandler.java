@@ -39,6 +39,14 @@ public class WordStripHandler implements IGroupMessageHandler {
         return HandlerWeightEnum.W_680.getName();
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return cache.containsKey(getKey(message.getSelfId(), message.getGroupId(), message.getRawMessage()));
+    }
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
         String answer = cache.get(getKey(message.getSelfId(),message.getGroupId(),message.getRawMessage()));

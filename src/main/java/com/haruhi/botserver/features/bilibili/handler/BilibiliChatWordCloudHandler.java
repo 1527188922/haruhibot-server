@@ -55,11 +55,16 @@ public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
     private final WebResourceConfig abstractPathConfig;
     private final BilibiliService bilibiliService;
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
         String text = message.getText(-1);
 
         MatchResult<List<String>> matchResult = CommandUtil.matchCommand(text, CommandSpec.aliases("弹幕词云")

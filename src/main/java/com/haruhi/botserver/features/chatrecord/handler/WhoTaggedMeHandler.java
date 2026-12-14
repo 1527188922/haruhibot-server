@@ -43,15 +43,18 @@ public class WhoTaggedMeHandler  implements IGroupMessageHandler {
     }
 
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        String text = message.getText(0);
+        return StringUtils.isNotBlank(text)
+                && ("谁at我".equalsIgnoreCase(text.trim()) || "谁@我".equalsIgnoreCase(text.trim()));
+    }
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        String text = message.getText(0);
-        if (! (
-                StringUtils.isNotBlank(text)
-                        && ("谁at我".equalsIgnoreCase(text.trim()) || "谁@我".equalsIgnoreCase(text.trim()))
-                )) {
-            return false;
-        }
         ChatRecordQueryReq chatRecordQueryReq = new ChatRecordQueryReq();
         chatRecordQueryReq.setMessageType(message.getMessageType());
         chatRecordQueryReq.setGroupId(message.getGroupId());

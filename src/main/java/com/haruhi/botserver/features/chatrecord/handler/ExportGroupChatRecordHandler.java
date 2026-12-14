@@ -68,12 +68,17 @@ public class ExportGroupChatRecordHandler implements IGroupMessageHandler {
             .usage("导出聊天 [群号]，不填则导出本群");
 
 
-    @SuperuserAuthentication
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
     @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
+    @Override
+    @SuperuserAuthentication
     public boolean onGroup(Bot bot, Message message) {
-        if(!message.isTextOrAtBotMsg()){
-            return false;
-        }
         MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CMD);
         if (!matchResult.isMatched()) {
             // 是这条命令但参数不对（如"导出聊天 abc"）：回提示并消费掉，否则用户以为机器人没反应

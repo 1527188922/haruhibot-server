@@ -48,12 +48,10 @@ public class DeepSeekCommandHandler implements IAllMessageHandler {
     }
 
     /**
-     * 权限由 {@link SuperuserAuthentication} 统一校验：非超级管理员在 AOP 层直接返回 false，
-     * 不会进入本方法；这里只负责命令解析。
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
      */
     @Override
-    @SuperuserAuthentication
-    public boolean onMessage(Bot bot, Message message) {
+    public boolean support(Message message) {
         if (!message.isTextMsg() || message.isSelfMsg()) {
             return false;
         }
@@ -61,9 +59,17 @@ public class DeepSeekCommandHandler implements IAllMessageHandler {
             return false;
         }
         String text = StringUtils.trimToEmpty(message.getText(-1));
-        if (!text.equals("ds") && !text.startsWith("ds ")) {
-            return false;
-        }
+        return text.equals("ds") || text.startsWith("ds ");
+    }
+
+    /**
+     * 权限由 {@link SuperuserAuthentication} 统一校验：非超级管理员在 AOP 层直接返回 false，
+     * 不会进入本方法；这里只负责命令解析。
+     */
+    @Override
+    @SuperuserAuthentication
+    public boolean onMessage(Bot bot, Message message) {
+        String text = StringUtils.trimToEmpty(message.getText(-1));
         String command = text.length() <= 2 ? "" : text.substring(3).trim();
         if (command.isEmpty() || "help".equalsIgnoreCase(command)) {
             reply(bot, message, helpText());

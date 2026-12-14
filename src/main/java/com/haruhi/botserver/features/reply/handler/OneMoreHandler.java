@@ -38,12 +38,17 @@ public class OneMoreHandler implements IGroupMessageHandler {
 
     private final ConcurrentHashMap<String, Pair<String,Boolean>> msgCache = new ConcurrentHashMap<>();
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        // AI 已接管的会话由 DeepSeekChatHandler 负责复读判定
+        return !aiScopeService.enabled(message);
+    }
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        if (aiScopeService.enabled(message)) {
-            return false;
-        }
-
         handle(bot, message);
         return false;
     }

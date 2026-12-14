@@ -88,17 +88,18 @@ public abstract class AbstractImageSearchV2Handler implements IAllMessageHandler
                 .build();
     }
 
+    /**
+     * 分组开关等准入条件由这里回答，分发器在防抖之前调用；
+     * 配置项都是内存读，且 support=false 时好处是完全不碰流程会话
+     */
     @Override
-    public boolean onMessage(final Bot bot, final Message message) {
-        // allow 依赖配置，且为 false 时不该碰会话，所以留在流程外面
-        if (!allow(bot, message)) {
-            return false;
-        }
-        return flowEngine.handle(flow, bot, message).consumed();
+    public boolean support(final Message message) {
+        return true;
     }
 
-    protected boolean allow(final Bot bot, final Message message) {
-        return true;
+    @Override
+    public boolean onMessage(final Bot bot, final Message message) {
+        return flowEngine.handle(flow, bot, message).consumed();
     }
 
     protected abstract String regex();

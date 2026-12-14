@@ -45,18 +45,21 @@ public class BtbtlaHandler implements IAllMessageHandler {
         return HandlerWeightEnum.W_460.getName();
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        if (!message.isTextOrAtBotMsg()) {
+            return false;
+        }
+        // bt 功能默认只在私聊可用，群聊要显式开启
+        boolean allowGroup = Configs.getBool(ConfigKey.BOT_SWITCH_SEARCH_BT_ALLOW_GROUP, false);
+        return !message.isGroupMsg() || allowGroup;
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if(!message.isTextOrAtBotMsg()){
-            return false;
-        }
-
-        boolean allowGroup = Configs.getBool(ConfigKey.BOT_SWITCH_SEARCH_BT_ALLOW_GROUP, false);
-        if (message.isGroupMsg() && !allowGroup){
-            // bt功能不允许在群聊中使用
-            return false;
-        }
-
         MatchResult<String> matchResult = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases("bt")
                 .restAsText()
                 .argCount(1));

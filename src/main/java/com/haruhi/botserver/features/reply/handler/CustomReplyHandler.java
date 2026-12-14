@@ -84,8 +84,11 @@ public class CustomReplyHandler implements IAllMessageHandler {
         hasNoAtRequiredReply = false;
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
     @Override
-    public boolean onMessage(Bot bot, Message message) {
+    public boolean support(Message message) {
         if (cache.isEmpty()) {
             return false;
         }
@@ -93,7 +96,11 @@ public class CustomReplyHandler implements IAllMessageHandler {
         if (message.isGroupMsg() && !message.isAtBot() && !hasNoAtRequiredReply) {
             return false;
         }
+        return admits(message);
+    }
 
+    @Override
+    public boolean onMessage(Bot bot, Message message) {
         if (admits(message)) {
             List<CustomReplySqlite> replyList = null;
             String lowerCase = message.getText(-1).trim().toLowerCase();

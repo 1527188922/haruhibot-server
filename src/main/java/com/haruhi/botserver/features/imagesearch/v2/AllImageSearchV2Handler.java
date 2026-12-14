@@ -2,7 +2,6 @@ package com.haruhi.botserver.features.imagesearch.v2;
 
 import com.haruhi.botserver.bot.flow.FlowEngine;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.features.imagesearch.handler.ImageSearchProvider;
@@ -42,7 +41,7 @@ public class AllImageSearchV2Handler extends AbstractImageSearchV2Handler {
     }
 
     @Override
-    protected boolean allow(final Bot bot, final Message message) {
+    public boolean support(final Message message) {
         boolean searchImageAllowGroup = Configs.getBool(ConfigKey.BOT_SWITCH_SEARCH_IMAGE_ALLOW_GROUP, false);
         return searchImageAllowGroup || !message.isGroupMsg();
     }

@@ -42,12 +42,16 @@ public class LinkPreviewHandler implements IPrivateMessageHandler {
     }
 
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextMsgOnly() && CommonUtil.isValidMagnetLink(message.getText(-1));
+    }
+
     @Override
     public boolean onPrivate(Bot bot, Message message) {
-        if(!message.isTextMsgOnly() || !CommonUtil.isValidMagnetLink(message.getText(-1))){
-            return false;
-        }
-
         String link = message.getText(-1);
         handle(bot, message, link);
         return true;

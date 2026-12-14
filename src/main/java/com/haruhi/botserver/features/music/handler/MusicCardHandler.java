@@ -51,11 +51,16 @@ public class MusicCardHandler implements IAllMessageHandler {
         return String.valueOf(selfId) + userId + "-" + gid;
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
         Integer index = null;
         try {
             index = Integer.valueOf(message.getRawMessage().replace(" ",""));

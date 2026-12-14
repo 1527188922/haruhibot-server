@@ -39,12 +39,16 @@ public class SendLikeHandler implements IAllMessageHandler {
 
     private static final int TIMES = 10;
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if(!message.isTextOrAtBotMsg()){
-            return false;
-        }
-
         MatchResult matchResult = CommandUtil.eq(message.getText(-1), "赞我");
         if(!matchResult.isMatched()){
             return false;

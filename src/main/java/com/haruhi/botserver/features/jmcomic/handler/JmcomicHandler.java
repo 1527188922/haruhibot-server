@@ -69,12 +69,16 @@ public class JmcomicHandler implements IAllMessageHandler {
     private static final String SEARCH_RESULT_IMAGE_DIR = "search-result";
     private static final String CMD_PREFIX = "jm|/jm|禁漫";
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if(!message.isTextOrAtBotMsg()){
-            return false;
-        }
-
         MatchResult<List<String>> result = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases(CMD_PREFIX)
                 .argCountAny(1, 2)
                 .arg(1, ArgSpec.oneOf("zip", "pdf")));

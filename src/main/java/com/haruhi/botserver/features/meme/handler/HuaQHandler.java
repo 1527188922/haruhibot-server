@@ -32,6 +32,14 @@ public class HuaQHandler implements IGroupMessageHandler {
         return HandlerWeightEnum.W_270.getName();
     }
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextMsg() && message.isAtMsg() && !message.isAtSelf();
+    }
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
         MatchResult<Pair<String, String>> pairMatchResult = matches(message);

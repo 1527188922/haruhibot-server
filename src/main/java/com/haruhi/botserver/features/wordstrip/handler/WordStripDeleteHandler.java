@@ -33,12 +33,17 @@ public class WordStripDeleteHandler implements IGroupMessageHandler {
 
     private final WordStripSqliteService wordStripService;
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
         // 文本取自 text 段，不能用 rawMessage：@机器人后 rawMessage 带 "[CQ:at,qq=x]" 前缀，命令匹配不到
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
 
         MatchResult<String> matchResult = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases("/删除词条|删除词条")
                 .restAsText()

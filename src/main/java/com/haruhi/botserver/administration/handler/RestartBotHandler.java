@@ -33,13 +33,17 @@ public class RestartBotHandler implements IPrivateMessageHandler {
     @Autowired
     private SystemService systemService;
 
-    @SuperuserAuthentication
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
     @Override
-    public boolean onPrivate(Bot bot, Message message) {
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
 
+    @Override
+    @SuperuserAuthentication
+    public boolean onPrivate(Bot bot, Message message) {
         MatchResult matchResult = CommandUtil.eq(message.getText(-1), "/restart|/重启");
         if (!matchResult.isMatched()) {
             return false;

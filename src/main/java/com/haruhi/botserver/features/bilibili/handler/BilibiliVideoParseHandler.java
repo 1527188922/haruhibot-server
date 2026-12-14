@@ -54,6 +54,15 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
     }
 
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        // 只可能是纯文本或链接卡片；bvid 提取含短链重定向，有网络 IO，留在 onMessage
+        return message.isJsonMsg() || message.isTextMsg();
+    }
+
     @Override
     public boolean onMessage(Bot bot, Message message) {
         String bvid = null;

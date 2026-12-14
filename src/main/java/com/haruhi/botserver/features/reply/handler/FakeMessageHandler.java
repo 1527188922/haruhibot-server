@@ -39,13 +39,18 @@ public class FakeMessageHandler implements IGroupMessageHandler {
 
     private static final String CMD_PREFIX = "朋友说|我朋友说|我朋友都说|朋友都说|朋友说过|我朋友说过|我朋友老说|我朋友总说|我朋友老是说|我朋友总是说|我朋友他说|我朋友她说|我朋友它说|朋友他说|朋友她说|朋友它说";
 
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextOrAtBotMsg();
+    }
+
     @Override
     public boolean onGroup(Bot bot, Message message) {
         // 只接受 text + at 机器人；命令文本取自 text 段，不能用 rawMessage——
         // rawMessage 是 CQ 码串，@机器人后是 "[CQ:at,qq=x] 朋友说 xxx"，前缀匹配必然失效
-        if (!message.isTextOrAtBotMsg()) {
-            return false;
-        }
 
         MatchResult<String> matchResult = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases(CMD_PREFIX)
                 .restAsText()
