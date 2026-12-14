@@ -1,7 +1,6 @@
 package com.haruhi.botserver.features.imagesearch.handler;
 
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
-import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.integration.onebot.model.Message;
@@ -34,7 +33,7 @@ public class AllImageSearchHandler extends AbstractImageSearchMessageHandler {
     }
 
     @Override
-    protected boolean allow(Bot bot, Message message) {
+    public boolean support(Message message) {
         boolean searchImageAllowGroup = Configs.getBool(ConfigKey.BOT_SWITCH_SEARCH_IMAGE_ALLOW_GROUP, false);
         return searchImageAllowGroup || !message.isGroupMsg();
     }

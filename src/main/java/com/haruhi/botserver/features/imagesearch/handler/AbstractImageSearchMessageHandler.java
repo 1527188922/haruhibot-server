@@ -11,6 +11,13 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
 
+/**
+ * 识图消息处理器基类
+ * <p>
+ * 「能不能接这条消息」只由 {@code support(Message)} 回答：分组开关等廉价准入条件全部放在这里，
+ * 由 MessageDispatcher 在进入 onMessage（及其触发解析、缓存写入）之前先判定；
+ * 触发匹配、等待图片状态、发消息等有副作用的逻辑仍留在 onMessage
+ */
 @Slf4j
 public abstract class AbstractImageSearchMessageHandler implements IAllMessageHandler {
 
@@ -23,10 +30,6 @@ public abstract class AbstractImageSearchMessageHandler implements IAllMessageHa
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        if (!allow(bot, message)) {
-            return false;
-        }
-
         ImageSearchMatch match = triggerResolver.resolve(bot, message, regex());
         if (!match.isMatched()) {
             return false;
@@ -38,10 +41,6 @@ public abstract class AbstractImageSearchMessageHandler implements IAllMessageHa
         }
 
         startSearch(bot, message, match);
-        return true;
-    }
-
-    protected boolean allow(Bot bot, Message message) {
         return true;
     }
 
