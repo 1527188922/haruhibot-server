@@ -338,9 +338,9 @@ public enum ConfigKey {
     // ============================ JM漫画 ============================
     // 密码相关默认值与 JmcomicService.JM_DEFAULT_PASSWORD 保持一致，域名默认值来自 JmLineCatalog
     JM_PASSWORD_MODE(ConfigFile.JM, "jm.password.mode", ConfigType.STRING, "jmid", true,
-            "zip与pdf共用的密码来源。jmid=使用本子JM号作为密码（默认，便于手输）；fixed=使用下方固定密码。" +
+            "zip与pdf共用的密码来源。jmid=使用本子JM号的后三位数字作为密码（默认，不足三位则整个JM号；便于手输）；fixed=使用下方固定密码。" +
                     "注意：只影响之后新生成/重新生成的zip与pdf，已存在的文件密码不会改变",
-            10, ControlMeta.radio("jmid:使用JM号作为密码,fixed:固定密码"), "密码模式"),
+            10, ControlMeta.radio("jmid:使用JM号后三位,fixed:固定密码"), "密码模式"),
     JM_PASSWORD_FIXED(ConfigFile.JM, "jm.password.fixed", ConfigType.SECRET, "1234", true,
             "zip与pdf共用的固定密码，仅当密码模式=固定密码时生效；留空则回落到默认密码1234", 20, "固定密码"),
     JM_DOWNLOAD_THREADS(ConfigFile.JM, "jm.download.threads", ConfigType.INT, "0", true,

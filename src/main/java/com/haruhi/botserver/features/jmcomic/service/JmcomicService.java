@@ -112,10 +112,18 @@ public class JmcomicService {
 
     public static final String JM_DEFAULT_PASSWORD = "1234";
 
-    /** 密码模式：使用本子JM号作为密码（默认） */
+    /** 密码模式：使用本子JM号的后三位数字作为密码（默认） */
     public static final String PASSWORD_MODE_JMID = "jmid";
     /** 密码模式：使用配置里的固定密码 */
     public static final String PASSWORD_MODE_FIXED = "fixed";
+
+    /**
+     * jmid 模式下密码取 JM 号的<b>后几位</b>。
+     * <p>
+     * 只取后三位是为了好手输：完整 JM 号有 6~7 位，手机上一个一个敲太累，
+     * 后三位既能一眼从本子信息里对上，又足够区分。
+     */
+    private static final int JMID_PASSWORD_SUFFIX_LENGTH = 3;
 
     /**
      * 有损WebP质量，对应Android工程 ImageCodec.LOSSY_WEBP_QUALITY = 85
@@ -322,7 +330,8 @@ public class JmcomicService {
      * <p>
      * 来源由 {@code jm.password.mode} 决定：
      * <ul>
-     *     <li>{@code jmid}（默认）：用本子 JM 号，下载后直接输 JM 号即可打开；</li>
+     *     <li>{@code jmid}（默认）：用本子 JM 号的后三位数字（不足三位则整个 JM 号），
+     *         下载后直接输这几位数字即可打开；</li>
      *     <li>{@code fixed}：用 {@code jm.password.fixed}，留空则回落到 {@link #JM_DEFAULT_PASSWORD}。</li>
      * </ul>
      * 密码只影响之后新生成的 zip/pdf：已加密的文件没法改写密码，只能重新生成。
@@ -344,7 +353,20 @@ public class JmcomicService {
             String fixed = StringUtils.trimToEmpty(fixedPassword);
             return fixed.isEmpty() ? JM_DEFAULT_PASSWORD : fixed;
         }
-        return albumId == null ? JM_DEFAULT_PASSWORD : String.valueOf(albumId);
+        return albumId == null ? JM_DEFAULT_PASSWORD : jmidPassword(albumId);
+    }
+
+    /**
+     * jmid 模式的密码：JM 号的<b>后三位数字</b>；不足三位时整个 JM 号就是密码。
+     * <p>
+     * 例：{@code 480854 -> "854"}、{@code 12 -> "12"}、{@code 345 -> "345"}。
+     */
+    static String jmidPassword(Long albumId) {
+        String jmId = String.valueOf(albumId);
+        if (jmId.length() <= JMID_PASSWORD_SUFFIX_LENGTH) {
+            return jmId;
+        }
+        return jmId.substring(jmId.length() - JMID_PASSWORD_SUFFIX_LENGTH);
     }
 
     /**
@@ -355,7 +377,11 @@ public class JmcomicService {
      */
     public String describeArchivePassword(Long albumId) {
         String password = resolveArchivePassword(albumId);
-        return PASSWORD_MODE_JMID.equals(passwordMode()) ? password + "（密码就是JM号）" : password;
+        if (!PASSWORD_MODE_JMID.equals(passwordMode())) {
+            return password;
+        }
+        boolean suffixMode = albumId != null && String.valueOf(albumId).length() > JMID_PASSWORD_SUFFIX_LENGTH;
+        return password + (suffixMode ? "（密码是JM号后三位）" : "（密码就是JM号）");
     }
 
     public int getThreads(){
