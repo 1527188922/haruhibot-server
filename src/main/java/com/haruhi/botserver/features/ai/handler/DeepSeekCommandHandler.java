@@ -12,11 +12,16 @@ import com.haruhi.botserver.features.ai.support.prompt.RoleCardService;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.shared.annotation.SuperuserAuthentication;
+import com.haruhi.botserver.shared.util.ArgSpec;
+import com.haruhi.botserver.shared.util.CommandSpec;
+import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * ds 控制命令（W_870）。所有命令仅超级管理员可用；未知命令返回 false。
@@ -48,18 +53,30 @@ public class DeepSeekCommandHandler implements IAllMessageHandler {
     }
 
     /**
+     * ds 命令格式：{@code ds [子命令] [参数]}。
+     * <p>
+     * 子命令交给 {@code arg(0)} 声明式校验：{@code alpha} 挡掉中文与符号，
+     * {@code mustOneOf} 挡住拼错的子命令，两条规则同时生效，不成立就整条命令 {@code fail}，
+     * handler 里不用再维护一份子命令白名单。
+     * <p>
+     * {@code argCountBetween(1, 2)}：至少 1 个参数才算命中——裸 {@code ds} 不算匹配成功，
+     * 用法提示只由 {@code ds help} 触发；2 个参数给 {@code ds role 名称} 用。
+     * 3 个及以上直接不成立，角色名带空格会被切成 3 段而拦下，
+     * 这是刻意的：宁可拒绝，也不要拿半截名字去查角色卡。
+     * <p>
+     * 注意别写成 {@code argCountAny(0, 2)}，那是"0 个或 2 个"，{@code ds help} 会被误杀。
+     */
+    private static final CommandSpec DS = CommandSpec.aliases("ds")
+            .argCountBetween(1, 2)
+            .arg(0, ArgSpec.alpha().mustOneOf("help", "reset", "status", "on", "off", "role"))
+            .usage("ds help | ds reset | ds status | ds on | ds off | ds role 名称");
+
+    /**
      * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
      */
     @Override
     public boolean support(Message message) {
-        if (!message.isTextMsg() || message.isSelfMsg()) {
-            return false;
-        }
-        if (message.isGroupMsg() && !message.isAtBot()) {
-            return false;
-        }
-        String text = StringUtils.trimToEmpty(message.getText(-1));
-        return text.equals("ds") || text.startsWith("ds ");
+        return message.isTextOrAtBotMsg();
     }
 
     /**
@@ -69,50 +86,70 @@ public class DeepSeekCommandHandler implements IAllMessageHandler {
     @Override
     @SuperuserAuthentication
     public boolean onMessage(Bot bot, Message message) {
-        String text = StringUtils.trimToEmpty(message.getText(-1));
-        String command = text.length() <= 2 ? "" : text.substring(3).trim();
-        if (command.isEmpty() || "help".equalsIgnoreCase(command)) {
-            reply(bot, message, helpText());
-            return true;
+        MatchResult<List<String>> match = CommandUtil.matchCommand(message.getText(-1), DS);
+        if (!match.isMatched()) {
+            // 不是 ds 命令，或子命令/参数数量对不上：静默让位给后面的 handler。
+            // 群里「ds 这个模型好用吗」得能落到 AI 聊天，这里不能回错误提示。
+            return false;
         }
-        AiSessionKey key = AiSessionKey.of(message);
-        AiSessionState state = sessionService.load(key);
-        if ("reset".equalsIgnoreCase(command)) {
-            sessionService.reset(state);
-            reply(bot, message, "已重置当前会话。");
-            return true;
-        }
-        if ("status".equalsIgnoreCase(command)) {
-            reply(bot, message, statusText(key, state));
-            return true;
-        }
-        if ("on".equalsIgnoreCase(command)) {
-            sessionService.updateStatus(state, "active");
-            reply(bot, message, "已恢复当前会话。");
-            return true;
-        }
-        if ("off".equalsIgnoreCase(command)) {
-            sessionService.updateStatus(state, "paused");
-            reply(bot, message, "已暂停当前会话；新消息不会排队。");
-            return true;
-        }
-        if (command.equals("role") || command.startsWith("role ")) {
-            String role = command.length() <= 4 ? "" : command.substring(4).trim();
-            if (role.isEmpty() || "list".equalsIgnoreCase(role)) {
-                reply(bot, message, "可用角色：\n" + String.join("\n", roleCardService.listRoleNames()));
+        String sub = match.getArg(0, "").toLowerCase(Locale.ROOT);
+        String arg = match.getArg(1, "");
+
+        switch (sub) {
+            case "help" -> {
+                reply(bot, message, helpText());
                 return true;
             }
-            RoleCardService.RoleCard card = roleCardService.load(role);
-            if (card == null) {
-                reply(bot, message, "角色不存在：" + role + "\n可用角色：\n"
-                        + String.join("\n", roleCardService.listRoleNames()));
+            case "reset" -> {
+                sessionService.reset(sessionService.load(AiSessionKey.of(message)));
+                reply(bot, message, "已重置当前会话。");
                 return true;
             }
-            sessionService.updateRole(state, card.name());
-            reply(bot, message, "已切换角色：" + card.name());
+            case "status" -> {
+                AiSessionKey key = AiSessionKey.of(message);
+                reply(bot, message, statusText(key, sessionService.load(key)));
+                return true;
+            }
+            case "on" -> {
+                sessionService.updateStatus(sessionService.load(AiSessionKey.of(message)), "active");
+                reply(bot, message, "已恢复当前会话。");
+                return true;
+            }
+            case "off" -> {
+                sessionService.updateStatus(sessionService.load(AiSessionKey.of(message)), "paused");
+                reply(bot, message, "已暂停当前会话；新消息不会排队。");
+                return true;
+            }
+            case "role" -> {
+                return switchRole(bot, message, arg);
+            }
+            default -> {
+                // oneOf 已挡掉未知子命令，这里只是兜底
+                log.debug("未知 ds 子命令，跳过：{}", sub);
+                return false;
+            }
+        }
+    }
+
+    /**
+     * {@code ds role [list|名称]}：名称为空或 {@code list} 时只列清单，不做切换。
+     * <p>
+     * 先查角色卡再取会话状态：角色不存在时没必要建一个 {@link AiSessionState}。
+     */
+    private boolean switchRole(Bot bot, Message message, String name) {
+        if (name.isEmpty() || "list".equalsIgnoreCase(name)) {
+            reply(bot, message, "可用角色：\n" + String.join("\n", roleCardService.listRoleNames()));
             return true;
         }
-        return false;
+        RoleCardService.RoleCard card = roleCardService.load(name);
+        if (card == null) {
+            reply(bot, message, "角色不存在：" + name + "\n可用角色：\n"
+                    + String.join("\n", roleCardService.listRoleNames()));
+            return true;
+        }
+        sessionService.updateRole(sessionService.load(AiSessionKey.of(message)), card.name());
+        reply(bot, message, "已切换角色：" + card.name());
+        return true;
     }
 
     private String helpText() {
