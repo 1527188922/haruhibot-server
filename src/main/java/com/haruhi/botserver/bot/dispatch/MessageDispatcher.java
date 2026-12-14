@@ -23,7 +23,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * 普通消息分发器
  * 收到群聊 私聊消息时
- * 消息将通过这个类分发给所有实现了接口 IMessageEventType 的类
+ * 消息将通过这个类分发给所有实现了接口 IMessageHandler 的类
+ * <p>
+ * 每个处理器依次经过：环境级准入（toContinue）→ support（处理器是否感兴趣）→ 防抖 → onXxx 处理
  */
 @Slf4j
 @Component
@@ -148,7 +150,9 @@ public class MessageDispatcher {
     }
 
     /**
-     * 是否跳过当前handler：先做配置/权限准入判断，再做事件级防抖判断
+     * 是否跳过当前handler：先做环境级准入，再问处理器是否感兴趣，最后做事件级防抖
+     * <p>
+     * 防抖放在 support 之后：处理器不感兴趣的消息不占防抖 key，避免把窗口浪费在不会处理的重复消息上
      *
      * @param handler 处理器
      * @param message 本次消息事件
@@ -156,6 +160,9 @@ public class MessageDispatcher {
      */
     private boolean skip(IMessageHandler handler, Message message){
         if (toContinue(handler, message)) {
+            return true;
+        }
+        if (!handler.support(message)) {
             return true;
         }
         if (debounceSupport.isDebounced(handler, message)) {
@@ -167,6 +174,7 @@ public class MessageDispatcher {
     }
 
     /**
+     * 环境级准入：与具体处理器无关的公共限制
      *
      * @param handler
      * @param message
