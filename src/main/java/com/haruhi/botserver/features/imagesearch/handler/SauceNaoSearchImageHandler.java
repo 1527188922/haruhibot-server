@@ -4,7 +4,7 @@ import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
 import com.haruhi.botserver.shared.constant.RegexEnum;
 import org.springframework.stereotype.Component;
 
-@Component
+//@Component
 public class SauceNaoSearchImageHandler extends AbstractImageSearchMessageHandler {
 
 

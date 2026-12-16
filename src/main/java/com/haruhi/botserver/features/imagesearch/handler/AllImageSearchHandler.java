@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * 聚合识图handler
  */
-@Component
+//@Component
 public class AllImageSearchHandler extends AbstractImageSearchMessageHandler {
 
     private final ImageSearchProviderFactory imageSearchProviderFactory;

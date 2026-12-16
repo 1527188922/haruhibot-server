@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * <b>启用前请注释掉旧的 {@code SauceNaoSearchImageHandler} 上的 {@code @Component}。</b>
  * 权重相同，同时注册会启动失败。
  */
-//@Component
+@Component
 public class SauceNaoSearchImageV2Handler extends AbstractImageSearchV2Handler {
 
     public SauceNaoSearchImageV2Handler(final FlowEngine flowEngine,

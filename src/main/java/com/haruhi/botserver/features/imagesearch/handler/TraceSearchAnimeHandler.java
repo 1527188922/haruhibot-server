@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 /**
  * 根据图片搜索番剧
  */
-@Component
+//@Component
 public class TraceSearchAnimeHandler extends AbstractImageSearchMessageHandler {
 
     public TraceSearchAnimeHandler(ImageSearchProviderFactory imageSearchProviderFactory) {

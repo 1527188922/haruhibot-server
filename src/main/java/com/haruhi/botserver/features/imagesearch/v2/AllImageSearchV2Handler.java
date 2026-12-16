@@ -19,7 +19,7 @@ import java.util.List;
  * 两者权重相同，同时注册会触发 {@code MessageDispatcher} 的 "Duplicate weight appear" 直接启动失败——
  * 这也正好是"只能启用一套"的强制约束。
  */
-//@Component
+@Component
 public class AllImageSearchV2Handler extends AbstractImageSearchV2Handler {
 
     private final ImageSearchProviderFactory imageSearchProviderFactory;
