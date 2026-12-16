@@ -33,7 +33,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jsoup.nodes.Entities;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -43,6 +42,8 @@ import java.text.MessageFormat;
 import java.time.Duration;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -70,6 +71,21 @@ public class JmcomicHandler implements IAllMessageHandler {
     private static final String CMD_PREFIX = "jm|/jm|禁漫";
 
     /**
+     * 下载形态：本子号 + 可选模式。模式既可以贴着号写（123zip），也可以用空白隔开（123 zip）。
+     * <p>
+     * 不匹配这一形态的整段文本一律当搜索词，于是 {@code jmqwe asd} 会按 {@code qwe asd} 搜索。
+     */
+    private static final Pattern DOWNLOAD_ARG = Pattern.compile("^(\\d+)(?:\\s*(zip|pdf))?$", Pattern.CASE_INSENSITIVE);
+
+    private static final CommandSpec CMD_SPEC = CommandSpec.aliases(CMD_PREFIX)
+            // 剩余文本整体作为一个参数：搜索词本身可能带空格（"jmqwe asd"），按空白切分会切成两段，
+            // 第二段再过 zip/pdf 校验必然失败，整条命令就被打成不命中，搜索分支根本进不去
+            .restAsText()
+            .argCount(1)
+            .arg(0, ArgSpec.any().label("本子号或搜索词"))
+            .usage("jm 本子号 [zip|pdf] 或 jm 搜索词");
+
+    /**
      * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
      */
     @Override
@@ -79,16 +95,20 @@ public class JmcomicHandler implements IAllMessageHandler {
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        MatchResult<List<String>> result = CommandUtil.matchCommand(message.getText(-1), CommandSpec.aliases(CMD_PREFIX)
-                .argCountAny(1, 2)
-                .arg(1, ArgSpec.oneOf("zip", "pdf")));
+        MatchResult<List<String>> result = CommandUtil.matchCommand(message.getText(-1), CMD_SPEC);
         if(!result.isMatched()){
             return false;
         }
 
-        String aid = result.getArg(0);
-        String mode = result.getArg(1, "pdf");
-        handle(bot, message, aid, mode);
+        String arg = result.getArg(0);
+        Matcher matcher = DOWNLOAD_ARG.matcher(arg);
+        if (matcher.matches()) {
+            String mode = matcher.group(2) == null ? "pdf" : matcher.group(2);
+            handle(bot, message, matcher.group(1), mode);
+            return true;
+        }
+        // 不是"本子号+模式"的形态，整段都当搜索词：名称可以带空格，也可以紧贴命令别名（jmqwe）
+        handle(bot, message, arg, "pdf");
         return true;
     }
 
@@ -106,7 +126,7 @@ public class JmcomicHandler implements IAllMessageHandler {
                 sendSearchResult(bot, message, searchResp);
                 return;
             }
-            // mode 由 getArg(1, "pdf") 保证非 null，缺省即 pdf
+            // mode 由 onMessage 统一给出，缺省即 pdf
             boolean generatePdf = mode.equalsIgnoreCase("pdf");
             // 根据jm号下载本子
             BaseResp<Album> albumBaseResp = jmcomicService.requestAlbum(finalAid);
@@ -191,24 +211,6 @@ public class JmcomicHandler implements IAllMessageHandler {
         }
     }
 
-    private Pair<String,Boolean> calcAid(String aid){
-        aid = aid.trim();
-        try {
-            Long.parseLong(aid);
-            return Pair.of(aid, true);
-        }catch (NumberFormatException e) {
-            if (!aid.toLowerCase().endsWith("zip")) {
-                return Pair.of(aid, null);
-            }
-            aid = CommonUtil.replaceIgnoreCase(aid, "zip", "");
-            try {
-                Long.parseLong(aid);
-                return Pair.of(aid, false);
-            }catch (NumberFormatException ex) {
-                return null;
-            }
-        }
-    }
     private void sendAlbumInfo(Bot bot,Message message,Album album){
         StringBuilder albumInfoBuilder = new StringBuilder();
         albumInfoBuilder.append("开始下载本子：").append("JM"+album.getId());
