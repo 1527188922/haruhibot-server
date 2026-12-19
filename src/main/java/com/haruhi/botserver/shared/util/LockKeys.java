@@ -98,6 +98,15 @@ public final class LockKeys {
     }
 
     /**
+     * B站视频上传：同一条视频同时只允许一个上传请求，
+     * 先上传完成后QQ侧已有该文件，后续请求可直接秒传。
+     * 与下载锁分开，避免上传持锁期间阻塞 WebUI 下载链路。
+     */
+    public static String bilibiliVideoUpload(String bvid, Long cid) {
+        return of("bilibili:videoUpload", bvid, cid);
+    }
+
+    /**
      * B站弹幕词云：同一个视频在同一个会话里同时只生成一份。
      */
     public static String bilibiliBulletWordCloud(String bvid, Long id) {

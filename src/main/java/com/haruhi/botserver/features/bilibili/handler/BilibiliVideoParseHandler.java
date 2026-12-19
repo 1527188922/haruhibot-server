@@ -18,6 +18,7 @@ import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.features.bilibili.service.BilibiliService;
 import com.haruhi.botserver.features.bilibili.service.BilibiliVideoDownloadService;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedLock;
+import com.haruhi.botserver.shared.util.LockKeys;
 import com.haruhi.botserver.shared.util.StringUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
@@ -42,6 +43,17 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
 
     @Autowired
     private WebResourceConfig abstractPathConfig;
+
+    /**
+     * 上传视频到QQ的超时时间
+     */
+    private static final long UPLOAD_TIMEOUT_MILLIS = 20 * 60 * 1000;
+
+    /**
+     * 等同一视频上传锁的最长时间 = 上传超时 + 1分钟缓冲：
+     * 让等待方一直等到持锁方上传必然结束，从而尽可能命中QQ秒传
+     */
+    private static final long UPLOAD_LOCK_WAIT_SECONDS = UPLOAD_TIMEOUT_MILLIS / 1000 + 60;
 
     @Override
     public int weight() {
@@ -117,7 +129,7 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
                     log.warn("等待同一视频下载超时，本次跳过 bvid:{} cid:{}", videoBvid, cid);
                     return;
                 }
-                // 下载放到锁内（上传最长5分钟，放锁外）
+                // 下载放到锁内（上传使用独立的上传锁串行，不占用下载锁）
                 try (lock) {
                     // 锁内二次检查：等待期间可能已被其他线程/其他链路下载完成
                     if (!bilibiliVideoFile.exists()) {
@@ -141,7 +153,19 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
                 log.error("视频时长超过上传限制 {} 视频时长：{} 限制时长：{}",videoDetailDataView.getBvid(),videoDetailDataView.getDuration(),uploadDurationLimit);
                 return;
             }
-            uploadFileToQq(bot, message, bilibiliVideoFile);
+            // 同一视频上传串行：前一个上传完成后QQ侧已有该文件，后续请求可直接秒传，避免并发重复上传
+            KeyedLock.Handle uploadLock = KeyedLock.tryAcquire(
+                    LockKeys.bilibiliVideoUpload(videoBvid, cid),
+                    UPLOAD_LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
+            if (uploadLock == null) {
+                // 等待超时不死等，降级为直接上传，避免用户已收到信息卡片却收不到视频
+                log.warn("等待同一视频上传锁超时，降级为直接上传 bvid:{} cid:{}", videoBvid, cid);
+                uploadFileToQq(bot, message, bilibiliVideoFile);
+                return;
+            }
+            try (uploadLock) {
+                uploadFileToQq(bot, message, bilibiliVideoFile);
+            }
         }catch (Exception e) {
             DbLog.error(BusinessModuleEnum.BILIBILI,"解析b站视频异常", e);
         }
@@ -222,7 +246,7 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
         long l = System.currentTimeMillis();
 
         MessageHolder messageHolder = MessageHolder.instanceVideo(Configs.getBool(ConfigKey.SAME_MACHINE_QQCLIENT) ? "file://" + absolutePath : abstractPathConfig.webVideoBiliPath() + "/" + fileName);
-        SyncResponse<SendMsgResp> response = bot.sendSyncMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), Arrays.asList(messageHolder), 5 * 60 * 1000);
+        SyncResponse<SendMsgResp> response = bot.sendSyncMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), Arrays.asList(messageHolder), UPLOAD_TIMEOUT_MILLIS);
 
         log.info("qq客户端上传视频完成 cost:{} resp:{}", System.currentTimeMillis()-l,response.getRaw());
     }
