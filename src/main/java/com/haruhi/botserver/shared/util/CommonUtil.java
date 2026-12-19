@@ -339,6 +339,29 @@ public class CommonUtil {
         return str.length() > endIndex ? str.substring(0,endIndex) : str;
     }
 
+    /**
+     * 是否至少存在一个可见字符。
+     * 空白（含全角空格、不换行空格）、控制字符、格式字符（零宽空格 U+200B、BOM U+FEFF、方向标记等）都视为不可见。
+     * <p>
+     * 不能直接用 {@link StringUtils#isBlank}：它只认 {@link Character#isWhitespace}，
+     * 零宽空格、BOM 等不可见字符会被当成可见内容。
+     */
+    public static boolean hasVisibleChar(String text){
+        if(StringUtils.isEmpty(text)){
+            return false;
+        }
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if(Character.isWhitespace(cp) || Character.isSpaceChar(cp) || Character.isISOControl(cp)
+                    || Character.getType(cp) == Character.FORMAT){
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
     // 找出新增元素（newList有但oldList没有）
     public static <T, K> List<T> findAdded(List<T> newList, List<T> oldList, FieldExtractor<T, K> extractor) {
         Set<K> oldKeys = oldList.stream()

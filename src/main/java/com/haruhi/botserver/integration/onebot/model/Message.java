@@ -1,6 +1,7 @@
 package com.haruhi.botserver.integration.onebot.model;
 
 import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
+import com.haruhi.botserver.shared.util.CommonUtil;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -90,9 +91,20 @@ public class Message extends BaseEvent implements Serializable {
         return isTextOrAtBotMsg(true);
     }
 
-    // 消息类型只能是 text和at 并且@bot
+    // 消息类型只能是 text和at(两者都要有) 并且@bot；全是空白/不可见字符的 text 段视为不存在
     public boolean isTextAndAtBotMsg(){
-        return isOnly(MessageHolderTypeEnum.text, MessageHolderTypeEnum.at) && isAtBot();
+        if(!isOnly(MessageHolderTypeEnum.text, MessageHolderTypeEnum.at) || !isAtBot()){
+            return false;
+        }
+        for (MessageHolder holder : this.message) {
+            if(MessageHolderTypeEnum.text.name().equals(holder.getType())){
+                MessageData data = holder.getData();
+                if(data != null && CommonUtil.hasVisibleChar(data.getText())){
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
