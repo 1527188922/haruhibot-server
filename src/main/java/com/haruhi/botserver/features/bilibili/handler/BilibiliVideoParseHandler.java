@@ -99,15 +99,14 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
             File bilibiliVideoFile = new File(FileUtil.getBilibiliVideoFileName(videoBvid, cid, BilibiliVideoDownloadService.VIDEO_SUFFIX));
 
             boolean fileExists = bilibiliVideoFile.exists();
-            String url = null;
+            PlayUrlInfo playUrlInfoData = null;
             if (!fileExists) {
                 BilibiliBaseResp<PlayUrlInfo> playUrlInfo = bilibiliService.getPlayUrlInfo(videoDetailDataView.getBvid(), videoDetailDataView.getAid(), cid);
-                PlayUrlInfo playUrlInfoData = playUrlInfo.getData();
-                if (playUrlInfoData == null) {
+                playUrlInfoData = playUrlInfo.getData();
+                if (playUrlInfoData == null || playUrlInfoData.getDownloadUrls().isEmpty()) {
 //                    DbLog.error(BusinessModuleEnum.BILIBILI,"未查询到视频下载链接信息 bvid:{} resp:{}", bvid, playUrlInfo.getRaw());
                     return;
                 }
-                url = playUrlInfoData.getDurlFirst();
             }
 
             if (!fileExists) {
@@ -129,9 +128,9 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
                             return;
                         }
 
-                        log.info("开始下载b站视频 {} url:{}", videoBvid, url);
+                        log.info("开始下载b站视频 {} urls:{}", videoBvid, playUrlInfoData.getDownloadUrls());
                         long l = System.currentTimeMillis();
-                        downloadToFile(url, bilibiliVideoFile);
+                        downloadToFile(playUrlInfoData, bilibiliVideoFile);
                         log.info("下载b站视频完成 cost:{}", (System.currentTimeMillis() - l));
                     }
                 }
@@ -158,14 +157,14 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
      * 先下到 {@code .downloading} 临时文件，成功后再改名成正式文件：
      * 下载中断时正式文件不会出现，避免半成品被 {@code exists()} 当成"已下载"后上传给用户
      */
-    private void downloadToFile(String url, File target) {
+    private void downloadToFile(PlayUrlInfo playUrlInfo, File target) {
         FileUtil.mkdirs(target.getParent());
         File downloading = new File(target.getAbsolutePath() + "." + BilibiliVideoDownloadService.DOWNLOADING_SUFFIX);
         if (downloading.exists() && !downloading.delete()) {
             log.warn("删除残留的下载临时文件失败 {}", downloading.getAbsolutePath());
         }
         try {
-            bilibiliService.downloadVideo(url, downloading, BilibiliVideoDownloadService.DOWNLOAD_TIMEOUT_MILLIS);
+            bilibiliService.downloadVideo(playUrlInfo, downloading, BilibiliVideoDownloadService.DOWNLOAD_TIMEOUT_MILLIS);
             if (!downloading.renameTo(target)) {
                 throw new IllegalStateException("视频文件重命名失败：" + target.getAbsolutePath());
             }

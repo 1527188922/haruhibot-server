@@ -287,9 +287,8 @@ public class BilibiliVideoDownloadService {
     private void downloadToFile(BilibiliVideoSqlite entity, File target) {
         // 调用getPlayUrlInfo获取下载链接，同时会把响应raw更新到 play_url_raw
         BilibiliBaseResp<PlayUrlInfo> playUrlResp = bilibiliService.getPlayUrlInfo(entity.getBvid(), entity.getAvid(), entity.getCid());
-        String url = Objects.isNull(playUrlResp) || Objects.isNull(playUrlResp.getData())
-                ? null : playUrlResp.getData().getDurlFirst();
-        if (StringUtils.isBlank(url)) {
+        PlayUrlInfo playUrlInfo = Objects.isNull(playUrlResp) ? null : playUrlResp.getData();
+        if (Objects.isNull(playUrlInfo) || CollectionUtils.isEmpty(playUrlInfo.getDownloadUrls())) {
             throw new BusinessException("未获取到视频下载链接");
         }
         FileUtil.mkdirs(target.getParent());
@@ -300,7 +299,7 @@ public class BilibiliVideoDownloadService {
         log.info("webui开始下载b站视频 bvid:{} cid:{} -> {}", entity.getBvid(), entity.getCid(), target.getAbsolutePath());
         try {
             // 不关心下载进度：不统计总字节数/已下载字节数，只按状态推送
-            bilibiliService.downloadVideo(url, downloading, DOWNLOAD_TIMEOUT_MILLIS);
+            bilibiliService.downloadVideo(playUrlInfo, downloading, DOWNLOAD_TIMEOUT_MILLIS);
             if (!downloading.renameTo(target)) {
                 throw new BusinessException("视频文件重命名失败：" + target.getAbsolutePath());
             }

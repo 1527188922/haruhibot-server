@@ -21,6 +21,7 @@ import com.haruhi.botserver.features.bilibili.persistence.entity.BilibiliVideoSq
 import com.haruhi.botserver.features.bilibili.support.BilibiliIdConverter;
 import com.haruhi.botserver.features.bilibili.support.BilibiliSidUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.shared.error.BusinessException;
 import com.haruhi.botserver.shared.util.XMLUtil;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -985,7 +986,54 @@ public class BilibiliService {
                 .addHeaders(getHeaders(false))
                 .timeout(timeout);
         try (HttpResponse response = httpRequest.execute()){
-            response.writeBody(file, progress);
+            int status = response.getStatus();
+            if (status != HttpStatus.HTTP_OK) {
+                throw new BusinessException("下载视频失败，HTTP状态码：" + status);
+            }
+            long contentLength = response.contentLength();
+            long written = response.writeBody(file, progress);
+            if (contentLength > 0 && written != contentLength) {
+                throw new BusinessException("视频下载不完整：应为" + contentLength + "字节，实际" + written + "字节");
+            }
+        }
+    }
+
+    /**
+     * 依次尝试播放地址（主地址 + backup_url，优先普通CDN），并校验下载结果是否完整。
+     * 单个地址下载失败或文件大小不符时自动切换下一个地址，全部失败才抛出异常。
+     */
+    public void downloadVideo(PlayUrlInfo playUrlInfo, File file, int timeout){
+        List<String> urls = Objects.isNull(playUrlInfo) ? Collections.emptyList() : playUrlInfo.getDownloadUrls();
+        if (CollectionUtils.isEmpty(urls)) {
+            throw new BusinessException("未获取到视频下载链接");
+        }
+        Long expectedSize = playUrlInfo.getDurlFirstSize();
+        String lastError = null;
+        for (String url : urls) {
+            try {
+                downloadVideo(url, file, timeout, null);
+                if (expectedSize != null && expectedSize > 0 && file.length() != expectedSize) {
+                    throw new BusinessException("视频下载不完整：应为" + expectedSize + "字节，实际" + file.length() + "字节");
+                }
+                log.info("b站视频下载完成 url:{} size:{}", briefUrl(url), file.length());
+                return;
+            } catch (Exception e) {
+                lastError = StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName());
+                DbLog.warn(BusinessModuleEnum.BILIBILI, "b站视频下载失败，尝试下一个下载地址 url:{} err:{}", briefUrl(url), lastError);
+                deleteQuietly(file);
+            }
+        }
+        throw new BusinessException(lastError);
+    }
+
+    private String briefUrl(String url){
+        int queryIndex = url.indexOf('?');
+        return queryIndex > 0 ? url.substring(0, queryIndex) : url;
+    }
+
+    private void deleteQuietly(File file){
+        if (Objects.nonNull(file) && file.exists() && !file.delete()) {
+            log.warn("删除不完整视频文件失败 {}", file.getAbsolutePath());
         }
     }
 
