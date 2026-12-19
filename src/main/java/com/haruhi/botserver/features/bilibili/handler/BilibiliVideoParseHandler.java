@@ -93,41 +93,47 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
                 return;
             }
 
-            BilibiliBaseResp<PlayUrlInfo> playUrlInfo = bilibiliService.getPlayUrlInfo(videoDetailDataView.getBvid(),videoDetailDataView.getAid(),cid);
-
-            PlayUrlInfo playUrlInfoData = playUrlInfo.getData();
-            if (playUrlInfoData == null) {
-//                    DbLog.error(BusinessModuleEnum.BILIBILI,"未查询到视频下载链接信息 bvid:{} resp:{}", bvid, playUrlInfo.getRaw());
-                return;
-            }
             sendInfoMessage(videoDetailDataView, message, bot);
 
-            String url = playUrlInfoData.getDurlFirst();
             String videoBvid = videoDetailDataView.getBvid();
             File bilibiliVideoFile = new File(FileUtil.getBilibiliVideoFileName(videoBvid, cid, BilibiliVideoDownloadService.VIDEO_SUFFIX));
 
-            // 同一个 bvid+cid 串行下载：等待期间若别人已经下完，下面的 exists 会直接复用文件
-            KeyedLock.Handle lock = KeyedLock.tryAcquire(BilibiliVideoDownloadService.lockKey(videoBvid, cid),
-                    BilibiliVideoDownloadService.DOWNLOAD_LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
-            if (lock == null) {
-                log.warn("等待同一视频下载超时，本次跳过 bvid:{} cid:{}", videoBvid, cid);
-                return;
+            boolean fileExists = bilibiliVideoFile.exists();
+            String url = null;
+            if (!fileExists) {
+                BilibiliBaseResp<PlayUrlInfo> playUrlInfo = bilibiliService.getPlayUrlInfo(videoDetailDataView.getBvid(), videoDetailDataView.getAid(), cid);
+                PlayUrlInfo playUrlInfoData = playUrlInfo.getData();
+                if (playUrlInfoData == null) {
+//                    DbLog.error(BusinessModuleEnum.BILIBILI,"未查询到视频下载链接信息 bvid:{} resp:{}", bvid, playUrlInfo.getRaw());
+                    return;
+                }
+                url = playUrlInfoData.getDurlFirst();
             }
-            // 下载放到锁内（上传最长5分钟，放锁外）
-            try (lock) {
-                // 锁内二次检查：等待期间可能已被其他线程/其他链路下载完成
-                if (!bilibiliVideoFile.exists()) {
-                    // 判断视频时长是否超过下载限制
-                    long downloadDurationLimit = getDurationLimit(ConfigKey.BILIBILI_DOWNLOAD_VIDEO_DURATION_LIMIT);
-                    if (videoDetailDataView.getDuration() > downloadDurationLimit) {
-                        log.error("视频时长超过下载限制 {} 视频时长：{} 限制时长：{}", videoBvid, videoDetailDataView.getDuration(), downloadDurationLimit);
-                        return;
-                    }
 
-                    log.info("开始下载b站视频 {} url:{}", videoBvid, url);
-                    long l = System.currentTimeMillis();
-                    downloadToFile(url, bilibiliVideoFile);
-                    log.info("下载b站视频完成 cost:{}", (System.currentTimeMillis() - l));
+            if (!fileExists) {
+                // 同一个 bvid+cid 串行下载：等待期间若别人已经下完，下面的 exists 会直接复用文件
+                KeyedLock.Handle lock = KeyedLock.tryAcquire(BilibiliVideoDownloadService.lockKey(videoBvid, cid),
+                        BilibiliVideoDownloadService.DOWNLOAD_LOCK_WAIT_SECONDS, TimeUnit.SECONDS);
+                if (lock == null) {
+                    log.warn("等待同一视频下载超时，本次跳过 bvid:{} cid:{}", videoBvid, cid);
+                    return;
+                }
+                // 下载放到锁内（上传最长5分钟，放锁外）
+                try (lock) {
+                    // 锁内二次检查：等待期间可能已被其他线程/其他链路下载完成
+                    if (!bilibiliVideoFile.exists()) {
+                        // 判断视频时长是否超过下载限制
+                        long downloadDurationLimit = getDurationLimit(ConfigKey.BILIBILI_DOWNLOAD_VIDEO_DURATION_LIMIT);
+                        if (videoDetailDataView.getDuration() > downloadDurationLimit) {
+                            log.error("视频时长超过下载限制 {} 视频时长：{} 限制时长：{}", videoBvid, videoDetailDataView.getDuration(), downloadDurationLimit);
+                            return;
+                        }
+
+                        log.info("开始下载b站视频 {} url:{}", videoBvid, url);
+                        long l = System.currentTimeMillis();
+                        downloadToFile(url, bilibiliVideoFile);
+                        log.info("下载b站视频完成 cost:{}", (System.currentTimeMillis() - l));
+                    }
                 }
             }
 
