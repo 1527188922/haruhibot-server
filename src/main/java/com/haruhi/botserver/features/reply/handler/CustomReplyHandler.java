@@ -13,7 +13,7 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolderTypeEnum;
 import com.haruhi.botserver.features.reply.model.AtBotModeEnum;
 import com.haruhi.botserver.features.reply.model.CustomReplyTypeEnum;
 import com.haruhi.botserver.features.reply.persistence.entity.CustomReplySqlite;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.RandomUtil;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -126,7 +126,7 @@ public class CustomReplyHandler implements IAllMessageHandler {
             }
 
             CustomReplySqlite customReply = candidates.size() == 1 ? candidates.getFirst()
-                    : candidates.get(CommonUtil.randomInt(0, candidates.size() - 1));
+                    : candidates.get(RandomUtil.randomInt(0, candidates.size() - 1));
 
             handle(bot, message, customReply);
             return true;

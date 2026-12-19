@@ -2,6 +2,7 @@ package com.haruhi.botserver.shared.util;
 
 import cn.hutool.core.img.gif.AnimatedGifEncoder;
 import cn.hutool.core.img.gif.GifDecoder;
+import cn.hutool.core.text.StrFormatter;
 import net.coobird.thumbnailator.Thumbnails;
 
 import javax.imageio.ImageIO;
@@ -29,13 +30,14 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.text.MessageFormat;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 图片处理工具：圆形头像、旋转、下载头像、GIF 逐帧合成。
+ * 图片处理工具：头像地址、圆形头像、旋转、下载头像、GIF 逐帧合成。
  * <p>
  * 两条贯穿全类的约定：
  * <ol>
@@ -102,7 +104,7 @@ public final class ImageUtil {
      * 而且 {@code Thumbnails.size()} 默认保持宽高比，非正方形头像会让后续圆形直径对不上偏移表。
      */
     public static BufferedImage fetchAvatar(long qq, int size) throws IOException {
-        String url = CommonUtil.getAvatarUrl(qq, true);
+        String url = getAvatarUrl(qq, true);
         BufferedImage raw;
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
@@ -125,6 +127,30 @@ public final class ImageUtil {
             throw new IOException("头像解码失败，格式不支持 url=" + url);
         }
         return scale(raw, size);
+    }
+
+    /**
+     * QQ 头像地址
+     *
+     * @param qq     QQ 号
+     * @param origin true 取原图（s=0），false 取 100 尺寸头像
+     */
+    public static String getAvatarUrl(Long qq, boolean origin) {
+        String s = String.valueOf(qq);
+        return origin ? MessageFormat.format("https://q1.qlogo.cn/g?b=qq&nk={0}&s=0", s)
+                : MessageFormat.format("https://q2.qlogo.cn/headimg_dl?dst_uin={0}&spec=100", s);
+    }
+
+    /**
+     * QQ 群头像地址
+     *
+     * @param groupId 群号
+     * @param origin  true 取原图（0），false 取 100 尺寸头像
+     */
+    public static String getGroupAvatarUrl(Long groupId, boolean origin) {
+        String s = String.valueOf(groupId);
+        return origin ? StrFormatter.format("https://p.qlogo.cn/gh/{}/{}/0", s, s)
+                : StrFormatter.format("https://p.qlogo.cn/gh/{}/{}/100", s, s);
     }
 
     /**

@@ -14,7 +14,7 @@ import com.haruhi.botserver.features.contacts.persistence.entity.GroupInfoSqlite
 import com.haruhi.botserver.shared.error.BusinessException;
 import com.haruhi.botserver.features.bilibili.job.BilibiliLiveJob;
 import com.haruhi.botserver.features.bilibili.persistence.mapper.BilibiliSubscribeSqliteMapper;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.features.notification.support.PushTargetUtil;
 import com.haruhi.botserver.features.bilibili.model.BilibiliSubscribeQueryReq;
@@ -338,7 +338,7 @@ public class BilibiliSubscribeSqliteServiceImpl extends ServiceImpl<BilibiliSubs
                                          Map<Long, FriendSqlite> friendMap) {
         BilibiliSubscribeResp resp = new BilibiliSubscribeResp();
         BeanUtils.copyProperties(entity, resp);
-        resp.setSelfAvatarUrl(CommonUtil.getAvatarUrl(entity.getSelfId(), false));
+        resp.setSelfAvatarUrl(ImageUtil.getAvatarUrl(entity.getSelfId(), false));
         resp.setGroupInfos(PushTargetUtil.parseIds(entity.getGroupIds()).stream()
                 .map(id -> toGroupTarget(id, groupMap.get(id)))
                 .collect(Collectors.toList()));
@@ -367,21 +367,21 @@ public class BilibiliSubscribeSqliteServiceImpl extends ServiceImpl<BilibiliSubs
             resp.setLiveStartTime(startTime);
             resp.setLiveStartTimeText(DateTimeUtil.dateTimeFormat(startTime * 1000, DateTimeUtil.PatternEnum.yyyyMMddHHmmss));
             long seconds = Math.max(0, System.currentTimeMillis() / 1000 - startTime);
-            resp.setLiveDuration(CommonUtil.formatDuration(seconds, TimeUnit.SECONDS));
+            resp.setLiveDuration(DateTimeUtil.formatDuration(seconds, TimeUnit.SECONDS));
         }
     }
 
     private PushTargetInfo toGroupTarget(Long groupId, GroupInfoSqlite groupInfo) {
         return new PushTargetInfo(groupId,
                 Objects.isNull(groupInfo) ? null : groupInfo.getGroupName(),
-                CommonUtil.getGroupAvatarUrl(groupId, false),
+                ImageUtil.getGroupAvatarUrl(groupId, false),
                 Objects.nonNull(groupInfo));
     }
 
     private PushTargetInfo toFriendTarget(Long userId, FriendSqlite friend) {
         return new PushTargetInfo(userId,
                 Objects.isNull(friend) ? null : friend.getNickname(),
-                CommonUtil.getAvatarUrl(userId, false),
+                ImageUtil.getAvatarUrl(userId, false),
                 Objects.nonNull(friend));
     }
 

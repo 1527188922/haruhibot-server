@@ -1,7 +1,7 @@
 package com.haruhi.botserver.integration.onebot.model;
 
 import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.StringUtil;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -99,7 +99,7 @@ public class Message extends BaseEvent implements Serializable {
         for (MessageHolder holder : this.message) {
             if(MessageHolderTypeEnum.text.name().equals(holder.getType())){
                 MessageData data = holder.getData();
-                if(data != null && CommonUtil.hasVisibleChar(data.getText())){
+                if(data != null && StringUtil.hasVisibleChar(data.getText())){
                     return true;
                 }
             }

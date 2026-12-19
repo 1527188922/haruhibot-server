@@ -1,6 +1,6 @@
 package com.haruhi.botserver.infrastructure.wordcloud;
 
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.CollectionUtil;
 import com.haruhi.botserver.shared.context.EventContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.CollectionUtils;
@@ -47,8 +47,8 @@ public class WordSlicesTask implements Callable<List<String>> {
     public static List<String> execute(List<String> corpus){
         List<String> strings = new ArrayList<>(corpus.size() * 3);
         // 根据线程池大小，计算每个线程需要跑几个词语 确保不会有线程空闲
-        int limit = CommonUtil.averageAssignNum(corpus.size(), availableProcessors + 1);
-        List<List<String>> lists = CommonUtil.averageAssignList(corpus, limit);
+        int limit = CollectionUtil.averageAssignNum(corpus.size(), availableProcessors + 1);
+        List<List<String>> lists = CollectionUtil.averageAssignList(corpus, limit);
         int poolSize = lists.size();
         try (ExecutorService executor = EventContext.wrap(Executors.newFixedThreadPool(poolSize))){
             List<FutureTask<List<String>>> futureTasks = new ArrayList<>(poolSize);

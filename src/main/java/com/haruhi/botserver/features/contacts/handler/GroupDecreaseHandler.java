@@ -8,7 +8,7 @@ import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.NoticeTypeEnum;
 import com.haruhi.botserver.integration.onebot.model.event.NoticeEvent;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -31,7 +31,7 @@ public class GroupDecreaseHandler implements INoticeHandler {
             return;
         }
         List<MessageHolder> messageHolders = MessageHolder.instanceText(MessageFormat.format("{0} 离开了本群。", String.valueOf(event.getUserId())));
-        messageHolders.add(MessageHolder.instanceImage(CommonUtil.getAvatarUrl(event.getUserId(), false)));
+        messageHolders.add(MessageHolder.instanceImage(ImageUtil.getAvatarUrl(event.getUserId(), false)));
 
         bot.sendGroupMessage(event.getGroupId(), messageHolders);
     }

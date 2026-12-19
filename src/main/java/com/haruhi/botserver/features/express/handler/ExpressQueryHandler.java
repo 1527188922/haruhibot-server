@@ -155,7 +155,7 @@ public class ExpressQueryHandler implements IAllMessageHandler {
         String html = HtmlToImageUtils.renderTemplate(template, buildTemplateParams(nu, com, context));
 
         File dir = FileUtil.mkdirs(FileUtil.getImageDir() + File.separator + IMAGE_DIR);
-        File image = new File(dir, "express-" + CommonUtil.uuid() + ".png");
+        File image = new File(dir, "express-" + IdUtil.uuid() + ".png");
         HtmlToImageUtils.htmlToImage(html, image.getAbsolutePath(), IMAGE_WIDTH);
         if (!image.exists() || image.length() == 0) {
             throw new IllegalStateException("图片未生成：" + image.getAbsolutePath());

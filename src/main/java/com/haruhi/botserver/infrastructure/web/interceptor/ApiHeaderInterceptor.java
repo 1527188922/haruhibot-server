@@ -4,7 +4,7 @@ import cn.hutool.extra.servlet.JakartaServletUtil;
 import com.haruhi.botserver.shared.annotation.BusinessModule;
 import com.haruhi.botserver.shared.annotation.IgnoreAuthentication;
 import com.haruhi.botserver.administration.service.LoginService;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.IdUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -105,7 +105,7 @@ public class ApiHeaderInterceptor implements HandlerInterceptor {
     }
 
     private void fillHttpMdc(HttpServletRequest request, HandlerMethod handlerMethod, String userName) {
-        MDC.put(MDC_TRACE_ID, CommonUtil.uuid());
+        MDC.put(MDC_TRACE_ID, IdUtil.uuid());
         MDC.put(MDC_REQUEST_METHOD, request.getMethod());
         MDC.put(MDC_REQUEST_URI, request.getRequestURI());
         if (StringUtils.isNotBlank(request.getQueryString())) {

@@ -34,7 +34,7 @@ import com.haruhi.botserver.features.jmcomic.util.JmFailMessages;
 import com.haruhi.botserver.features.jmcomic.util.JmImageCipherUtil;
 import com.haruhi.botserver.features.jmcomic.util.JmLineCatalog;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.CollectionUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.shared.util.FileUtil;
@@ -1262,7 +1262,7 @@ public class JmcomicService {
         }
         CountDownLatch countDownLatch = new CountDownLatch(downloadParams.size());
         FileUtil.mkdirs(chapterPath);
-        List<List<DownloadParam>> lists = CommonUtil.split(downloadParams, getThreads());
+        List<List<DownloadParam>> lists = CollectionUtil.split(downloadParams, getThreads());
         int poolSize = lists.size();
         List<CompletableFuture<Void>> taskList = lists.stream().map(list -> {
             return CompletableFuture.runAsync(() -> {

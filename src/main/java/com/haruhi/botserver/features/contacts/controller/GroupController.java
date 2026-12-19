@@ -10,7 +10,8 @@ import com.haruhi.botserver.features.contacts.persistence.entity.GroupInfoSqlite
 import com.haruhi.botserver.features.contacts.persistence.entity.GroupMemberSqlite;
 import com.haruhi.botserver.features.contacts.service.GroupInfoSqliteService;
 import com.haruhi.botserver.features.contacts.service.GroupMemberSqliteService;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.CollectionUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import com.haruhi.botserver.features.contacts.model.GroupInfoQueryReq;
 import com.haruhi.botserver.features.contacts.model.GroupMemberQueryReq;
 import com.haruhi.botserver.features.contacts.model.GroupMemberRefreshResp;
@@ -84,12 +85,12 @@ public class GroupController {
                     Map<String, Object> item = new HashMap<>();
                     Long selfId = newList.getFirst().getSelfId();
                     item.put("selfId", selfId);
-                    item.put("selfAvatarUrl", CommonUtil.getAvatarUrl(selfId,false));
+                    item.put("selfAvatarUrl", ImageUtil.getAvatarUrl(selfId,false));
                     item.put("groupList",newList);
 
-                    List<GroupInfoSqlite> added = CommonUtil.findAdded(newList, oldList, GroupInfoSqlite::getGroupId);
+                    List<GroupInfoSqlite> added = CollectionUtil.findAdded(newList, oldList, GroupInfoSqlite::getGroupId);
                     item.put("addedGroupList",added);
-                    List<GroupInfoSqlite> removed = CommonUtil.findRemoved(newList, oldList, GroupInfoSqlite::getGroupId);
+                    List<GroupInfoSqlite> removed = CollectionUtil.findRemoved(newList, oldList, GroupInfoSqlite::getGroupId);
                     item.put("removedGroupList",removed);
 
                     list.add(item);

@@ -6,6 +6,7 @@ import com.haruhi.botserver.features.jmcomic.model.JmTaskSnapshot;
 import com.haruhi.botserver.features.jmcomic.model.JmTaskStatusEnum;
 import com.haruhi.botserver.features.jmcomic.util.JmFailMessages;
 import com.haruhi.botserver.shared.context.EventContext;
+import com.haruhi.botserver.shared.util.IdUtil;
 import com.haruhi.botserver.integration.onebot.model.event.BaseEvent;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -17,7 +18,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -445,7 +445,7 @@ public class JmTaskQueue {
      */
     private final class JmTask implements ProgressReporter {
 
-        private final String taskId = UUID.randomUUID().toString().replace("-", "");
+        private final String taskId = IdUtil.uuid();
         private final String aid;
         private final JmTaskAction action;
         private final TaskBody body;

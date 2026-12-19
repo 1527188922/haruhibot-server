@@ -19,7 +19,7 @@ import com.haruhi.botserver.features.bilibili.service.BilibiliService;
 import com.haruhi.botserver.features.bilibili.service.BilibiliSubscribeSqliteService;
 import com.haruhi.botserver.features.contacts.service.FriendSqliteService;
 import com.haruhi.botserver.features.contacts.service.GroupInfoSqliteService;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.features.notification.support.PushTargetUtil;
 import com.haruhi.botserver.bot.session.Bot;
@@ -297,7 +297,7 @@ public class BilibiliLiveJob extends AbstractJob {
         String duration = "。";
         if (startTime != null && startTime > 0) {
             long seconds = Math.max(0, System.currentTimeMillis() / 1000 - startTime);
-            duration = StrFormatter.format("\n本次直播时长 {}。", CommonUtil.formatDuration(seconds, TimeUnit.SECONDS));
+            duration = StrFormatter.format("\n本次直播时长 {}。", DateTimeUtil.formatDuration(seconds, TimeUnit.SECONDS));
         }
         return MessageHolder.instanceText(StrFormatter.format("{} 下播了{}", info.getUname(), duration));
     }

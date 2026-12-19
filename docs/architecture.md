@@ -104,7 +104,7 @@ infrastructure/web/websocket/
 5. 包名全小写；Java 类型使用准确的 PascalCase 名称。不要新增顶层 `service`、`dto`、`vo` 或业务专用 `utils`。
 6. 每次搬包都同步检查 MyBatis namespace/resultType、AOP 表达式、日志 appender、Spring 注册文件以及字符串形式的类名和包名。
 
-本轮以模块归属为主，保留现有业务实现。仍需后续独立重构的边界：`Bot` 同时负责会话和协议调用；`MessageProcessor` 在生命周期事件中协调联系人初始化；`CommonUtil`、`BilibiliService` 内部仍有多种职责；数据库日志 appender 使用系统日志持久化接口。目录归并不代表这些历史耦合已经完全消除，不应照此继续扩大跨模块依赖。
+本轮以模块归属为主，保留现有业务实现。仍需后续独立重构的边界：`Bot` 同时负责会话和协议调用；`MessageProcessor` 在生命周期事件中协调联系人初始化；`BilibiliService` 内部仍有多种职责；数据库日志 appender 使用系统日志持久化接口。目录归并不代表这些历史耦合已经完全消除，不应照此继续扩大跨模块依赖。
 
 ## 兼容性
 

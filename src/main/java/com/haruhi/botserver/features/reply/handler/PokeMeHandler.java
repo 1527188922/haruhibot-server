@@ -7,7 +7,7 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.NoticeTypeEnum;
 import com.haruhi.botserver.integration.onebot.model.SubTypeEnum;
 import com.haruhi.botserver.integration.onebot.model.event.NoticeEvent;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.RandomUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -46,7 +46,7 @@ public class PokeMeHandler implements INoticeHandler {
         try {
             int size = cache.size();
             if(size > 0){
-                String reply = cache.get(CommonUtil.randomInt(0, size - 1));
+                String reply = cache.get(RandomUtil.randomInt(0, size - 1));
                 if(StringUtils.isEmpty(reply)){
                     bot.sendPoke(event.getUserId(), event.getGroupId());
                 }else{

@@ -10,7 +10,7 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.shared.util.CommandSpec;
 import com.haruhi.botserver.shared.util.CommandUtil;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.RandomUtil;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.extern.slf4j.Slf4j;
@@ -76,7 +76,7 @@ public class FakeMessageHandler implements IGroupMessageHandler {
 //                    Server.sendGroupMessage(session,message.getGroupId(),"你哪来的朋友？",true);
                 return;
             }
-            int i = CommonUtil.randomInt(0, groupMemberList.size() - 1);
+            int i = RandomUtil.randomInt(0, groupMemberList.size() - 1);
             GroupMember friend = groupMemberList.get(i);
 
             ForwardMsgItem instance = ForwardMsgItem.instance(friend.getUserId(), friend.getNickname(), MessageHolder.instanceText(word));

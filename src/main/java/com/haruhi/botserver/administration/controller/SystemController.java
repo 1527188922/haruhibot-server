@@ -37,7 +37,8 @@ import com.haruhi.botserver.integration.onebot.model.RequestBox;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.shared.error.BusinessException;
 import com.haruhi.botserver.administration.service.SystemService;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
+import com.haruhi.botserver.shared.util.IdUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.bot.session.BotContainer;
@@ -117,7 +118,7 @@ public class SystemController {
         }
 
         try {
-            request.setEcho(StringUtils.isNotBlank(request.getEcho()) ? request.getEcho() : CommonUtil.uuid());
+            request.setEcho(StringUtils.isNotBlank(request.getEcho()) ? request.getEcho() : IdUtil.uuid());
             SyncResponse<Object> syncResponse = bot.sendSyncRequest(JSONObject.toJSONString(request),request.getEcho(), timeout, new TypeReference<SyncResponse<Object>>() {
             });
             return HttpResp.success("发送成功",syncResponse);
@@ -317,7 +318,7 @@ public class SystemController {
             BotInfoResp resp = new BotInfoResp();
             resp.setId(bot.getId());
             resp.setName(bot.getBotName());
-            resp.setAvatarUrl(CommonUtil.getAvatarUrl(bot.getId(), false));
+            resp.setAvatarUrl(ImageUtil.getAvatarUrl(bot.getId(), false));
             fillLatestOnlineRecord(resp);
             map.put(resp.getId(), resp);
         }
@@ -470,7 +471,7 @@ public class SystemController {
             try {
 
                 emitter.send(SseEmitter.event()
-                        .id(CommonUtil.uuid())
+                        .id(IdUtil.uuid())
                         .name("log")
                         .data(HttpResp.success(line)));
             } catch (IOException e) {

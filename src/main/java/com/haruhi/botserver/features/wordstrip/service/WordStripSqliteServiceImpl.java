@@ -10,7 +10,7 @@ import com.haruhi.botserver.features.contacts.persistence.entity.GroupInfoSqlite
 import com.haruhi.botserver.features.wordstrip.persistence.entity.WordStripSqlite;
 import com.haruhi.botserver.features.wordstrip.handler.WordStripHandler;
 import com.haruhi.botserver.features.wordstrip.persistence.mapper.WordStripSqliteMapper;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import com.haruhi.botserver.features.wordstrip.model.WordStripQueryReq;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -81,9 +81,9 @@ public class WordStripSqliteServiceImpl extends ServiceImpl<WordStripSqliteMappe
                 if (CollectionUtils.isNotEmpty(groupInfoSqlites)) {
                     e.setGroupName(groupInfoSqlites.getFirst().getGroupName());
                 }
-                e.setUserAvatarUrl(CommonUtil.getAvatarUrl(e.getUserId(),false));
-                e.setSelfAvatarUrl(CommonUtil.getAvatarUrl(e.getSelfId(),false));
-                e.setGroupAvatarUrl(CommonUtil.getGroupAvatarUrl(e.getGroupId(),false));
+                e.setUserAvatarUrl(ImageUtil.getAvatarUrl(e.getUserId(),false));
+                e.setSelfAvatarUrl(ImageUtil.getAvatarUrl(e.getSelfId(),false));
+                e.setGroupAvatarUrl(ImageUtil.getGroupAvatarUrl(e.getGroupId(),false));
             });
         }
         return pageInfo;

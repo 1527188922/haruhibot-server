@@ -7,7 +7,7 @@ import com.haruhi.botserver.features.imagesearch.client.PicImageSearchFactory;
 import com.haruhi.botserver.features.imagesearch.client.SearchInput;
 import com.haruhi.botserver.features.imagesearch.client.SearchItem;
 import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.bot.session.Bot;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -100,7 +100,7 @@ public class TraceMoeAnimeSearchProvider implements ImageSearchProvider {
 
     private String formatTraceTime(Object value) {
         if (value instanceof Number number) {
-            return CommonUtil.formatDuration(number.longValue(), TimeUnit.SECONDS);
+            return DateTimeUtil.formatDuration(number.longValue(), TimeUnit.SECONDS);
         }
         return "";
     }

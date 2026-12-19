@@ -8,7 +8,7 @@ import com.haruhi.botserver.administration.model.BotOnlineRecordQueryReq;
 import com.haruhi.botserver.administration.model.BotOnlineRecordResp;
 import com.haruhi.botserver.administration.persistence.entity.BotOnlineRecordSqlite;
 import com.haruhi.botserver.administration.persistence.mapper.BotOnlineRecordMapper;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
@@ -58,7 +58,7 @@ public class BotOnlineRecordServiceImpl extends ServiceImpl<BotOnlineRecordMappe
         BotOnlineRecordResp resp = new BotOnlineRecordResp();
         resp.setId(record.getId());
         resp.setSelfId(record.getSelfId());
-        resp.setAvatarUrl(record.getSelfId() == null ? null : CommonUtil.getAvatarUrl(record.getSelfId(), false));
+        resp.setAvatarUrl(record.getSelfId() == null ? null : ImageUtil.getAvatarUrl(record.getSelfId(), false));
         resp.setSessionId(record.getSessionId());
         resp.setSubType(record.getSubType());
         resp.setEventText(BotOnlineRecordService.eventText(record.getSubType()));

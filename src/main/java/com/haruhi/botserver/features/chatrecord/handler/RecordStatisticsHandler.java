@@ -14,7 +14,7 @@ import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordGro
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
 import com.haruhi.botserver.administration.service.SqliteDatabaseService;
 import com.haruhi.botserver.shared.util.CommandUtil;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.CollectionUtil;
 import com.haruhi.botserver.features.chatrecord.model.ChatRecordQueryReq;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.shared.util.MatchResult;
@@ -117,7 +117,7 @@ public class RecordStatisticsHandler implements IGroupMessageHandler {
                 ForwardMsgItem instance = ForwardMsgItem.instance(item.getUserId(), name, MessageHolder.instanceText(msg));
                 forwardMsgItems.add(instance);
             }
-            List<List<ForwardMsgItem>> lists = CommonUtil.averageAssignList(forwardMsgItems, 70);
+            List<List<ForwardMsgItem>> lists = CollectionUtil.averageAssignList(forwardMsgItems, 70);
             for (int i = 0; i < lists.size(); i++) {
 
                 bot.sendForwardMessage(message.getUserId(), groupId, message.getMessageType(), lists.get(i));

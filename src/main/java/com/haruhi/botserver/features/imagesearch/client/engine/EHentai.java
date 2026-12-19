@@ -6,7 +6,7 @@ import com.haruhi.botserver.features.imagesearch.client.PicImageSearchUtil;
 import com.haruhi.botserver.features.imagesearch.client.SearchInput;
 import com.haruhi.botserver.features.imagesearch.client.SearchItem;
 import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.IdUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -71,7 +71,7 @@ public class EHentai extends AbstractSearchEngine {
                 form.put("fs_exp", "on");
             }
             Map<String, Object> files;
-            File file = new File(FileUtil.getAppTempDir() + File.separator + CommonUtil.uuid() + ".jpg");
+            File file = new File(FileUtil.getAppTempDir() + File.separator + IdUtil.uuid() + ".jpg");
             try {
                 if (input.hasUrl()) {
                     files = Map.of("sfile", downloadFile(input.url().orElseThrow(), file));

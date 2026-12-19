@@ -14,7 +14,7 @@ import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
 import com.haruhi.botserver.features.torrent.client.model.whatslink.AnalysisMagnetLinkResp;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.LinkUtil;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -47,7 +47,7 @@ public class LinkPreviewHandler implements IPrivateMessageHandler {
      */
     @Override
     public boolean support(Message message) {
-        return message.isTextMsgOnly() && CommonUtil.isValidMagnetLink(message.getText(-1));
+        return message.isTextMsgOnly() && LinkUtil.isValidMagnetLink(message.getText(-1));
     }
 
     @Override

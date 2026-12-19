@@ -6,8 +6,11 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 public class DateTimeUtil {
@@ -140,5 +143,42 @@ public class DateTimeUtil {
         calendar.set(Calendar.MILLISECOND, 999);
 
         return calendar.getTime();
+    }
+
+    /**
+     * 将时长格式化为「x天x小时x分x秒x毫秒」，为 0 的部分不输出
+     */
+    public static String formatDuration(long duration, TimeUnit unit) {
+        long totalMillis = TimeUnit.MILLISECONDS.convert(duration, unit);
+
+        long days = totalMillis / TimeUnit.DAYS.toMillis(1);
+        long remaining = totalMillis % TimeUnit.DAYS.toMillis(1);
+
+        long hours = remaining / TimeUnit.HOURS.toMillis(1);
+        remaining %= TimeUnit.HOURS.toMillis(1);
+
+        long minutes = remaining / TimeUnit.MINUTES.toMillis(1);
+        remaining %= TimeUnit.MINUTES.toMillis(1);
+
+        long seconds = remaining / TimeUnit.SECONDS.toMillis(1);
+        long millis = remaining % TimeUnit.SECONDS.toMillis(1);
+
+        List<String> parts = new ArrayList<>();
+        addIfPositive(parts, days, "天");
+        addIfPositive(parts, hours, "小时");
+        addIfPositive(parts, minutes, "分");
+        addIfPositive(parts, seconds, "秒");
+        addIfPositive(parts, millis, "毫秒");
+
+        if (parts.isEmpty()) {
+            parts.add("0毫秒");
+        }
+        return String.join("", parts);
+    }
+
+    private static void addIfPositive(List<String> parts, long value, String unit) {
+        if (value > 0) {
+            parts.add(value + unit);
+        }
     }
 }

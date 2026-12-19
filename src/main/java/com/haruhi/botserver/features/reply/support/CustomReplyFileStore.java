@@ -3,6 +3,7 @@ package com.haruhi.botserver.features.reply.support;
 import com.haruhi.botserver.features.reply.model.CustomReplyTypeEnum;
 import com.haruhi.botserver.infrastructure.web.MultipartLimits;
 import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.util.IdUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -20,7 +21,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -94,7 +94,7 @@ public class CustomReplyFileStore {
      */
     public String store(CustomReplyTypeEnum type, MultipartFile file) throws IOException {
         String extension = extensionOf(file.getOriginalFilename());
-        String relativePath = UUID.randomUUID().toString().replace("-", "") + "." + extension;
+        String relativePath = IdUtil.uuid() + "." + extension;
         Path target = Path.of(FileUtil.getCustomReplyDir(), relativePath);
         Files.createDirectories(target.getParent());
         file.transferTo(target);

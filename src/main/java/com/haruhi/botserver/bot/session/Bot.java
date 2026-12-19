@@ -25,7 +25,7 @@ import com.haruhi.botserver.integration.onebot.model.RequestBox;
 import com.haruhi.botserver.integration.onebot.model.SelfInfo;
 import com.haruhi.botserver.integration.onebot.model.SendMsgResp;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.IdUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.context.EventContext;
 import lombok.Getter;
@@ -593,7 +593,7 @@ public class Bot implements Closeable {
         RequestBox<T> requestBox = new RequestBox<>();
         requestBox.setParams(params);
         requestBox.setAction(action.getAction());
-        String echo = CommonUtil.uuid();
+        String echo = IdUtil.uuid();
         requestBox.setEcho(echo);
 
         try {

@@ -8,7 +8,7 @@ import com.haruhi.botserver.features.imagesearch.client.PicImageSearchUtil;
 import com.haruhi.botserver.features.imagesearch.client.SearchInput;
 import com.haruhi.botserver.features.imagesearch.client.SearchItem;
 import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.IdUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.Jsoup;
@@ -35,7 +35,7 @@ public class Baidu extends AbstractSearchEngine {
         @Override
         public SearchResponse search(SearchInput input) {
             Map<String, Object> files;
-            File file = new File(FileUtil.getAppTempDir() + File.separator + CommonUtil.uuid() + ".jpg");
+            File file = new File(FileUtil.getAppTempDir() + File.separator + IdUtil.uuid() + ".jpg");
             if (input.hasUrl()) {
                 files = Map.of("image", downloadFile(input.url().orElseThrow(), file));
             } else if (input.hasFile()) {

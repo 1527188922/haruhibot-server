@@ -8,7 +8,7 @@ import com.haruhi.botserver.integration.onebot.model.FriendInfo;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.features.contacts.persistence.entity.FriendSqlite;
 import com.haruhi.botserver.features.contacts.persistence.mapper.FriendSqliteMapper;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import com.haruhi.botserver.features.contacts.model.FriendInfoQueryReq;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
@@ -110,8 +110,8 @@ public class FriendSqliteServiceImpl extends ServiceImpl<FriendSqliteMapper, Fri
         List<FriendSqlite> records = pageInfo.getRecords();
         if (CollectionUtils.isNotEmpty(records)) {
             records.forEach(e->{
-                e.setSelfAvatarUrl(CommonUtil.getAvatarUrl(e.getSelfId(), false));
-                e.setUserAvatarUrl(CommonUtil.getAvatarUrl(e.getUserId(), false));
+                e.setSelfAvatarUrl(ImageUtil.getAvatarUrl(e.getSelfId(), false));
+                e.setUserAvatarUrl(ImageUtil.getAvatarUrl(e.getUserId(), false));
             });
         }
         return pageInfo;

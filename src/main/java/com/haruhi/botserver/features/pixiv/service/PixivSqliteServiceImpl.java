@@ -7,7 +7,7 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.features.pixiv.persistence.entity.PixivSqlite;
 import com.haruhi.botserver.features.pixiv.persistence.mapper.PixivSqliteMapper;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.RandomUtil;
 import com.haruhi.botserver.shared.util.LockKeys;
 import com.haruhi.botserver.bot.session.Bot;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +56,7 @@ public class PixivSqliteServiceImpl extends ServiceImpl<PixivSqliteMapper, Pixiv
         if(size > num){
             pixivHashSet = new HashSet<>(num);
             while (pixivHashSet.size() < num){
-                pixivHashSet.add(pixivs.get(CommonUtil.randomInt(0,size - 1)));
+                pixivHashSet.add(pixivs.get(RandomUtil.randomInt(0,size - 1)));
             }
         }else if(size == num || size > 0){
             pixivHashSet = new HashSet<>(pixivs);

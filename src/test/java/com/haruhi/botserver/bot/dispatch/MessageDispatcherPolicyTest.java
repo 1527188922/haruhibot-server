@@ -9,6 +9,7 @@ import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.features.chatrecord.handler.ChatRecordHandler;
 import com.haruhi.botserver.integration.onebot.model.Message;
+import com.haruhi.botserver.shared.util.IdUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,7 +20,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -75,7 +75,7 @@ class MessageDispatcherPolicyTest {
         Message message = JSON.parseObject(
                 "{\"message_type\":\"group\",\"group_id\":123,\"user_id\":1,\"self_id\":2}", Message.class);
 
-        GatedDebounceHandler handler = new GatedDebounceHandler("support-gate:" + UUID.randomUUID());
+        GatedDebounceHandler handler = new GatedDebounceHandler("support-gate:" + IdUtil.uuid());
         MessageDispatcher dispatcher = new MessageDispatcher(Map.of("gated", handler), new DebounceSupport());
 
         handler.supportValue = false;

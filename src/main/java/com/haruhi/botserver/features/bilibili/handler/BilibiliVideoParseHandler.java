@@ -18,7 +18,7 @@ import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.features.bilibili.service.BilibiliService;
 import com.haruhi.botserver.features.bilibili.service.BilibiliVideoDownloadService;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedLock;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.StringUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.util.FileUtil;
@@ -180,11 +180,11 @@ public class BilibiliVideoParseHandler implements IAllMessageHandler {
         if (StringUtils.isNotBlank(desc)) {
             infoBuilder.append("\n");
             int endIndex = 100;
-            infoBuilder.append("简介：").append(CommonUtil.substring(desc, endIndex))
+            infoBuilder.append("简介：").append(StringUtil.substring(desc, endIndex))
                     .append(desc.length() > endIndex ? "..." : "");
         }
         infoBuilder.append("\n");
-        infoBuilder.append("时长：").append(CommonUtil.formatDuration(videoDetailDataView.getDuration(), TimeUnit.SECONDS));
+        infoBuilder.append("时长：").append(DateTimeUtil.formatDuration(videoDetailDataView.getDuration(), TimeUnit.SECONDS));
         VideoDetail.View.Owner owner = videoDetailDataView.getOwner();
         if (owner != null) {
             infoBuilder.append("\n");

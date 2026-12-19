@@ -309,7 +309,7 @@ public class JmcomicHandler implements IAllMessageHandler {
         params.put("items", buildSearchResultViewItems(sub));
 
         String html = HtmlToImageUtils.renderTemplate(template, params);
-        String fileName = "jm-search-" + message.getSelfId() + "-" + CommonUtil.uuid() + ".png";
+        String fileName = "jm-search-" + message.getSelfId() + "-" + IdUtil.uuid() + ".png";
         String outputDir = FileUtil.mkdirs(FileUtil.getJmcomicDir() + File.separator + SEARCH_RESULT_IMAGE_DIR).getAbsolutePath();
         String outputPath = outputDir + File.separator + fileName;
         HtmlToImageUtils.htmlToImage(html, outputPath, 1000);

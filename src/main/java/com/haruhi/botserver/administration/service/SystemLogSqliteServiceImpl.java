@@ -7,7 +7,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.haruhi.botserver.administration.persistence.entity.SystemLogSqlite;
 import com.haruhi.botserver.administration.persistence.mapper.SystemLogSqliteMapper;
 import com.haruhi.botserver.administration.model.SystemLogQueryReq;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -46,10 +46,10 @@ public class SystemLogSqliteServiceImpl extends ServiceImpl<SystemLogSqliteMappe
         IPage<SystemLogSqlite> page = this.page(new Page<>(request.getCurrentPage(), request.getPageSize()), queryWrapper);
         page.getRecords().forEach(log -> {
             if (log.getGroupId() != null) {
-                log.setGroupAvatarUrl(CommonUtil.getGroupAvatarUrl(log.getGroupId(), false));
+                log.setGroupAvatarUrl(ImageUtil.getGroupAvatarUrl(log.getGroupId(), false));
             }
             if (log.getUserId() != null) {
-                log.setUserAvatarUrl(CommonUtil.getAvatarUrl(log.getUserId(), false));
+                log.setUserAvatarUrl(ImageUtil.getAvatarUrl(log.getUserId(), false));
             }
         });
         return page;

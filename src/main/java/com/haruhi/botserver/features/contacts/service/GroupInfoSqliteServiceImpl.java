@@ -9,7 +9,7 @@ import com.haruhi.botserver.integration.onebot.model.GroupInfo;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.features.contacts.persistence.entity.GroupInfoSqlite;
 import com.haruhi.botserver.features.contacts.persistence.mapper.GroupInfoSqliteMapper;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.model.CodeNameReq;
 import com.haruhi.botserver.features.contacts.model.GroupCodeNameResp;
@@ -133,8 +133,8 @@ public class GroupInfoSqliteServiceImpl extends ServiceImpl<GroupInfoSqliteMappe
         List<GroupInfoSqlite> records = pageInfo.getRecords();
         if (CollectionUtils.isNotEmpty(records)) {
             records.forEach(e->{
-                e.setSelfAvatarUrl(CommonUtil.getAvatarUrl(e.getSelfId(), false));
-                e.setGroupAvatarUrl(CommonUtil.getGroupAvatarUrl(e.getGroupId(), false));
+                e.setSelfAvatarUrl(ImageUtil.getAvatarUrl(e.getSelfId(), false));
+                e.setGroupAvatarUrl(ImageUtil.getGroupAvatarUrl(e.getGroupId(), false));
             });
         }
         return pageInfo;
@@ -171,7 +171,7 @@ public class GroupInfoSqliteServiceImpl extends ServiceImpl<GroupInfoSqliteMappe
         }
         List<GroupInfoSqlite> list = this.list(queryWrapper);
         Map<String, GroupCodeNameResp> collect = list.stream()
-                .map(e -> new GroupCodeNameResp(e.getGroupId(), e.getGroupName(), CommonUtil.getGroupAvatarUrl(e.getGroupId(), false)))
+                .map(e -> new GroupCodeNameResp(e.getGroupId(), e.getGroupName(), ImageUtil.getGroupAvatarUrl(e.getGroupId(), false)))
                 .collect(Collectors.groupingBy(e -> e.getCode() + e.getName(), Collectors.collectingAndThen(Collectors.toList(),
                         List::getFirst)));
         return new ArrayList<>(collect.values());

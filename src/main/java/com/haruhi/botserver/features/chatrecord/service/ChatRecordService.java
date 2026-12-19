@@ -39,7 +39,9 @@ import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordGro
 import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordPrivateMapper;
 import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordSqliteMapper;
 import com.haruhi.botserver.infrastructure.wordcloud.WordSlicesTask;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.CollectionUtil;
+import com.haruhi.botserver.shared.util.CqCodeUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.TextCompressionUtils;
@@ -323,9 +325,9 @@ public class ChatRecordService{
             ChatRecordVo e = new ChatRecordVo();
             BeanUtils.copyProperties(r, e);
 
-            e.setUserAvatarUrl(CommonUtil.getAvatarUrl(e.getUserId(), false));
-            e.setSelfAvatarUrl(CommonUtil.getAvatarUrl(e.getSelfId(), false));
-            e.setGroupAvatarUrl(CommonUtil.getGroupAvatarUrl(groupId, false));
+            e.setUserAvatarUrl(ImageUtil.getAvatarUrl(e.getUserId(), false));
+            e.setSelfAvatarUrl(ImageUtil.getAvatarUrl(e.getSelfId(), false));
+            e.setGroupAvatarUrl(ImageUtil.getGroupAvatarUrl(groupId, false));
             e.setGroupId(groupId);
             e.setMessageType(MessageTypeEnum.group.getType());
             List<GroupInfoSqlite> groupInfo = groupMap.get(groupId);
@@ -349,14 +351,14 @@ public class ChatRecordService{
             BeanUtils.copyProperties(r, e);
 
             e.setSelfId(selfId);
-            e.setUserAvatarUrl(CommonUtil.getAvatarUrl(e.getUserId(), false));
-            e.setSelfAvatarUrl(CommonUtil.getAvatarUrl(selfId, false));
+            e.setUserAvatarUrl(ImageUtil.getAvatarUrl(e.getUserId(), false));
+            e.setSelfAvatarUrl(ImageUtil.getAvatarUrl(selfId, false));
             e.setMessageType(MessageTypeEnum.privat.getType());
             if(!Objects.equals(selfId, e.getUserId())){
                 e.setTargetId(e.getUserId());
             }
             if (Objects.nonNull(e.getTargetId())) {
-                e.setTargetAvatarUrl(CommonUtil.getAvatarUrl(e.getTargetId(), false));
+                e.setTargetAvatarUrl(ImageUtil.getAvatarUrl(e.getTargetId(), false));
             }
             return e;
         }).toList();
@@ -427,7 +429,7 @@ public class ChatRecordService{
                 e.setCard(chatRecordGroup.getCard());
                 e.setNickname(chatRecordGroup.getNickname());
             }
-            e.setUserAvatarUrl(CommonUtil.getAvatarUrl(e.getUserId(), false));
+            e.setUserAvatarUrl(ImageUtil.getAvatarUrl(e.getUserId(), false));
         });
         return pageInfo;
     }
@@ -555,7 +557,7 @@ public class ChatRecordService{
         req.setStartTime(startTime);
         req.setSort("asc");
 
-        List<String> userIds = CommonUtil.getCqParams(message.getRawMessage(), CqCodeTypeEnum.at, "qq");
+        List<String> userIds = CqCodeUtil.getCqParams(message.getRawMessage(), CqCodeTypeEnum.at, "qq");
         if(!CollectionUtils.isEmpty(userIds)){
             req.setUserIds(userIds.stream().map(Long::parseLong).toList());
         }
@@ -575,7 +577,7 @@ public class ChatRecordService{
         int limit = 80;
         if(chatList.size() > limit){
             // 记录条数多于80张,分开发送
-            List<List<ChatRecordVo>> lists = CommonUtil.averageAssignList(chatList, limit);
+            List<List<ChatRecordVo>> lists = CollectionUtil.averageAssignList(chatList, limit);
             lists.forEach(list -> {
                 partSend(bot,list,message);
             });
@@ -633,7 +635,7 @@ public class ChatRecordService{
         log.info("开始生成词云图...");
         String date = DateTimeUtil.dateTimeFormat(limitDate(regexEnum), DateTimeUtil.PatternEnum.yyyyMMddHHmmss);
         String outPutPath = null;
-//        List<String> userIds = CommonUtil.getCqParams(message.getRawMessage(), CqCodeTypeEnum.at, "qq");
+//        List<String> userIds = CqCodeUtil.getCqParams(message.getRawMessage(), CqCodeTypeEnum.at, "qq");
         List<String> userIds = message.getAtQQs();
         // 从数据库查询聊天记录
         String chatTableName = sqliteDatabaseService.getChatTableName(message.getGroupId(), null);

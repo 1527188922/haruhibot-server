@@ -10,7 +10,7 @@ import com.haruhi.botserver.features.contacts.persistence.entity.GroupInfoSqlite
 import com.haruhi.botserver.features.contacts.persistence.entity.GroupMemberSqlite;
 import com.haruhi.botserver.shared.error.BusinessException;
 import com.haruhi.botserver.features.contacts.persistence.mapper.GroupMemberSqliteMapper;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.features.contacts.model.GroupMemberQueryReq;
 import com.haruhi.botserver.features.contacts.model.GroupMemberRefreshResp;
@@ -161,9 +161,9 @@ public class GroupMemberSqliteServiceImpl extends ServiceImpl<GroupMemberSqliteM
                     .collect(Collectors.toList());
             Map<Long, List<GroupInfoSqlite>> groupMap = groupInfoSqliteService.selectMapByGroupIds(groupIds);
             records.forEach(e -> {
-                e.setUserAvatarUrl(CommonUtil.getAvatarUrl(e.getUserId(), false));
-                e.setGroupAvatarUrl(CommonUtil.getGroupAvatarUrl(e.getGroupId(), false));
-                e.setSelfAvatarUrl(CommonUtil.getAvatarUrl(e.getSelfId(), false));
+                e.setUserAvatarUrl(ImageUtil.getAvatarUrl(e.getUserId(), false));
+                e.setGroupAvatarUrl(ImageUtil.getGroupAvatarUrl(e.getGroupId(), false));
+                e.setSelfAvatarUrl(ImageUtil.getAvatarUrl(e.getSelfId(), false));
                 e.setGroupName(findGroupName(groupMap.get(e.getGroupId()), e.getSelfId()));
             });
         }
@@ -195,7 +195,7 @@ public class GroupMemberSqliteServiceImpl extends ServiceImpl<GroupMemberSqliteM
 
     private List<GroupMemberSqlite> fillAvatar(Collection<GroupMemberSqlite> list) {
         List<GroupMemberSqlite> result = new ArrayList<>(list);
-        result.forEach(e -> e.setUserAvatarUrl(CommonUtil.getAvatarUrl(e.getUserId(), false)));
+        result.forEach(e -> e.setUserAvatarUrl(ImageUtil.getAvatarUrl(e.getUserId(), false)));
         return result;
     }
 }

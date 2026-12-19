@@ -4,7 +4,7 @@ import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.ConfigApplier;
 import com.haruhi.botserver.configuration.service.ConfigChange;
 import com.haruhi.botserver.configuration.service.Configs;
-import com.haruhi.botserver.shared.util.CommonUtil;
+import com.haruhi.botserver.shared.util.NetworkUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -38,7 +38,7 @@ public class WebResourceConfig implements ConfigApplier {
     private final Supplier<String> localIpSupplier;
 
     public WebResourceConfig() {
-        this(CommonUtil::getPublicIp, WebResourceConfig::localIp);
+        this(NetworkUtil::getPublicIp, WebResourceConfig::localIp);
     }
 
     WebResourceConfig(Supplier<String> publicIpSupplier, Supplier<String> localIpSupplier) {
