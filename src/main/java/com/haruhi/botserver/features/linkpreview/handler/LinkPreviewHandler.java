@@ -15,6 +15,7 @@ import com.haruhi.botserver.features.torrent.client.model.whatslink.AnalysisMagn
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.shared.util.LinkUtil;
+import com.haruhi.botserver.shared.util.StringUtil;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -52,7 +53,7 @@ public class LinkPreviewHandler implements IPrivateMessageHandler {
 
     @Override
     public boolean onPrivate(Bot bot, Message message) {
-        String link = message.getText(-1);
+        String link = StringUtil.stripInvisible(message.getText(-1));
         handle(bot, message, link);
         return true;
     }

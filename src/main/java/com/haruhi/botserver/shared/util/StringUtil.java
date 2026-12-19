@@ -46,12 +46,46 @@ public final class StringUtil {
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
             i += Character.charCount(cp);
-            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp) || Character.isISOControl(cp)
-                    || Character.getType(cp) == Character.FORMAT) {
+            if (isInvisibleChar(cp)) {
                 continue;
             }
             return true;
         }
         return false;
+    }
+
+    /**
+     * 是否为不可见字符。
+     * 空白（含全角空格、不换行空格）、控制字符、格式字符（零宽空格 U+200B、BOM U+FEFF、方向标记等）都视为不可见。
+     */
+    public static boolean isInvisibleChar(int codePoint) {
+        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || Character.isISOControl(codePoint)
+                || Character.getType(codePoint) == Character.FORMAT;
+    }
+
+    /**
+     * 去掉字符串首尾连续的不可见字符。
+     */
+    public static String stripInvisible(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return text;
+        }
+        int start = 0;
+        int end = text.length();
+        while (start < end) {
+            int cp = text.codePointAt(start);
+            if (!isInvisibleChar(cp)) {
+                break;
+            }
+            start += Character.charCount(cp);
+        }
+        while (end > start) {
+            int cp = text.codePointBefore(end);
+            if (!isInvisibleChar(cp)) {
+                break;
+            }
+            end -= Character.charCount(cp);
+        }
+        return text.substring(start, end);
     }
 }
