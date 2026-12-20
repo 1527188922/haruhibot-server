@@ -38,6 +38,7 @@ import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordExt
 import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordGroupMapper;
 import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordPrivateMapper;
 import com.haruhi.botserver.features.chatrecord.persistence.mapper.ChatRecordSqliteMapper;
+import com.haruhi.botserver.infrastructure.wordcloud.WordCloudScene;
 import com.haruhi.botserver.infrastructure.wordcloud.WordSlicesTask;
 import com.haruhi.botserver.shared.util.CollectionUtil;
 import com.haruhi.botserver.shared.util.CqCodeUtil;
@@ -653,7 +654,7 @@ public class ChatRecordService{
             // 开始分词
             long l = System.currentTimeMillis();
             List<String> collect = corpus.stream().map(ChatRecordGroup::getContent).collect(Collectors.toList());
-            List<String> strings = WordSlicesTask.execute(collect);
+            List<String> strings = WordSlicesTask.execute(collect, WordCloudScene.GROUP);
             // 设置权重（无效词过滤已在分词策略内部完成）
             Map<String, Integer> map = WordCloudUtil.setFrequency(strings);
             if(org.springframework.util.CollectionUtils.isEmpty(map)){

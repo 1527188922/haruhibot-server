@@ -436,12 +436,21 @@ public enum ConfigKey {
             "是否对聊天记录扩展表raw消息压缩存储", 10, "聊天记录压缩存储"),
 
     // ============================ 词云 ============================
-    WORD_CLOUD_SEGMENT_STRATEGY(ConfigFile.WORDCLOUD, "wordcloud.segment.strategy", ConfigType.STRING, "hanlp", true,
-            "词云分词策略：hanlp=HanLP（词性过滤+停用词，推荐）；mmseg=mmseg4j（旧版分词逻辑）。修改后下一次生成词云即时生效",
-            10, ControlMeta.radio("hanlp:HanLP（推荐）,mmseg:mmseg4j（旧版）"), "分词策略"),
+    WORD_CLOUD_GROUP_SEGMENT_STRATEGY(ConfigFile.WORDCLOUD, "wordcloud.segment.strategy.group", ConfigType.STRING, "hanlp", true,
+            "群词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）。修改后下一次生成词云即时生效",
+            10, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）"), "群词云分词策略"),
+    WORD_CLOUD_BULLET_SEGMENT_STRATEGY(ConfigFile.WORDCLOUD, "wordcloud.segment.strategy.bilibili", ConfigType.STRING, "hanlp", true,
+            "弹幕词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）。修改后下一次生成词云即时生效",
+            20, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）"), "弹幕词云分词策略"),
     WORD_CLOUD_CUSTOM_WORDS(ConfigFile.WORDCLOUD, "wordcloud.segment.custom_words", ConfigType.LIST, "", true,
-            "HanLP策略自定义词典，多个用逗号分隔，用于补充群聊/弹幕专有词（游戏名、角色名、新梗等）；仅HanLP策略生效，修改后即时生效",
-            20, "自定义词典"),
+            "本地HanLP策略自定义词典，多个用逗号分隔，用于补充群聊/弹幕专有词（游戏名、角色名、新梗等）；仅hanlp策略生效，修改后即时生效",
+            30, "自定义词典"),
+    WORD_CLOUD_HANLP_RESTFUL_URL(ConfigFile.WORDCLOUD, "wordcloud.hanlp.restful.url", ConfigType.STRING, "https://www.hanlp.com/api", true,
+            "HanLP 2.x RESTful接口地址（base url，程序自动追加/parse）；使用官方服务保持默认，自建服务可改成本地地址；选择hanlp2策略时生效",
+            40, "HanLP 2.x RESTful接口地址"),
+    WORD_CLOUD_HANLP_RESTFUL_AUTH(ConfigFile.WORDCLOUD, "wordcloud.hanlp.restful.auth", ConfigType.SECRET, "", true,
+            "HanLP 2.x RESTful接口apikey（auth），选择hanlp2策略时必填。申请地址：https://bbs.hanlp.com/t/hanlp2-1-restful-api/53 （或登录 https://www.hanlp.com 注册并完成个人认证后在个人中心获取）",
+            50, "HanLP 2.x RESTful API Key"),
     ;
     /** 所属文件 */
     private final ConfigFile file;

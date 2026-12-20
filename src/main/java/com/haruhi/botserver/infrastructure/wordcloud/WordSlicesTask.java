@@ -46,10 +46,18 @@ public class WordSlicesTask implements Callable<List<String>> {
      * @param corpus 未做任何处理的原句子
      * @return
      */
-    public static List<String> execute(List<String> corpus){
+    public static List<String> execute(List<String> corpus, WordCloudScene scene) {
+        if (CollectionUtils.isEmpty(corpus)) {
+            return new ArrayList<>();
+        }
+        WordCloudScene targetScene = scene == null ? WordCloudScene.GROUP : scene;
         // 每次生成词云时实时读取配置决定分词策略，WebUI 切换后下一次生成立即生效
-        WordSegmentStrategy strategy = WordSegmentStrategyFactory.getStrategy();
-        log.info("词云分词策略:{}", strategy.code());
+        WordSegmentStrategy strategy = WordSegmentStrategyFactory.getStrategy(targetScene);
+        log.info("词云分词场景:{} 分词策略:{}", targetScene.getDisplayName(), strategy.code());
+        if (strategy.handlesBatch()) {
+            // 远程批量接口：整批交给策略处理（内部按条独立提交），不走本地线程拆批
+            return strategy.segmentBatch(corpus);
+        }
         List<String> strings = new ArrayList<>(corpus.size() * 3);
         // 根据线程池大小，计算每个线程需要跑几个词语 确保不会有线程空闲
         int limit = CollectionUtil.averageAssignNum(corpus.size(), availableProcessors + 1);

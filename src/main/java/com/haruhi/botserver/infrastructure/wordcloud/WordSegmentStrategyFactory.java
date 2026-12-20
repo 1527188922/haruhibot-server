@@ -12,13 +12,17 @@ import java.util.Map;
 /**
  * 词云分词策略工厂
  * <p>
- * 每次取策略时实时读取 {@link ConfigKey#WORD_CLOUD_SEGMENT_STRATEGY}，因此在 WebUI 配置管理页切换策略后，
- * 下一次生成词云立即使用新策略，无需重启，也无需额外监听配置变更。
+ * 按场景（群词云 / 弹幕词云）取对应配置的策略，每次取策略时实时读取 {@link ConfigKey}，
+ * 因此在 WebUI 配置管理页切换策略后，下一次生成词云立即使用新策略，无需重启，也无需额外监听配置变更。
  */
 @Slf4j
 public final class WordSegmentStrategyFactory {
 
+    /** 本地 HanLP（默认） */
     public static final String STRATEGY_HANLP = "hanlp";
+    /** HanLP 2.x RESTful */
+    public static final String STRATEGY_HANLP2 = "hanlp2";
+    /** 旧版 mmseg4j */
     public static final String STRATEGY_MMSEG = "mmseg";
 
     private static final Map<String, WordSegmentStrategy> STRATEGIES;
@@ -26,6 +30,7 @@ public final class WordSegmentStrategyFactory {
     static {
         Map<String, WordSegmentStrategy> map = new LinkedHashMap<>();
         register(map, new HanlpWordSegmentStrategy());
+        register(map, new HanlpRestfulWordSegmentStrategy());
         register(map, new MmsegWordSegmentStrategy());
         STRATEGIES = Collections.unmodifiableMap(map);
     }
@@ -38,15 +43,16 @@ public final class WordSegmentStrategyFactory {
     }
 
     /**
-     * 按当前配置取分词策略
+     * 按场景配置取分词策略
      */
-    public static WordSegmentStrategy getStrategy() {
-        String code = Configs.getStr(ConfigKey.WORD_CLOUD_SEGMENT_STRATEGY, STRATEGY_HANLP);
+    public static WordSegmentStrategy getStrategy(WordCloudScene scene) {
+        WordCloudScene target = scene == null ? WordCloudScene.GROUP : scene;
+        String code = Configs.getStr(target.getStrategyKey(), STRATEGY_HANLP);
         return getStrategy(code);
     }
 
     /**
-     * 按策略标识取分词策略，未知标识回退到默认策略
+     * 按策略标识取分词策略，未知标识回退到默认策略（本地 HanLP）
      */
     public static WordSegmentStrategy getStrategy(String code) {
         String key = code == null ? "" : code.trim().toLowerCase(Locale.ROOT);

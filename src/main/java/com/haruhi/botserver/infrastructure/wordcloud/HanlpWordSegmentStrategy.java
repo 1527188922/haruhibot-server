@@ -2,13 +2,10 @@ package com.haruhi.botserver.infrastructure.wordcloud;
 
 import com.hankcs.hanlp.HanLP;
 import com.hankcs.hanlp.dictionary.CustomDictionary;
-import com.hankcs.hanlp.dictionary.stopword.CoreStopWordDictionary;
 import com.hankcs.hanlp.seg.common.Term;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
-import lombok.extern.slf4j.Slf4j;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -17,10 +14,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
-import java.util.regex.Pattern;
 
 /**
- * HanLP 分词策略
+ * 本地 HanLP 分词策略（HanLP 1.x portable）
  * <p>
  * 相比旧版 mmseg4j 的语料处理优化：
  * <ul>
@@ -31,20 +27,10 @@ import java.util.regex.Pattern;
  *     <li>支持配置自定义词典补充群聊/弹幕专有词，配置变化实时同步</li>
  * </ul>
  */
-@Slf4j
 public class HanlpWordSegmentStrategy implements WordSegmentStrategy {
 
-    private static final int MIN_WORD_LENGTH = 2;
-    private static final int MAX_WORD_LENGTH = 8;
     /** 自定义词词性与词频，词性用nz保证能通过白名单 */
     private static final String CUSTOM_WORD_NATURE = "nz 1000";
-
-    private static final String PUNCT_SYMBOL_CLASS = "[\\pP\\p{Punct}\\p{S}\\p{C}]";
-    /** 汉字之间的标点/符号直接去掉，保持中文上下文连续，避免破坏 HanLP 对词语和专名的切分 */
-    private static final Pattern HAN_PUNCT_PATTERN = Pattern.compile("(?<=\\p{IsHan})" + PUNCT_SYMBOL_CLASS + "+(?=\\p{IsHan})");
-    /** 其余标点/符号替换为空格，避免把英文单词或数字粘在一起 */
-    private static final Pattern PUNCT_SYMBOL_PATTERN = Pattern.compile(PUNCT_SYMBOL_CLASS + "+");
-    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
 
     /**
      * 保护 HanLP 动态自定义词典：分词读锁、同步自定义词写锁，避免并发修改词典
@@ -63,7 +49,7 @@ public class HanlpWordSegmentStrategy implements WordSegmentStrategy {
 
     @Override
     public List<String> segment(String text) {
-        String normalized = normalize(text);
+        String normalized = HanlpWordFilter.normalize(text);
         if (normalized.isBlank()) {
             return Collections.emptyList();
         }
@@ -80,63 +66,12 @@ public class HanlpWordSegmentStrategy implements WordSegmentStrategy {
             if (term == null || term.word == null) {
                 continue;
             }
-            String word = term.word.trim().toLowerCase(Locale.ROOT);
-            if (word.length() < MIN_WORD_LENGTH || word.length() > MAX_WORD_LENGTH) {
-                continue;
+            String word = HanlpWordFilter.filter(term.word, term.nature == null ? null : term.nature.toString());
+            if (word != null) {
+                result.add(word);
             }
-            if (!isKeepNature(term.nature == null ? null : term.nature.toString())) {
-                continue;
-            }
-            if (!containsLetter(word)) {
-                continue;
-            }
-            if (CoreStopWordDictionary.contains(word)) {
-                continue;
-            }
-            result.add(word);
         }
         return result;
-    }
-
-    /**
-     * 语料预处理：去噪 + NFKC归一化 + 转小写 + 标点/符号转空格
-     */
-    private static String normalize(String text) {
-        if (text == null || text.isBlank()) {
-            return "";
-        }
-        String s = text.replace(WordCloudUtil.NO_SUPPORT_TEXT, " ");
-        s = WordCloudUtil.CQ_CODE_PATTERN.matcher(s).replaceAll(" ");
-        s = WordCloudUtil.removeUrl(s);
-        s = s.replace("&#91;", " ").replace("&#93;", " ");
-        s = Normalizer.normalize(s, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
-        s = HAN_PUNCT_PATTERN.matcher(s).replaceAll("");
-        s = PUNCT_SYMBOL_PATTERN.matcher(s).replaceAll(" ");
-        return WHITESPACE_PATTERN.matcher(s).replaceAll(" ").trim();
-    }
-
-    /**
-     * 词性白名单：保留名词、动词、形容词、成语、习用语、简称等实词
-     */
-    private static boolean isKeepNature(String nature) {
-        if (nature == null || nature.isEmpty()) {
-            return false;
-        }
-        // ad（副形词）多为“太多”等修饰性词，不作为词云候选
-        if (nature.startsWith("ad")) {
-            return false;
-        }
-        return switch (nature.charAt(0)) {
-            case 'n', 'v', 'a', 'i', 'l', 'j' -> true;
-            default -> false;
-        };
-    }
-
-    /**
-     * 过滤纯数字、纯标点/符号等不含文字的词
-     */
-    private static boolean containsLetter(String word) {
-        return word.codePoints().anyMatch(Character::isLetter);
     }
 
     /**
@@ -185,7 +120,7 @@ public class HanlpWordSegmentStrategy implements WordSegmentStrategy {
                 continue;
             }
             String word = item.trim().toLowerCase(Locale.ROOT);
-            if (word.length() >= MIN_WORD_LENGTH) {
+            if (word.length() >= HanlpWordFilter.MIN_WORD_LENGTH) {
                 words.add(word);
             }
         }

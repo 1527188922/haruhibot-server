@@ -14,6 +14,7 @@ import com.haruhi.botserver.features.bilibili.client.model.bilibili.BulletChatRe
 import com.haruhi.botserver.features.bilibili.service.BilibiliService;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.infrastructure.wordcloud.WordCloudScene;
 import com.haruhi.botserver.infrastructure.wordcloud.WordSlicesTask;
 import com.haruhi.botserver.shared.util.*;
 import com.haruhi.botserver.infrastructure.wordcloud.WordCloudUtil;
@@ -109,7 +110,7 @@ public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
             List<MessageHolder> textMessageHolders = MessageHolder.instanceText(MessageFormat.format("获取弹幕成功，数量：{0}\n视频标题：{1}\n开始生成...", chatList.size(), playerInfoResp.getPart()));
             bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),textMessageHolders);
 
-            List<String> list = WordSlicesTask.execute(chatList);
+            List<String> list = WordSlicesTask.execute(chatList, WordCloudScene.BULLET);
             Map<String, Integer> map = WordCloudUtil.setFrequency(list);
             if(CollectionUtils.isEmpty(map)){
                 List<MessageHolder> textMessageHolders1 = MessageHolder.instanceText("有效词料为0，不生成");
