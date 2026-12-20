@@ -654,8 +654,8 @@ public class ChatRecordService{
             long l = System.currentTimeMillis();
             List<String> collect = corpus.stream().map(ChatRecordGroup::getContent).collect(Collectors.toList());
             List<String> strings = WordSlicesTask.execute(collect);
-            // 设置权重和排除指定词语
-            Map<String, Integer> map = WordCloudUtil.exclusionsWord(WordCloudUtil.setFrequency(strings));
+            // 设置权重（无效词过滤已在分词策略内部完成）
+            Map<String, Integer> map = WordCloudUtil.setFrequency(strings);
             if(org.springframework.util.CollectionUtils.isEmpty(map)){
                 bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText("分词为0，本次不生成词云图"));
                 return;

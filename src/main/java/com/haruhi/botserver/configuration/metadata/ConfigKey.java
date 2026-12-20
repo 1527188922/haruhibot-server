@@ -434,6 +434,14 @@ public enum ConfigKey {
     // ============================ 聊天记录 ============================
     CHAT_RECORD_RAW_COMPRESS(ConfigFile.CHAT_RECORD, "db.chat_extend.raw_compress", ConfigType.BOOL, "true", true,
             "是否对聊天记录扩展表raw消息压缩存储", 10, "聊天记录压缩存储"),
+
+    // ============================ 词云 ============================
+    WORD_CLOUD_SEGMENT_STRATEGY(ConfigFile.WORDCLOUD, "wordcloud.segment.strategy", ConfigType.STRING, "hanlp", true,
+            "词云分词策略：hanlp=HanLP（词性过滤+停用词，推荐）；mmseg=mmseg4j（旧版分词逻辑）。修改后下一次生成词云即时生效",
+            10, ControlMeta.radio("hanlp:HanLP（推荐）,mmseg:mmseg4j（旧版）"), "分词策略"),
+    WORD_CLOUD_CUSTOM_WORDS(ConfigFile.WORDCLOUD, "wordcloud.segment.custom_words", ConfigType.LIST, "", true,
+            "HanLP策略自定义词典，多个用逗号分隔，用于补充群聊/弹幕专有词（游戏名、角色名、新梗等）；仅HanLP策略生效，修改后即时生效",
+            20, "自定义词典"),
     ;
     /** 所属文件 */
     private final ConfigFile file;

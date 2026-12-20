@@ -17,17 +17,19 @@ import java.util.concurrent.*;
 @Slf4j
 public class WordSlicesTask implements Callable<List<String>> {
     private static final int availableProcessors = Runtime.getRuntime().availableProcessors();
-    private List<String> data;
+    private final List<String> data;
+    private final WordSegmentStrategy strategy;
 
-    public WordSlicesTask(List<String> data){
+    public WordSlicesTask(List<String> data, WordSegmentStrategy strategy){
         this.data = data;
+        this.strategy = strategy;
     }
 
     @Override
     public List<String> call() throws Exception {
         List<String> res = new ArrayList<>(data.size() * 2);
         for (String item : data) {
-            List<String> strings = WordCloudUtil.mmsegWordSlices(item);
+            List<String> strings = strategy.segment(item);
             if(CollectionUtils.isEmpty(strings)){
                 continue;
             }
@@ -45,6 +47,9 @@ public class WordSlicesTask implements Callable<List<String>> {
      * @return
      */
     public static List<String> execute(List<String> corpus){
+        // 每次生成词云时实时读取配置决定分词策略，WebUI 切换后下一次生成立即生效
+        WordSegmentStrategy strategy = WordSegmentStrategyFactory.getStrategy();
+        log.info("词云分词策略:{}", strategy.code());
         List<String> strings = new ArrayList<>(corpus.size() * 3);
         // 根据线程池大小，计算每个线程需要跑几个词语 确保不会有线程空闲
         int limit = CollectionUtil.averageAssignNum(corpus.size(), availableProcessors + 1);
@@ -53,7 +58,7 @@ public class WordSlicesTask implements Callable<List<String>> {
         try (ExecutorService executor = EventContext.wrap(Executors.newFixedThreadPool(poolSize))){
             List<FutureTask<List<String>>> futureTasks = new ArrayList<>(poolSize);
             for (List<String> list : lists) {
-                FutureTask<List<String>> listFutureTask = new FutureTask<>(new WordSlicesTask(list));
+                FutureTask<List<String>> listFutureTask = new FutureTask<>(new WordSlicesTask(list, strategy));
                 futureTasks.add(listFutureTask);
                 executor.submit(listFutureTask);
             }

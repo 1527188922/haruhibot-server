@@ -38,6 +38,7 @@ public enum ConfigFile {
     URL("url.properties", "站点地址", "第三方站点与接口地址", 30),
     DATABASE("database.properties", "数据库", "数据源配置（jdbc url、驱动、druid参数），修改后需重启", 30),
     CHAT_RECORD("chat_record.properties", "聊天记录", "聊天记录存储相关配置", 30),
+    WORDCLOUD("wordcloud.properties", "词云", "词云分词策略、自定义词典相关配置", 30),
     NOTIFY("notify.properties", "消息推送",
             "消息推送渠道，企业微信应用（含接收消息回调）与Webhook配置，bot连接/断开事件等消息都走这里", 30),
     ;

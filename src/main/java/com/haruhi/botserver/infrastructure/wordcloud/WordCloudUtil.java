@@ -1,9 +1,5 @@
 package com.haruhi.botserver.infrastructure.wordcloud;
 
-import com.chenlb.mmseg4j.ComplexSeg;
-import com.chenlb.mmseg4j.Dictionary;
-import com.chenlb.mmseg4j.MMSeg;
-import com.chenlb.mmseg4j.Seg;
 import com.haruhi.botserver.shared.constant.RegexEnum;
 import com.kennycason.kumo.CollisionMode;
 import com.kennycason.kumo.WordCloud;
@@ -18,64 +14,19 @@ import org.apache.logging.log4j.util.Strings;
 
 import java.awt.Dimension;
 import java.awt.Color;
-import java.io.IOException;
-import java.io.StringReader;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 @Slf4j
 public class WordCloudUtil {
     private WordCloudUtil(){}
-    private static Dictionary dic;
-    private static Set<String> exclusionsList;
-    private static Set<String> passList;
-    static {
-        initDictionary();
-        initExclusionsWord();
 
-    }
-    private static void initExclusionsWord(){
-        String[] exclusions = new String[]{"怎么","没有","都不","也要","了的","还能","又在","你又","我才","不到","我也","用来",
-                "只能","我说","换个","能有","学人","不然","这一","搞了","放了","是的","想要","还要","不算","不会","有人","能看",
-                "也是","还不","了吧","我不","之一","以看","会被","也得","接着","下去","更严","能放","不太","挂在","亦或","全是",
-                "还用","说中","看样子","一拍","家里","看着","没啥","可是","都没","步子","又来","你们","应该","哪里","那个","过了",
-                "我想","这种","就是","为了","一下","其他","只有","一点","下来","一样","真是","倒是","的话","至少","以为","时候",
-                "反正","还好","个月","我的","只要","来着","居然","看过","之类","不起","要是","看到","那不","还行","看了","这么",
-                "是个","罢了","就不","也没","是不是","不是","又不","甚至","有个","给我","可以","所以","他是","都是","不用","之前",
-                "之后","三个","还是","让我","你这","或者","很多","很少","就会","那种","是一","多了","看不","用的","两个","一名",
-                "一只","一些","是真","什么","就好","这是","这样","惨的","写的","不住","但是","也有","好像","这个","住了","但到",
-                "跟我","一个","好多","好少","他之","你的","1k","不过","经常","一起","是谁","有些","他的","那就","来个","打不",
-                "你是","我是","也不","不了","自己的","那么","不出","更有","也能","人的","14","31","几个","只是","除了","下一",
-                "下了","之主","到了","来的","请使用","大笑","获取","一代","都有","有点","内容","那些","其实","一条","我都","主要",
-                "这人","有所","大而","宁可","上看","别的","这才","出来","是说","放音","就算","能成","脸的","你有","这还","会有",
-                "面的","边上","先试","又可","我一","正在","58r","又被","是我","还有","你用","一台","比我","说是","跟他","行了",
-                "可能"};
-        exclusionsList = new HashSet<>(Arrays.asList(exclusions));
-        String[] pass = new String[]{"杀"};
-        passList = new HashSet<>(Arrays.asList(pass));
-    }
-
-    /**
-     * 将 haruhi-bot/lib/mmseg4j-core-1.10.0.jar!/data 目录提前生成完成
-     */
-    private static void initDictionary(){
-        log.info("开始初始化分词词库文件...");
-        dic = Dictionary.getInstance();
-        log.info("初始化分词词库完成");
-    }
-    private static String noSupport = "你的QQ暂不支持查看&#91;转发多条消息&#93;，请期待后续版本。";
-
-
-    private static String replace(String s){
-        return removeUrl(s.replace(noSupport,"").replaceAll(RegexEnum.CQ_CODE_REPLACR.getValue(), ""))
-                .trim().replace(" ","")
-                .replaceAll("&#93;|&#91;","")
-                .replaceAll("[\\pP\\p{Punct}]","")
-                .replaceAll("\\s*|\r|\n|\t","");
-    }
-
+    /** QQ不支持转发多条消息的占位提示 */
+    static final String NO_SUPPORT_TEXT = "你的QQ暂不支持查看&#91;转发多条消息&#93;，请期待后续版本。";
+    /** CQ码匹配 */
+    static final Pattern CQ_CODE_PATTERN = Pattern.compile(RegexEnum.CQ_CODE_REPLACR.getValue());
+    private static final Pattern URL_PATTERN = Pattern.compile("((https?|ftp|gopher|telnet|file|Unsure|http):((//)|(\\\\))+[\\w\\d:#@%/;$()~_?\\+-=\\\\\\.&]*)", Pattern.CASE_INSENSITIVE);
 
     /**
      * 设置词的权重
@@ -97,32 +48,25 @@ public class WordCloudUtil {
         }
         return map;
     }
-    public static Map<String,Integer> exclusionsWord(Map<String,Integer> corpus){
-        if (Objects.isNull(corpus)) {
-            return null;
-        }
-        corpus = corpus.entrySet().stream().filter(e -> exclusionsWord(e.getKey())).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-        return corpus;
+
+    /**
+     * 旧版 mmseg4j 分词入口（保留兼容，不包含排除词过滤）
+     *
+     * @deprecated 新代码请通过 {@link WordSegmentStrategyFactory} 获取当前配置的分词策略
+     */
+    @Deprecated
+    public static List<String> mmsegWordSlices(String s){
+        return MmsegWordSegmentStrategy.rawWordSlices(s);
     }
-    private static boolean exclusionsWord(String word){
-        if(Strings.isBlank(word)){
-            return false;
-        }
-        boolean pass = passList.contains(word);
-        if (pass) {
-            return true;
-        }
-        if(word.length() <= 1 || word.length() > 4){
-            return false;
-        }
-        try {
-            Integer.valueOf(word);
-            return false;
-        }catch (Exception e){}
-        if(exclusionsList.contains(word)){
-            return false;
-        }
-        return true;
+
+    /**
+     * 旧版排除词过滤入口（保留兼容）
+     *
+     * @deprecated 新代码在 {@link MmsegWordSegmentStrategy} 内部完成过滤
+     */
+    @Deprecated
+    public static Map<String,Integer> exclusionsWord(Map<String,Integer> corpus){
+        return MmsegWordSegmentStrategy.filterLegacy(corpus);
     }
     /**
      * 生成词云图片
@@ -163,58 +107,19 @@ public class WordCloudUtil {
     }
 
     /**
-     * mmseg4j 分词
-     * https://www.jianshu.com/p/8ac06d2eef0d
-     * https://blog.csdn.net/weixin_45248225/article/details/120847907
-     * @param s
-     * @return
+     * 去掉文本中的URL，各分词策略共用
      */
-    public static List<String> mmsegWordSlices(String s){
-        if(Strings.isBlank(s)){
-            return null;
-        }
-        String replace = replace(s);
-        if(Strings.isBlank(replace)){
-            return null;
-        }
-        StringReader input = null;
-        List<String> wordList;
-        try {
-            input = new StringReader(replace);
-            Seg seg = new ComplexSeg(dic);//Complex分词
-//            Seg seg = new MaxWordSeg(dic);//Complex分词
-            // Seg seg = new SimpleSeg(dic);//Simple分词
-            MMSeg mmSeg = new MMSeg(input, seg);
-            com.chenlb.mmseg4j.Word word;
-            wordList = new ArrayList<>();
-            while ((word = mmSeg.next()) != null) {
-                //word是单个分出的词
-                wordList.add(word.getString());
-            }
-            return wordList;
-        } catch (IOException e) {
-            log.error("mmseg4j分词发生异常",e);
-            return null;
-        } finally {
-            if(input != null){
-                input.close();
-            }
-        }
-    }
-
-    private static String removeUrl(String commentStr) {
+    static String removeUrl(String commentStr) {
         if (Strings.isBlank(commentStr)) {
             return "";
         }
-        String urlPattern = "((https?|ftp|gopher|telnet|file|Unsure|http):((//)|(\\\\))+[\\w\\d:#@%/;$()~_?\\+-=\\\\\\.&]*)";
-        Pattern p = Pattern.compile(urlPattern, Pattern.CASE_INSENSITIVE);
-        Matcher m = p.matcher(commentStr);
+        Matcher m = URL_PATTERN.matcher(commentStr);
         while (m.find()) {
             String group = m.group(0);
             if (Strings.isBlank(group)) {
                 continue;
             }
-            commentStr = commentStr.replaceAll(Pattern.quote(group), "").trim();
+            commentStr = commentStr.replace(group, "").trim();
         }
         return commentStr;
     }
