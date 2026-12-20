@@ -437,11 +437,11 @@ public enum ConfigKey {
 
     // ============================ 词云 ============================
     WORD_CLOUD_GROUP_SEGMENT_STRATEGY(ConfigFile.WORDCLOUD, "wordcloud.segment.strategy.group", ConfigType.STRING, "hanlp", true,
-            "群词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）。修改后下一次生成词云即时生效",
-            10, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）"), "群词云分词策略"),
+            "群词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）；deepseek=DeepSeek（需配置ds.api.key，按批调用模型输出json分词）。修改后下一次生成词云即时生效",
+            10, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）,deepseek:DeepSeek"), "群词云分词策略"),
     WORD_CLOUD_BULLET_SEGMENT_STRATEGY(ConfigFile.WORDCLOUD, "wordcloud.segment.strategy.bilibili", ConfigType.STRING, "hanlp", true,
-            "弹幕词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）。修改后下一次生成词云即时生效",
-            20, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）"), "弹幕词云分词策略"),
+            "弹幕词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）；deepseek=DeepSeek（需配置ds.api.key，按批调用模型输出json分词）。修改后下一次生成词云即时生效",
+            20, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）,deepseek:DeepSeek"), "弹幕词云分词策略"),
     WORD_CLOUD_CUSTOM_WORDS(ConfigFile.WORDCLOUD, "wordcloud.segment.custom_words", ConfigType.LIST, "", true,
             "本地HanLP策略自定义词典，多个用逗号分隔，用于补充群聊/弹幕专有词（游戏名、角色名、新梗等）；仅hanlp策略生效，修改后即时生效",
             30, "自定义词典"),
@@ -451,6 +451,21 @@ public enum ConfigKey {
     WORD_CLOUD_HANLP_RESTFUL_AUTH(ConfigFile.WORDCLOUD, "wordcloud.hanlp.restful.auth", ConfigType.SECRET, "", true,
             "HanLP 2.x RESTful接口apikey（auth），选择hanlp2策略时必填。申请地址：https://bbs.hanlp.com/t/hanlp2-1-restful-api/53 （或登录 https://www.hanlp.com 注册并完成个人认证后在个人中心获取）",
             50, "HanLP 2.x RESTful API Key"),
+    WORD_CLOUD_DEEPSEEK_BATCH_MAX_TEXTS(ConfigFile.WORDCLOUD, "wordcloud.ds.batch.max_texts", ConfigType.INT, "30", true,
+            "DeepSeek分词策略单次请求最大文本条数，仅在策略选择deepseek时生效",
+            60, "DeepSeek单批文本数"),
+    WORD_CLOUD_DEEPSEEK_BATCH_MAX_CHARS(ConfigFile.WORDCLOUD, "wordcloud.ds.batch.max_chars", ConfigType.INT, "1200", true,
+            "DeepSeek分词策略单次请求最大字符数，仅在策略选择deepseek时生效",
+            70, "DeepSeek单批字符数"),
+    WORD_CLOUD_DEEPSEEK_MAX_TEXT_LENGTH(ConfigFile.WORDCLOUD, "wordcloud.ds.max_text_length", ConfigType.INT, "200", true,
+            "DeepSeek分词策略单条文本最大截取长度（字符），仅在策略选择deepseek时生效",
+            80, "DeepSeek单条截断长度"),
+    WORD_CLOUD_DEEPSEEK_MAX_TOKENS(ConfigFile.WORDCLOUD, "wordcloud.ds.max_tokens", ConfigType.INT, "2048", true,
+            "DeepSeek分词策略单次输出最大token，仅在策略选择deepseek时生效",
+            90, "DeepSeek分词输出Token上限"),
+    WORD_CLOUD_DEEPSEEK_TEMPERATURE(ConfigFile.WORDCLOUD, "wordcloud.ds.temperature", ConfigType.STRING, "0", true,
+            "DeepSeek分词策略采样温度（0~2，越低越稳定）；配置后该策略强制关闭思考模式，仅在策略选择deepseek时生效",
+            100, "DeepSeek分词温度"),
     ;
     /** 所属文件 */
     private final ConfigFile file;

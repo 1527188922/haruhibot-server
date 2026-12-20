@@ -70,6 +70,25 @@ class DeepSeekClientTest {
     }
 
     @Test
+    void temperatureOverrideDisablesThinking() throws Exception {
+        Files.writeString(dir.resolve("config/ai.properties"), """
+                ds.api.key=test-key
+                ds.api.base_url=http://127.0.0.1:%d
+                ds.api.timeout=5
+                ds.chat.thinking=enabled
+                """.formatted(server.getAddress().getPort()));
+        Configs.useConfigDirForTest(dir.toString());
+
+        DeepSeekClient client = new DeepSeekClient();
+        client.chat(List.of(DeepSeekMessage.user("hi")), "hbot-test", 512, 0.0);
+        String body = chatBody.get();
+        assertTrue(body.contains("\"type\":\"disabled\""));
+        assertTrue(body.contains("\"temperature\":0.0"));
+        assertTrue(!body.contains("\"reasoning_effort\""));
+        assertTrue(body.contains("\"max_tokens\":512"));
+    }
+
+    @Test
     void parsesBalance() {
         DeepSeekClient client = new DeepSeekClient();
         DeepSeekBalanceResponse balance = client.getBalance();

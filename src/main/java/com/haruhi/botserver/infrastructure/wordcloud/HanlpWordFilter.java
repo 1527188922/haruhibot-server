@@ -50,14 +50,24 @@ final class HanlpWordFilter {
      * @param nature  词性（HanLP 1.x 的 Nature 或 2.x 的 PKU 词性字符串）
      */
     static String filter(String rawWord, String nature) {
+        if (!isKeepNature(nature)) {
+            return null;
+        }
+        return filterWord(rawWord);
+    }
+
+    /**
+     * 不依赖词性的硬过滤规则（长度、含字母、停用词），供 DeepSeek 等模型分词策略复用同一套词云输出规范
+     *
+     * @param rawWord 原始词
+     * @return 归一化后的小写词，不满足规则返回 null
+     */
+    static String filterWord(String rawWord) {
         if (rawWord == null) {
             return null;
         }
         String word = rawWord.trim().toLowerCase(Locale.ROOT);
         if (word.length() < MIN_WORD_LENGTH || word.length() > MAX_WORD_LENGTH) {
-            return null;
-        }
-        if (!isKeepNature(nature)) {
             return null;
         }
         if (!containsLetter(word)) {

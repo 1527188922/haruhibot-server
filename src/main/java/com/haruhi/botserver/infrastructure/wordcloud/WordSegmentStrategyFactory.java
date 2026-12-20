@@ -24,6 +24,8 @@ public final class WordSegmentStrategyFactory {
     public static final String STRATEGY_HANLP2 = "hanlp2";
     /** 旧版 mmseg4j */
     public static final String STRATEGY_MMSEG = "mmseg";
+    /** DeepSeek JSON 分词 */
+    public static final String STRATEGY_DEEPSEEK = "deepseek";
 
     private static final Map<String, WordSegmentStrategy> STRATEGIES;
 
@@ -31,6 +33,7 @@ public final class WordSegmentStrategyFactory {
         Map<String, WordSegmentStrategy> map = new LinkedHashMap<>();
         register(map, new HanlpWordSegmentStrategy());
         register(map, new HanlpRestfulWordSegmentStrategy());
+        register(map, new DeepSeekWordSegmentStrategy());
         register(map, new MmsegWordSegmentStrategy());
         STRATEGIES = Collections.unmodifiableMap(map);
     }

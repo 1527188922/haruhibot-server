@@ -69,11 +69,22 @@ public class DeepSeekClient implements ConfigApplier {
      * @param maxTokenOverride 大于0时覆盖配置中的 max_tokens
      */
     public DeepSeekChatResponse chat(List<DeepSeekMessage> messages, String userId, Integer maxTokenOverride) {
+        return chat(messages, userId, maxTokenOverride, null);
+    }
+
+    /**
+     * 带采样温度覆盖的 JSON 模式聊天，带重试。
+     * <p>
+     * 传入 {@code temperatureOverride} 时会强制关闭思考模式（思考模式下温度不生效），
+     * 供分词等需要稳定输出的任务使用；为空时行为与三参数重载一致。
+     */
+    public DeepSeekChatResponse chat(List<DeepSeekMessage> messages, String userId, Integer maxTokenOverride,
+                                     Double temperatureOverride) {
         DeepSeekApiException last = null;
         int retry = AiChatSettings.retry();
         for (int attempt = 0; attempt <= retry; attempt++) {
             try {
-                return doChat(messages, userId, maxTokenOverride);
+                return doChat(messages, userId, maxTokenOverride, temperatureOverride);
             } catch (DeepSeekApiException e) {
                 last = e;
                 if (!e.retryable() || attempt >= retry) {
@@ -100,7 +111,8 @@ public class DeepSeekClient implements ConfigApplier {
         throw last;
     }
 
-    private DeepSeekChatResponse doChat(List<DeepSeekMessage> messages, String userId, Integer maxTokenOverride) {
+    private DeepSeekChatResponse doChat(List<DeepSeekMessage> messages, String userId, Integer maxTokenOverride,
+                                        Double temperatureOverride) {
         String apiKey = Configs.getStr(ConfigKey.DEEP_SEEK_API_KEY, "");
         if (StringUtils.isBlank(apiKey)) {
             DbLog.error(BusinessModuleEnum.AI_CHAT, "DeepSeek API Key 未配置，无法调用聊天接口");
@@ -147,7 +159,7 @@ public class DeepSeekClient implements ConfigApplier {
         body.put("stream", false);
         body.put("user_id", userId == null ? "anonymous" : userId);
 
-        if (AiChatSettings.thinkingEnabled()) {
+        if (temperatureOverride == null && AiChatSettings.thinkingEnabled()) {
             JSONObject thinking = new JSONObject(true);
             thinking.put("type", "enabled");
             body.put("thinking", thinking);
@@ -156,7 +168,7 @@ public class DeepSeekClient implements ConfigApplier {
             JSONObject thinking = new JSONObject(true);
             thinking.put("type", "disabled");
             body.put("thinking", thinking);
-            body.put("temperature", AiChatSettings.temperature());
+            body.put("temperature", temperatureOverride != null ? temperatureOverride : AiChatSettings.temperature());
         }
         JSONObject responseFormat = new JSONObject(true);
         responseFormat.put("type", "json_object");
