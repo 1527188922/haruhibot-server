@@ -107,7 +107,7 @@ public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
                 bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),MessageHolder.instanceText("弹幕数为0，不生成"));
                 return;
             }
-            List<MessageHolder> textMessageHolders = MessageHolder.instanceText(MessageFormat.format("获取弹幕成功，数量：{0}\n视频标题：{1}\n开始生成...", chatList.size(), playerInfoResp.getPart()));
+            List<MessageHolder> textMessageHolders = MessageHolder.instanceText(MessageFormat.format("获取弹幕成功，数量：{0}\n视频标题：{1}\n开始生成...", String.valueOf(chatList.size()), playerInfoResp.getPart()));
             bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),textMessageHolders);
 
             List<String> list = WordSlicesTask.execute(chatList, WordCloudScene.BULLET);

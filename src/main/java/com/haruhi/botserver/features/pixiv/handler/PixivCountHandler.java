@@ -54,7 +54,7 @@ public class PixivCountHandler implements IAllMessageHandler {
         long count = pixivSqliteService.count(queryWrapper);
         long countR18 = pixivSqliteService.count(queryWrapperR18);
         bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),
-                MessageHolder.instanceText(MessageFormat.format("pixiv库：\n非r18：{0}\nr18：{1}\n总计：{2}",count,countR18,count + countR18)));
+                MessageHolder.instanceText(MessageFormat.format("pixiv库：\n非r18：{0}\nr18：{1}\n总计：{2}",String.valueOf(count),String.valueOf(countR18),String.valueOf(count + countR18))));
 
         return true;
     }

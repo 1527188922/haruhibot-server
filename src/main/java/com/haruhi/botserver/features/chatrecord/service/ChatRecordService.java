@@ -649,7 +649,7 @@ public class ChatRecordService{
             return;
         }
 
-        bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText(MessageFormat.format("词云图片将从{0}条聊天记录中生成,开始分词...",corpus.size())));
+        bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText(MessageFormat.format("词云图片将从{0}条聊天记录中生成,开始分词...",String.valueOf(corpus.size()))));
         try{
             // 开始分词
             long l = System.currentTimeMillis();
@@ -662,7 +662,7 @@ public class ChatRecordService{
                 return;
             }
             long l1 = System.currentTimeMillis();
-            bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText(MessageFormat.format("分词完成:{0}条\n耗时:{1}毫秒\n开始生成图片...",strings.size(),l1 - l)));
+            bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText(MessageFormat.format("分词完成:{0}条\n耗时:{1}毫秒\n开始生成图片...",String.valueOf(strings.size()),String.valueOf(l1 - l))));
             // 开始生成图片
             String fileName = regexEnum.getUnit().toString() + "-" + message.getGroupId() + ".png";
             outPutPath = FileUtil.mkdirs(FileUtil.getWordCloudDir()) + File.separator + fileName;

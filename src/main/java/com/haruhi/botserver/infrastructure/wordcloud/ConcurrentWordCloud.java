@@ -79,15 +79,15 @@ public class ConcurrentWordCloud extends WordCloud {
     private void placeAndLog(Word word, Point point, int currentWord, int totalWords, Set<Word> skippedWords) {
         boolean placed = this.placeConcurrent(word, point);
         if (placed) {
-            if (LOGGER.isInfoEnabled()) {
-                LOGGER.info("placed: {} ({}/{})", word.getWord(), currentWord, totalWords);
-            }
+//            if (LOGGER.isInfoEnabled()) {
+//                LOGGER.info("placed: {} ({}/{})", word.getWord(), currentWord, totalWords);
+//            }
             return;
         }
 
-        if (LOGGER.isInfoEnabled()) {
-            LOGGER.info("skipped: {} ({}/{})", word.getWord(), currentWord, totalWords);
-        }
+//        if (LOGGER.isInfoEnabled()) {
+//            LOGGER.info("skipped: {} ({}/{})", word.getWord(), currentWord, totalWords);
+//        }
         skippedWords.add(word);
     }
 

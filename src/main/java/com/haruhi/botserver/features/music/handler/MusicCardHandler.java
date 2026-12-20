@@ -147,25 +147,25 @@ public class MusicCardHandler implements IAllMessageHandler {
         List<ForwardMsgItem> forwardMsgs = new ArrayList<>(size + 1);
 
         ForwardMsgItem instance0 = ForwardMsgItem.instance(message.getSelfId(), bot.getBotName(), MessageHolder.instanceText(
-                MessageFormat.format("搜索【{0}】成功！接下来请在{1}秒内发送纯数字序号选择歌曲", songName, expireTime)
+                MessageFormat.format("搜索【{0}】成功！接下来请在{1}秒内发送纯数字序号选择歌曲", songName, String.valueOf(expireTime))
         ));
         forwardMsgs.add(instance0);
 
         for (int i = 0; i < size; i++) {
             Song e = songs.get(i);
             ForwardMsgItem instance = ForwardMsgItem.instance(message.getSelfId(), bot.getBotName(), MessageHolder.instanceText(
-                    MessageFormat.format("{0}：{1}\n歌手：{2}\n专辑：{3}",(i + 1),e.getName(),e.getArtists(),e.getAlbumName())
+                    MessageFormat.format("{0}：{1}\n歌手：{2}\n专辑：{3}",String.valueOf(i + 1),e.getName(),e.getArtists(),e.getAlbumName())
             ));
             forwardMsgs.add(instance);
         }
         bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), forwardMsgs);
     }
     private void sendPrivate(Bot bot,Message message,List<Song> songs,String songName){
-        StringBuilder stringBuilder = new StringBuilder(MessageFormat.format("搜索【{0}】成功！接下来请在{1}秒内发送纯数字序号选择歌曲\n\n",songName,expireTime));
+        StringBuilder stringBuilder = new StringBuilder(MessageFormat.format("搜索【{0}】成功！接下来请在{1}秒内发送纯数字序号选择歌曲\n\n",songName,String.valueOf(expireTime)));
         int size = songs.size();
         for (int i = 0; i < size; i++) {
             Song e = songs.get(i);
-            stringBuilder.append(MessageFormat.format("{0}：{1}\n歌手：{2}\n专辑：{3}\n\n",(i + 1),e.getName(),e.getArtists(),e.getAlbumName()));
+            stringBuilder.append(MessageFormat.format("{0}：{1}\n歌手：{2}\n专辑：{3}\n\n",String.valueOf(i + 1),e.getName(),e.getArtists(),e.getAlbumName()));
         }
         bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),MessageHolder.instanceText(stringBuilder.toString()));
     }
