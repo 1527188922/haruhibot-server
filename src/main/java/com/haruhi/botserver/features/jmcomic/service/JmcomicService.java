@@ -396,6 +396,13 @@ public class JmcomicService {
         return Configs.getBool(ConfigKey.JM_OPERATION_PARALLEL_ENABLED, false);
     }
 
+    /**
+     * 该JM被任务占用（执行中或排队等待）时返回占用者的动作文案，未被占用返回null
+     */
+    public String getJmOccupiedAction(String aid) {
+        return taskQueue.occupiedAction(aid);
+    }
+
     <T> BaseResp<T> executeWithJmLock(String aid, String actionName, JmOperation<T> operation) {
         return executeWithJmLock(aid, actionName, operation, null);
     }

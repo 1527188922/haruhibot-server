@@ -128,6 +128,14 @@ public class JmcomicHandler implements IAllMessageHandler {
             }
             // mode 由 onMessage 统一给出，缺省即 pdf
             boolean generatePdf = mode.equalsIgnoreCase("pdf");
+            // 同一JM已有任务执行或排队时直接提示，不再请求本子信息
+            String occupied = jmcomicService.getJmOccupiedAction(String.valueOf(Long.parseLong(finalAid)));
+            if (occupied != null) {
+                bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),
+                        MessageHolder.instanceText(StrFormatter.format("此JM{}正在执行或排队等待{}，请勿重复提交",
+                                finalAid, StringUtils.defaultIfBlank(occupied, "操作"))));
+                return;
+            }
             // 根据jm号下载本子
             BaseResp<Album> albumBaseResp = jmcomicService.requestAlbum(finalAid);
             if (!albumBaseResp.isSuccess()) {

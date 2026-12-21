@@ -143,6 +143,15 @@ public class JmTaskQueue {
     }
 
     /**
+     * 该JM被占用时返回占用者的动作文案（运行中或排队中），未被占用返回null
+     */
+    public String occupiedAction(String aid) {
+        synchronized (lock) {
+            return occupiedActions.get(aid);
+        }
+    }
+
+    /**
      * 释放占位。任务执行结束、排队中被取消时调用
      */
     public void release(String aid) {
