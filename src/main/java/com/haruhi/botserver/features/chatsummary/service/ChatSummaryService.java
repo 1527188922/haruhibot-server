@@ -133,8 +133,7 @@ public class ChatSummaryService {
             if (saved != entity) {
                 ChatSummaryContent existingContent = parseStoredContent(saved);
                 if (existingContent != null) {
-                    DbLog.info(BusinessModuleEnum.CHAT_SUMMARY,
-                            "聊天总结记录已存在，复用缓存 selfId:{} groupId:{} date:{}", selfId, groupId, dateStr);
+                    log.info("聊天总结记录已存在，复用缓存 selfId:{} groupId:{} date:{}", selfId, groupId, dateStr);
                     sendContentImage(bot, groupId, selfId, summaryDate, existingContent, saved);
                     return;
                 }

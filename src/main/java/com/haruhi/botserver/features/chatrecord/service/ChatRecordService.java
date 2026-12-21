@@ -140,7 +140,6 @@ public class ChatRecordService{
             return Collections.emptyList();
         }
         ChatRecordQueryReq req = new ChatRecordQueryReq();
-        req.setMessageType(MessageTypeEnum.group.getType());
         req.setGroupId(groupId);
         req.setSelfId(selfId);
         req.setStartTime(startTime);
@@ -150,15 +149,13 @@ public class ChatRecordService{
         if (CollectionUtils.isEmpty(list)) {
             return Collections.emptyList();
         }
-        List<ChatRecordGroup> result = list.stream()
+        return list.stream()
                 .filter(Objects::nonNull)
                 .filter(r -> r.getDeleted() == null || r.getDeleted() == 0)
                 .filter(r -> r.getUserId() != null && !r.getUserId().equals(selfId))
+                .sorted(Comparator.comparing((ChatRecordGroup r) -> StringUtils.defaultString(r.getTime()))
+                        .thenComparing(r -> r.getId() == null ? 0L : r.getId()))
                 .collect(Collectors.toList());
-        result.sort(Comparator
-                .comparing((ChatRecordGroup r) -> StringUtils.defaultString(r.getTime()))
-                .thenComparing(r -> r.getId() == null ? 0L : r.getId()));
-        return result;
     }
 
 

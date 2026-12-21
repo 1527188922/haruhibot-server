@@ -255,7 +255,7 @@ public class SqliteDatabaseService{
         sqliteDatabaseInitMapper.createChatSummary(DataBaseConst.T_CHAT_SUMMARY);
         sqliteDatabaseInitMapper.createIndexEnhance(DataBaseConst.T_CHAT_SUMMARY,
                 StrFormatter.format("{}_unique_idx", DataBaseConst.T_CHAT_SUMMARY),
-                "self_id,group_id,summary_date",
+                "group_id,summary_date,self_id",
                 true);
     }
 
