@@ -57,8 +57,9 @@ public interface WordSegmentStrategy {
     /**
      * 批量分词并过滤无效词
      * <p>
-     * 实现必须保证每条文本独立处理，禁止把多条文本拼接成一条再分词（避免句间边界被识别成一个词）。
-     * 默认实现逐条调用 {@link #segment(String)}；远程批量接口策略可重写为一次发送多条文本。
+     * 每条文本的词语边界必须独立，禁止产生跨句词（避免句间边界被识别成一个词）。
+     * 默认实现逐条调用 {@link #segment(String)}；远程批量接口或需要全语料统计的策略可重写
+     * 并同时将 {@link #handlesBatch()} 返回 true。
      *
      * @param texts 原始文本列表
      * @return 所有文本的有效词合并结果，保持输入顺序

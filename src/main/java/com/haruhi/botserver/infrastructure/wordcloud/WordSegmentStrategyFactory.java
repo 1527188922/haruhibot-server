@@ -26,6 +26,8 @@ public final class WordSegmentStrategyFactory {
     public static final String STRATEGY_MMSEG = "mmseg";
     /** DeepSeek JSON 分词 */
     public static final String STRATEGY_DEEPSEEK = "deepseek";
+    /** 本地重复子串提取 */
+    public static final String STRATEGY_REPEAT = "repeat";
 
     private static final Map<String, WordSegmentStrategy> STRATEGIES;
 
@@ -35,6 +37,7 @@ public final class WordSegmentStrategyFactory {
         register(map, new HanlpRestfulWordSegmentStrategy());
         register(map, new DeepSeekWordSegmentStrategy());
         register(map, new MmsegWordSegmentStrategy());
+        register(map, new RepeatWordSegmentStrategy());
         STRATEGIES = Collections.unmodifiableMap(map);
     }
 

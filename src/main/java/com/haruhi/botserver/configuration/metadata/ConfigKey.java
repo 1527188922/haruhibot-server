@@ -437,11 +437,11 @@ public enum ConfigKey {
 
     // ============================ 词云 ============================
     WORD_CLOUD_GROUP_SEGMENT_STRATEGY(ConfigFile.WORDCLOUD, "wordcloud.segment.strategy.group", ConfigType.STRING, "hanlp", true,
-            "群词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）；deepseek=DeepSeek（需配置ds.api.key，按批调用模型输出json分词）。修改后下一次生成词云即时生效",
-            10, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）,deepseek:DeepSeek"), "群词云分词策略"),
+            "群词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）；deepseek=DeepSeek（需配置ds.api.key，按批调用模型输出json分词）；repeat=本地重复子串提取（全语料重复部分最长优先切分，无长度上限）。修改后下一次生成词云即时生效",
+            10, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）,deepseek:DeepSeek,repeat:重复子串提取（本地）"), "群词云分词策略"),
     WORD_CLOUD_BULLET_SEGMENT_STRATEGY(ConfigFile.WORDCLOUD, "wordcloud.segment.strategy.bilibili", ConfigType.STRING, "hanlp", true,
-            "弹幕词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）；deepseek=DeepSeek（需配置ds.api.key，按批调用模型输出json分词）。修改后下一次生成词云即时生效",
-            20, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）,deepseek:DeepSeek"), "弹幕词云分词策略"),
+            "弹幕词云分词策略：hanlp=本地HanLP（默认）；hanlp2=HanLP 2.x RESTful；mmseg=mmseg4j（旧版）；deepseek=DeepSeek（需配置ds.api.key，按批调用模型输出json分词）；repeat=本地重复子串提取（全语料重复部分最长优先切分，无长度上限）。修改后下一次生成词云即时生效",
+            20, ControlMeta.radio("hanlp:本地HanLP（默认）,hanlp2:HanLP 2.x RESTful,mmseg:mmseg4j（旧版）,deepseek:DeepSeek,repeat:重复子串提取（本地）"), "弹幕词云分词策略"),
     WORD_CLOUD_CUSTOM_WORDS(ConfigFile.WORDCLOUD, "wordcloud.segment.custom_words", ConfigType.LIST, "", true,
             "本地HanLP策略自定义词典，多个用逗号分隔，用于补充群聊/弹幕专有词（游戏名、角色名、新梗等）；仅hanlp策略生效，修改后即时生效",
             30, "自定义词典"),
@@ -460,6 +460,9 @@ public enum ConfigKey {
     WORD_CLOUD_DEEPSEEK_TEMPERATURE(ConfigFile.WORDCLOUD, "wordcloud.ds.temperature", ConfigType.STRING, "0", true,
             "DeepSeek分词采样温度（0~2，越低越稳定）；配置后该策略强制关闭思考模式，仅在策略选择deepseek时生效",
             100, "DeepSeek分词采样温度"),
+    WORD_CLOUD_REPEAT_MAX_CHARS(ConfigFile.WORDCLOUD, "wordcloud.repeat.max_chars", ConfigType.INT, "1000000", true,
+            "重复子串分词策略参与处理的最大归一化字符数，超出上限的后续语料会被忽略并记录告警；0表示不限制；仅在策略选择repeat时生效",
+            110, "重复子串分词最大字符数"),
     ;
     /** 所属文件 */
     private final ConfigFile file;

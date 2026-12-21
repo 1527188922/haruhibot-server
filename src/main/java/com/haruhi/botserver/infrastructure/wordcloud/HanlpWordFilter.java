@@ -37,11 +37,25 @@ final class HanlpWordFilter {
      * @return 归一化后的小写词，不满足规则返回 null
      */
     static String filterWord(String rawWord) {
+        return filterWord(rawWord, MIN_WORD_LENGTH, MAX_WORD_LENGTH);
+    }
+
+    /**
+     * 不限最大长度的硬过滤规则（长度下限、含字母、停用词），供无长度上限的本地分词策略复用
+     *
+     * @param rawWord 原始词
+     * @return 归一化后的小写词，不满足规则返回 null
+     */
+    static String filterWordUnbounded(String rawWord) {
+        return filterWord(rawWord, MIN_WORD_LENGTH, Integer.MAX_VALUE);
+    }
+
+    private static String filterWord(String rawWord, int minLength, int maxLength) {
         if (rawWord == null) {
             return null;
         }
         String word = rawWord.trim().toLowerCase(Locale.ROOT);
-        if (word.length() < MIN_WORD_LENGTH || word.length() > MAX_WORD_LENGTH) {
+        if (word.length() < minLength || word.length() > maxLength) {
             return null;
         }
         if (!containsLetter(word)) {
