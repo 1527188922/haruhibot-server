@@ -18,6 +18,26 @@ public interface WordSegmentStrategy {
     String code();
 
     /**
+     * 分词前的统一前置处理：先执行公共前置处理，再执行策略自身的额外前置处理
+     *
+     * @param text 原始文本
+     * @return 处理后的文本，不会返回null
+     */
+    default String preprocess(String text) {
+        return extraPreprocess(WordCloudUtil.commonPreprocess(text));
+    }
+
+    /**
+     * 策略自身的额外前置处理，入参已执行公共前置处理；默认原样返回
+     *
+     * @param text 已完成公共前置处理的文本
+     * @return 策略额外处理后的文本，不会返回null
+     */
+    default String extraPreprocess(String text) {
+        return text;
+    }
+
+    /**
      * 排除词集合：分词结果过滤时需要剔除的词
      *
      * @return 排除词集合，不会返回null；默认空集合表示不额外排除

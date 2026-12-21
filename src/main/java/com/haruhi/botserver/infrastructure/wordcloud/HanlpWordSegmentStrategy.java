@@ -55,8 +55,8 @@ public class HanlpWordSegmentStrategy implements WordSegmentStrategy {
 
     @Override
     public List<String> segment(String text) {
-        String normalized = HanlpWordFilter.normalize(text);
-        if (normalized.isBlank()) {
+        String normalized = preprocess(text);
+        if (normalized == null || normalized.isBlank()) {
             return Collections.emptyList();
         }
         syncCustomWords();

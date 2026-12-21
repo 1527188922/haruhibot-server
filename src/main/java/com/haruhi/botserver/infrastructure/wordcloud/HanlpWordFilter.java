@@ -2,14 +2,12 @@ package com.haruhi.botserver.infrastructure.wordcloud;
 
 import com.hankcs.hanlp.dictionary.stopword.CoreStopWordDictionary;
 
-import java.text.Normalizer;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
- * HanLP 分词策略共用的语料归一化与词语过滤规则
+ * HanLP 分词策略共用的词语过滤规则
  * <p>
- * 本地 HanLP 1.x 策略与 HanLP 2.x RESTful 策略共用同一套规则，保证两种策略输出的词云风格一致。
+ * 本地 HanLP 1.x 策略、HanLP 2.x RESTful 策略与 DeepSeek 策略共用同一套规则，保证词云输出风格一致。
  */
 final class HanlpWordFilter {
 
@@ -18,30 +16,6 @@ final class HanlpWordFilter {
 
     static final int MIN_WORD_LENGTH = 2;
     static final int MAX_WORD_LENGTH = 8;
-
-    private static final String PUNCT_SYMBOL_CLASS = "[\\pP\\p{Punct}\\p{S}\\p{C}]";
-    /** 汉字之间的标点/符号直接去掉，保持中文上下文连续，避免破坏 HanLP 对词语和专名的切分 */
-    private static final Pattern HAN_PUNCT_PATTERN = Pattern.compile("(?<=\\p{IsHan})" + PUNCT_SYMBOL_CLASS + "+(?=\\p{IsHan})");
-    /** 其余标点/符号替换为空格，避免把英文单词或数字粘在一起 */
-    private static final Pattern PUNCT_SYMBOL_PATTERN = Pattern.compile(PUNCT_SYMBOL_CLASS + "+");
-    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
-
-    /**
-     * 语料预处理：去噪 + NFKC归一化 + 转小写 + 标点处理
-     */
-    static String normalize(String text) {
-        if (text == null || text.isBlank()) {
-            return "";
-        }
-        String s = text.replace(WordCloudUtil.NO_SUPPORT_TEXT, " ");
-        s = WordCloudUtil.CQ_CODE_PATTERN.matcher(s).replaceAll(" ");
-        s = WordCloudUtil.removeUrl(s);
-        s = s.replace("&#91;", " ").replace("&#93;", " ");
-        s = Normalizer.normalize(s, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
-        s = HAN_PUNCT_PATTERN.matcher(s).replaceAll("");
-        s = PUNCT_SYMBOL_PATTERN.matcher(s).replaceAll(" ");
-        return WHITESPACE_PATTERN.matcher(s).replaceAll(" ").trim();
-    }
 
     /**
      * 判断单个词是否保留，保留时返回归一化后的小写词，否则返回 null

@@ -62,7 +62,7 @@ public class MmsegWordSegmentStrategy implements WordSegmentStrategy {
 
     @Override
     public List<String> segment(String s) {
-        List<String> words = rawWordSlices(s);
+        List<String> words = rawWordSlicesPreprocessed(preprocess(s));
         if (words == null) {
             return Collections.emptyList();
         }
@@ -73,17 +73,20 @@ public class MmsegWordSegmentStrategy implements WordSegmentStrategy {
      * 原有 mmseg4j 分词逻辑（不包含排除词过滤），返回原始分词结果
      */
     public static List<String> rawWordSlices(String s) {
+        return rawWordSlicesPreprocessed(WordCloudUtil.commonPreprocess(s));
+    }
+
+    /**
+     * 对已完成前置处理的文本执行 mmseg4j 分词
+     */
+    private static List<String> rawWordSlicesPreprocessed(String s) {
         if (Strings.isBlank(s)) {
-            return null;
-        }
-        String replace = replace(s);
-        if (Strings.isBlank(replace)) {
             return null;
         }
         StringReader input = null;
         List<String> wordList;
         try {
-            input = new StringReader(replace);
+            input = new StringReader(s);
             Seg seg = new ComplexSeg(dictionary());//Complex分词
             MMSeg mmSeg = new MMSeg(input, seg);
             com.chenlb.mmseg4j.Word word;
@@ -131,14 +134,6 @@ public class MmsegWordSegmentStrategy implements WordSegmentStrategy {
         } catch (Exception e) {
         }
         return !EXCLUSIONS_LIST.contains(word);
-    }
-
-    private static String replace(String s) {
-        return WordCloudUtil.removeUrl(WordCloudUtil.CQ_CODE_PATTERN.matcher(s.replace(WordCloudUtil.NO_SUPPORT_TEXT, "")).replaceAll(""))
-                .trim().replace(" ", "")
-                .replaceAll("&#93;|&#91;", "")
-                .replaceAll("[\\pP\\p{Punct}]", "")
-                .replaceAll("\\s*|\r|\n|\t", "");
     }
 
     /**

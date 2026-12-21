@@ -48,6 +48,11 @@ public class HanlpRestfulWordSegmentStrategy implements WordSegmentStrategy {
     }
 
     @Override
+    public String extraPreprocess(String text) {
+        return text.length() > MAX_TEXT_LENGTH ? text.substring(0, MAX_TEXT_LENGTH) : text;
+    }
+
+    @Override
     public List<String> segment(String text) {
         List<String> words = segmentBatch(Collections.singletonList(text));
         return words == null ? Collections.emptyList() : words;
@@ -61,12 +66,9 @@ public class HanlpRestfulWordSegmentStrategy implements WordSegmentStrategy {
         // 逐条预处理并保持每条消息独立；空文本直接跳过
         List<String> normalizedTexts = new ArrayList<>(texts.size());
         for (String text : texts) {
-            String normalized = HanlpWordFilter.normalize(text);
-            if (normalized.isBlank()) {
+            String normalized = preprocess(text);
+            if (normalized == null || normalized.isBlank()) {
                 continue;
-            }
-            if (normalized.length() > MAX_TEXT_LENGTH) {
-                normalized = normalized.substring(0, MAX_TEXT_LENGTH);
             }
             normalizedTexts.add(normalized);
         }

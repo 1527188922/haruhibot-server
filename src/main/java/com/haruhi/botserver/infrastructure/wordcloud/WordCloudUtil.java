@@ -14,6 +14,7 @@ import org.apache.logging.log4j.util.Strings;
 
 import java.awt.Dimension;
 import java.awt.Color;
+import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,6 +28,10 @@ public class WordCloudUtil {
     /** CQ码匹配 */
     static final Pattern CQ_CODE_PATTERN = Pattern.compile(RegexEnum.CQ_CODE_REPLACR.getValue());
     private static final Pattern URL_PATTERN = Pattern.compile("((https?|ftp|gopher|telnet|file|Unsure|http):((//)|(\\\\))+[\\w\\d:#@%/;$()~_?\\+-=\\\\\\.&]*)", Pattern.CASE_INSENSITIVE);
+    /** 中英文标点、符号、控制字符 */
+    private static final Pattern PUNCT_SYMBOL_PATTERN = Pattern.compile("[\\pP\\p{Punct}\\p{S}\\p{C}]");
+    /** 空白字符（含半角/全角空格、换行、制表符） */
+    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("[\\s\\p{Z}]+");
 
     /**
      * 设置词的权重
@@ -104,6 +109,23 @@ public class WordCloudUtil {
         wordCloud.setFontScalar(new SqrtFontScalar(5, 80));
         wordCloud.build(wordFrequencies);
         wordCloud.writeToFile(pngOutputPath);
+    }
+
+    /**
+     * 公共前置处理：去掉 QQ 不支持转发的占位文本、CQ码、URL、空格、&#91; 和 &#93;、中英文标点、空白字符、换行和制表符，
+     * 并做 NFKC 归一化与英文转小写
+     */
+    static String commonPreprocess(String text) {
+        if (Strings.isBlank(text)) {
+            return "";
+        }
+        String s = text.replace(NO_SUPPORT_TEXT, " ");
+        s = CQ_CODE_PATTERN.matcher(s).replaceAll(" ");
+        s = removeUrl(s);
+        s = s.replace("&#91;", " ").replace("&#93;", " ");
+        s = Normalizer.normalize(s, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        s = PUNCT_SYMBOL_PATTERN.matcher(s).replaceAll("");
+        return WHITESPACE_PATTERN.matcher(s).replaceAll("");
     }
 
     /**
