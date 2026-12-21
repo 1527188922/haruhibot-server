@@ -9,6 +9,8 @@ import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.shared.util.LockKeys;
 import com.haruhi.botserver.bot.session.Bot;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -69,24 +71,16 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
         return true;
     }
 
+    @Getter
+    @AllArgsConstructor
     public enum RegexEnum{
         YEAR("年度词云",TimeUnitEnum.YEAR),
         MONTH("本月词云",TimeUnitEnum.MONTH),
         WEEK("本周词云",TimeUnitEnum.WEEK),
         DAY("今日词云",TimeUnitEnum.DAY);
 
-        private String regex;
-        private TimeUnitEnum unit;
-        RegexEnum(String regex,TimeUnitEnum unit){
-            this.regex = regex;
-            this.unit = unit;
-        }
-        public TimeUnitEnum getUnit(){
-            return unit;
-        }
-        public String getRegex(){
-            return regex;
-        }
+        private final String regex;
+        private final TimeUnitEnum unit;
     }
 
 }
