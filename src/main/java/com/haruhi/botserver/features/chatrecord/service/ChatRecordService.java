@@ -15,9 +15,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import com.haruhi.botserver.bootstrap.WebResourceConfig;
+import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.integration.onebot.model.CqCodeTypeEnum;
 import com.haruhi.botserver.infrastructure.persistence.DataBaseConst;
 import com.haruhi.botserver.integration.onebot.model.MessageTypeEnum;
+import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.shared.model.BaseResp;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
@@ -649,7 +651,8 @@ public class ChatRecordService{
             return;
         }
 
-        bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText(MessageFormat.format("词云图片将从{0}条聊天记录中生成,开始分词...",String.valueOf(corpus.size()))));
+        bot.sendGroupMessage(message.getGroupId(),
+                MessageHolder.instanceText(MessageFormat.format("词云图片将从{0}条聊天记录中生成，开始分词...",String.valueOf(corpus.size()))));
         try{
             // 开始分词
             long l = System.currentTimeMillis();
@@ -657,12 +660,15 @@ public class ChatRecordService{
             List<String> strings = WordSlicesTask.execute(collect, WordCloudScene.GROUP);
             // 设置权重（无效词过滤已在分词策略内部完成）
             Map<String, Integer> map = WordCloudUtil.setFrequency(strings);
-            if(org.springframework.util.CollectionUtils.isEmpty(map)){
-                bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText("分词为0，本次不生成词云图"));
+            if(strings == null || org.springframework.util.CollectionUtils.isEmpty(map)){
+                bot.sendGroupMessage(message.getGroupId(),
+                        MessageHolder.instanceText("分词为0，本次不生成词云图"));
                 return;
             }
             long l1 = System.currentTimeMillis();
-            bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText(MessageFormat.format("分词完成:{0}条\n耗时:{1}毫秒\n开始生成图片...",String.valueOf(strings.size()),String.valueOf(l1 - l))));
+            bot.sendGroupMessage(message.getGroupId(),
+                    MessageHolder.instanceText(MessageFormat.format("分词完成：{0}条\n耗时：{1}毫秒\n开始生成图片...",
+                            String.valueOf(strings.size()), String.valueOf(l1 - l))));
             // 开始生成图片
             String fileName = regexEnum.getUnit().toString() + "-" + message.getGroupId() + ".png";
             outPutPath = FileUtil.mkdirs(FileUtil.getWordCloudDir()) + File.separator + fileName;
@@ -678,8 +684,9 @@ public class ChatRecordService{
             log.info("群词云图片地址：{}",s);
             bot.sendGroupMessage(message.getGroupId(), Collections.singletonList(MessageHolder.instanceImage(s)));
         }catch (Exception e){
-            bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText(MessageFormat.format("生成词云图片异常：{0}",e.getMessage())));
-            log.error("生成词云图片异常",e);
+            bot.sendGroupMessage(message.getGroupId(),
+                    MessageHolder.instanceText(MessageFormat.format("生成词云图片异常：{0}",e.getMessage())));
+            DbLog.error(BusinessModuleEnum.WORD_CLOUD,"生成词云图片异常",e);
         }
     }
 

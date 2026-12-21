@@ -27,6 +27,7 @@ public enum BusinessModuleEnum {
     EXPRESS("快递查询"),
     WECOM("企业微信"),
     NOTIFY("消息推送"),
+    WORD_CLOUD("词云"),
     ;
 
     private final String name;
