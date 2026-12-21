@@ -75,7 +75,7 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
                 "群词云-" + message.getGroupId(),
                 STUCK_WARN_AFTER,
                 () -> bot.sendGroupMessage(message.getGroupId(),
-                        MessageHolder.instanceText("词云正在生成中...莫着急")),
+                        MessageHolder.instanceText("词云正在生成中，莫着急...")),
                 () -> chatRecordService.sendWordCloudImage(bot, matching, message));
         return true;
     }

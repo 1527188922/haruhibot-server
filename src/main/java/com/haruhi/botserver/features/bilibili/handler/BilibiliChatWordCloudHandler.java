@@ -86,7 +86,7 @@ public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
                 "弹幕词云-" + bvid,
                 STUCK_WARN_AFTER,
                 () -> bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-                        MessageHolder.instanceText("弹幕词云正在生成中...莫着急")),
+                        MessageHolder.instanceText("弹幕词云正在生成中，莫着急...")),
                 () -> handle(bot, message, bvid));
         return true;
     }
