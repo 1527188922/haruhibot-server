@@ -17,7 +17,7 @@ import java.util.Set;
 /**
  * 校验并解析模型输出的聊天总结 JSON。
  * <p>
- * 模型输出只允许用 U1/U2 编号引用成员，这里统一解析成 userId + 姓名快照；
+ * 模型输出直接用成员表里的称呼引用成员，这里按称呼解析成 userId + 姓名快照；
  * 原话 quote 必须能在该成员当天的已清洗消息里逐字找到，找不到就丢弃，避免编造。
  */
 public final class ChatSummaryParser {
@@ -49,11 +49,11 @@ public final class ChatSummaryParser {
             throw new ParseException("缺少 title 或 verdict");
         }
 
-        Map<String, ChatSummarySpeaker> byUid = new HashMap<>();
+        Map<String, ChatSummarySpeaker> byName = new HashMap<>();
         if (speakers != null) {
             for (ChatSummarySpeaker speaker : speakers) {
-                if (speaker != null && speaker.uid() != null) {
-                    byUid.put(speaker.uid(), speaker);
+                if (speaker != null && speaker.name() != null) {
+                    byName.put(speaker.name(), speaker);
                 }
             }
         }
@@ -62,15 +62,15 @@ public final class ChatSummaryParser {
         content.setTitle(title);
         content.setVerdict(verdict);
         content.setStats(stats == null ? new ChatSummaryContent.SummaryStats() : stats);
-        content.setTopics(parseTopics(array(root, "topics"), byUid));
-        content.setMoments(parseMoments(array(root, "moments"), byUid, messagesByUser));
-        content.setPeople(parsePeople(array(root, "people"), byUid));
+        content.setTopics(parseTopics(array(root, "topics"), byName));
+        content.setMoments(parseMoments(array(root, "moments"), byName, messagesByUser));
+        content.setPeople(parsePeople(array(root, "people"), byName));
         content.setKeywords(parseKeywords(array(root, "keywords")));
         return content;
     }
 
     private static List<ChatSummaryContent.Topic> parseTopics(JSONArray array,
-                                                              Map<String, ChatSummarySpeaker> byUid) {
+                                                              Map<String, ChatSummarySpeaker> byName) {
         List<ChatSummaryContent.Topic> result = new ArrayList<>();
         if (array == null) {
             return result;
@@ -88,14 +88,14 @@ public final class ChatSummaryParser {
             ChatSummaryContent.Topic topic = new ChatSummaryContent.Topic();
             topic.setTitle(title);
             topic.setSummary(summary);
-            topic.setMembers(resolveMembers(array(item, "uids"), byUid));
+            topic.setMembers(resolveMembers(array(item, "members"), byName));
             result.add(topic);
         }
         return result;
     }
 
     private static List<ChatSummaryContent.Moment> parseMoments(JSONArray array,
-                                                                Map<String, ChatSummarySpeaker> byUid,
+                                                                Map<String, ChatSummarySpeaker> byName,
                                                                 Map<Long, List<String>> messagesByUser) {
         List<ChatSummaryContent.Moment> result = new ArrayList<>();
         if (array == null) {
@@ -106,8 +106,8 @@ public final class ChatSummaryParser {
             if (item == null) {
                 continue;
             }
-            String uid = clean(item.getString("uid"));
-            ChatSummarySpeaker speaker = byUid.get(uid);
+            String name = clean(item.getString("name"));
+            ChatSummarySpeaker speaker = byName.get(name);
             if (speaker == null) {
                 continue;
             }
@@ -133,7 +133,7 @@ public final class ChatSummaryParser {
     }
 
     private static List<ChatSummaryContent.Person> parsePeople(JSONArray array,
-                                                               Map<String, ChatSummarySpeaker> byUid) {
+                                                               Map<String, ChatSummarySpeaker> byName) {
         List<ChatSummaryContent.Person> result = new ArrayList<>();
         if (array == null) {
             return result;
@@ -143,8 +143,8 @@ public final class ChatSummaryParser {
             if (item == null) {
                 continue;
             }
-            String uid = clean(item.getString("uid"));
-            ChatSummarySpeaker speaker = byUid.get(uid);
+            String name = clean(item.getString("name"));
+            ChatSummarySpeaker speaker = byName.get(name);
             if (speaker == null) {
                 continue;
             }
@@ -184,7 +184,7 @@ public final class ChatSummaryParser {
     }
 
     private static List<ChatSummaryContent.MemberRef> resolveMembers(JSONArray array,
-                                                                     Map<String, ChatSummarySpeaker> byUid) {
+                                                                     Map<String, ChatSummarySpeaker> byName) {
         List<ChatSummaryContent.MemberRef> result = new ArrayList<>();
         if (array == null) {
             return result;
@@ -195,11 +195,11 @@ public final class ChatSummaryParser {
             if (value == null) {
                 continue;
             }
-            String uid = clean(String.valueOf(value));
-            if (!seen.add(uid)) {
+            String name = clean(String.valueOf(value));
+            if (!seen.add(name)) {
                 continue;
             }
-            ChatSummarySpeaker speaker = byUid.get(uid);
+            ChatSummarySpeaker speaker = byName.get(name);
             if (speaker == null) {
                 continue;
             }

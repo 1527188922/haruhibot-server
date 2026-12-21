@@ -1,7 +1,7 @@
 package com.haruhi.botserver.features.chatsummary.model;
 
 /**
- * 聊天总结中的发言人：uid 仅用于提示词输入/输出，避免把 QQ 号传给模型。
+ * 聊天总结中的发言人：name 为群名片，缺失时依次回退到昵称、QQ 号。
  */
-public record ChatSummarySpeaker(String uid, long userId, String name, int messageCount) {
+public record ChatSummarySpeaker(long userId, String name, int messageCount) {
 }

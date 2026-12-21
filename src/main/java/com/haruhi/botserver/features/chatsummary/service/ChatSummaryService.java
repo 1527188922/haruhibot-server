@@ -229,22 +229,19 @@ public class ChatSummaryService {
         Map<Long, ChatSummarySpeaker> speakerByUser = new HashMap<>();
         Map<Long, List<String>> messagesByUser = new HashMap<>();
         Set<String> usedNames = new HashSet<>();
-        int seq = 1;
-        int uidIndex = 1;
         for (Map.Entry<Long, SpeakerAcc> entry : accMap.entrySet()) {
             SpeakerAcc acc = entry.getValue();
-            String baseName = StringUtils.isNotBlank(acc.name) ? cleanLine(acc.name) : "群友" + seq;
+            String baseName = StringUtils.isNotBlank(acc.name) ? cleanLine(acc.name) : String.valueOf(entry.getKey());
             baseName = limit(baseName, 30);
             String name = baseName;
             int dup = 2;
             while (!usedNames.add(name)) {
                 name = baseName + "#" + dup++;
             }
-            ChatSummarySpeaker speaker = new ChatSummarySpeaker("U" + uidIndex++, entry.getKey(), name, acc.count);
+            ChatSummarySpeaker speaker = new ChatSummarySpeaker(entry.getKey(), name, acc.count);
             speakers.add(speaker);
             speakerByUser.put(entry.getKey(), speaker);
             messagesByUser.put(entry.getKey(), acc.messages);
-            seq++;
         }
 
         List<String> transcript = new ArrayList<>(rawLines.size());
@@ -253,7 +250,7 @@ public class ChatSummaryService {
             if (speaker == null) {
                 continue;
             }
-            transcript.add("[" + line.timeLabel() + "] " + speaker.uid() + ": " + line.text());
+            transcript.add("[" + line.timeLabel() + "] " + speaker.name() + ": " + line.text());
         }
 
         ChatSummaryContent.SummaryStats stats = buildStats(records.size(), accMap.size(), speakers, hourly);
