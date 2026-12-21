@@ -23,7 +23,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * <ul>
  *     <li>语料归一化：去除URL/CQ码/标点/符号，全半角归一为半角，英文统一小写</li>
  *     <li>长度过滤放宽到 2~8 个字符，过滤纯数字与不含文字的词</li>
- *     <li>使用 HanLP 内置停用词表，不再手工维护排除词</li>
+ *     <li>使用 HanLP 内置停用词表，并复用旧版 mmseg4j 的手工排除词</li>
  *     <li>按词性白名单只保留实词（名词/动词/形容词/成语/习用语/简称等）</li>
  *     <li>支持配置自定义词典补充群聊/弹幕专有词，配置变化实时同步</li>
  * </ul>
@@ -49,6 +49,11 @@ public class HanlpWordSegmentStrategy implements WordSegmentStrategy {
     }
 
     @Override
+    public Set<String> exclusionWords() {
+        return MmsegWordSegmentStrategy.EXCLUSIONS_LIST;
+    }
+
+    @Override
     public List<String> segment(String text) {
         String normalized = HanlpWordFilter.normalize(text);
         if (normalized.isBlank()) {
@@ -62,13 +67,14 @@ public class HanlpWordSegmentStrategy implements WordSegmentStrategy {
         } finally {
             DICTIONARY_LOCK.readLock().unlock();
         }
+        Set<String> exclusions = exclusionWords();
         List<String> result = new ArrayList<>(terms.size());
         for (Term term : terms) {
             if (term == null || term.word == null) {
                 continue;
             }
             String word = HanlpWordFilter.filter(term.word, term.nature == null ? null : term.nature.toString());
-            if (word != null) {
+            if (word != null && !exclusions.contains(word)) {
                 result.add(word);
             }
         }

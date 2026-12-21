@@ -3,6 +3,7 @@ package com.haruhi.botserver.infrastructure.wordcloud;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 词云分词策略
@@ -15,6 +16,15 @@ public interface WordSegmentStrategy {
      * 策略标识，与配置项 {@code wordcloud.segment.strategy.*} 的值对应
      */
     String code();
+
+    /**
+     * 排除词集合：分词结果过滤时需要剔除的词
+     *
+     * @return 排除词集合，不会返回null；默认空集合表示不额外排除
+     */
+    default Set<String> exclusionWords() {
+        return Collections.emptySet();
+    }
 
     /**
      * 对单条原始文本分词并过滤无效词

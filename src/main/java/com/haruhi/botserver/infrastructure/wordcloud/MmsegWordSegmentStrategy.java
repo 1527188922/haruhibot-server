@@ -28,8 +28,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class MmsegWordSegmentStrategy implements WordSegmentStrategy {
 
-    /** 旧版手工排除词，保留原样 */
-    private static final Set<String> EXCLUSIONS_LIST = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(new String[]{
+    /** 旧版手工排除词，保留原样；同时供 HanLP 等其他策略复用 */
+    static final Set<String> EXCLUSIONS_LIST = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(new String[]{
             "怎么", "没有", "都不", "也要", "了的", "还能", "又在", "你又", "我才", "不到", "我也", "用来",
             "只能", "我说", "换个", "能有", "学人", "不然", "这一", "搞了", "放了", "是的", "想要", "还要", "不算", "不会", "有人", "能看",
             "也是", "还不", "了吧", "我不", "之一", "以看", "会被", "也得", "接着", "下去", "更严", "能放", "不太", "挂在", "亦或", "全是",
@@ -44,7 +44,7 @@ public class MmsegWordSegmentStrategy implements WordSegmentStrategy {
             "下了", "之主", "到了", "来的", "请使用", "大笑", "获取", "一代", "都有", "有点", "内容", "那些", "其实", "一条", "我都", "主要",
             "这人", "有所", "大而", "宁可", "上看", "别的", "这才", "出来", "是说", "放音", "就算", "能成", "脸的", "你有", "这还", "会有",
             "面的", "边上", "先试", "又可", "我一", "正在", "58r", "又被", "是我", "还有", "你用", "一台", "比我", "说是", "跟他", "行了",
-            "可能"
+            "可能","看来","估计","照搬","查验","放在","最高","正常","范围"
     })));
 
     /** 旧版白名单，保留原样 */
@@ -53,6 +53,11 @@ public class MmsegWordSegmentStrategy implements WordSegmentStrategy {
     @Override
     public String code() {
         return WordSegmentStrategyFactory.STRATEGY_MMSEG;
+    }
+
+    @Override
+    public Set<String> exclusionWords() {
+        return EXCLUSIONS_LIST;
     }
 
     @Override
