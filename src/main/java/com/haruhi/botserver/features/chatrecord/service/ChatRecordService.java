@@ -125,6 +125,42 @@ public class ChatRecordService{
         return list;
     }
 
+    /**
+     * 查询某个群、某个 bot 在指定时间范围内的全部聊天记录（按时间正序）。
+     * <p>
+     * 供群聊总结使用：过滤已删除记录与机器人自身消息；表不存在时返回空列表。
+     * 时间格式为 {@code yyyy-MM-dd HH:mm:ss}，与聊天记录表的 time 字段一致。
+     */
+    public List<ChatRecordGroup> groupMessagesBetween(Long groupId, Long selfId, String startTime, String endTime) {
+        if (groupId == null || selfId == null) {
+            return Collections.emptyList();
+        }
+        String tableName = sqliteDatabaseService.getChatTableName(groupId, null);
+        if (!sqliteDatabaseService.checkTableExists(tableName)) {
+            return Collections.emptyList();
+        }
+        ChatRecordQueryReq req = new ChatRecordQueryReq();
+        req.setMessageType(MessageTypeEnum.group.getType());
+        req.setGroupId(groupId);
+        req.setSelfId(selfId);
+        req.setStartTime(startTime);
+        req.setEndTime(endTime);
+        req.setSort("asc");
+        List<ChatRecordGroup> list = chatRecordGroupMapper.selectList(tableName, req);
+        if (CollectionUtils.isEmpty(list)) {
+            return Collections.emptyList();
+        }
+        List<ChatRecordGroup> result = list.stream()
+                .filter(Objects::nonNull)
+                .filter(r -> r.getDeleted() == null || r.getDeleted() == 0)
+                .filter(r -> r.getUserId() != null && !r.getUserId().equals(selfId))
+                .collect(Collectors.toList());
+        result.sort(Comparator
+                .comparing((ChatRecordGroup r) -> StringUtils.defaultString(r.getTime()))
+                .thenComparing(r -> r.getId() == null ? 0L : r.getId()));
+        return result;
+    }
+
 
     public List<ChatRecordVo> groupMsgContextByTime(long groupId, long id, long offset1, long offset2) {
         offset1 = Math.abs(offset1);

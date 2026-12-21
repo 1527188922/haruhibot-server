@@ -58,6 +58,14 @@ public final class LockKeys {
     }
 
     /**
+     * 群聊总结：同一个群、同一个 bot、同一份总结日期同时只允许一个生成任务。
+     * 带日期是为了让昨天卡住的任务不阻塞今天的新总结。
+     */
+    public static String chatSummary(Long selfId, Long groupId, String summaryDate) {
+        return of("chatsummary", selfId, groupId, summaryDate);
+    }
+
+    /**
      * 动态表 DDL：同一张表同时只允许一个线程建表/建索引。
      * <p>
      * 聊天记录按群/私聊分表，表名由群号拼出来，所以这里的 id 就是表名本身（已含群号）。

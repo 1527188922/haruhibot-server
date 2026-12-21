@@ -55,6 +55,9 @@ public class DataBaseConst {
     public final static String T_AI_USAGE = "t_ai_usage";
     public final static String T_AI_MEMORY = "t_ai_memory";
 
+    // 群聊昨日总结缓存
+    public final static String T_CHAT_SUMMARY = "t_chat_summary";
+
     public final static String SQLITE_SYS_T_SQLITE_SCHEMA = "sqlite_schema";
     public final static String SQLITE_SYS_T_SQLITE_SEQUENCE = "sqlite_sequence";
 

@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>昨日群聊总结</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #F7F2E7;
+            color: #1E2329;
+            font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .page {
+            width: 720px;
+            margin: 0 auto;
+            padding: 38px 42px 30px;
+            background:
+                    radial-gradient(circle at 12% 8%, rgba(228, 87, 46, 0.08), transparent 28%),
+                    radial-gradient(circle at 90% 88%, rgba(47, 111, 106, 0.08), transparent 30%),
+                    #F7F2E7;
+        }
+
+        .masthead {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            padding-bottom: 16px;
+            border-bottom: 3px solid #1E2329;
+            position: relative;
+        }
+
+        .masthead::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -7px;
+            border-bottom: 1px solid #1E2329;
+            opacity: 0.45;
+        }
+
+        .eyebrow {
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.18em;
+            color: #E4572E;
+        }
+
+        .date-line {
+            margin-top: 6px;
+            font-size: 21px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+        }
+
+        .group-chip {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            max-width: 330px;
+            padding: 8px 12px 8px 8px;
+            border: 1.5px solid #1E2329;
+            border-radius: 999px;
+            background: #FFFDF8;
+        }
+
+        .group-name {
+            font-size: 15px;
+            font-weight: 700;
+            line-height: 1.35;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .hero {
+            padding: 30px 0 6px;
+        }
+
+        .hero-kicker {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 4px;
+            background: #1E2329;
+            color: #F7F2E7;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.12em;
+        }
+
+        .title {
+            margin: 14px 0 0;
+            font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+            font-size: 38px;
+            line-height: 1.28;
+            font-weight: 800;
+            letter-spacing: 0.01em;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .verdict-card {
+            margin-top: 20px;
+            padding: 20px 22px 20px 26px;
+            border: 1.5px solid #1E2329;
+            border-left: 8px solid #E4572E;
+            background: #FFF3E6;
+            box-shadow: 4px 4px 0 rgba(30, 35, 41, 0.9);
+            position: relative;
+        }
+
+        .verdict-mark {
+            position: absolute;
+            left: 14px;
+            top: 2px;
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 42px;
+            line-height: 1;
+            color: rgba(228, 87, 46, 0.35);
+        }
+
+        .verdict-text {
+            position: relative;
+            font-size: 20px;
+            line-height: 1.65;
+            font-weight: 700;
+            padding-left: 16px;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 24px;
+        }
+
+        .stat-tile {
+            min-width: 0;
+            padding: 13px 14px;
+            border: 1.5px solid #1E2329;
+            background: #FFFDF8;
+            box-shadow: 3px 3px 0 rgba(30, 35, 41, 0.85);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #6F6A60;
+            letter-spacing: 0.06em;
+        }
+
+        .stat-value {
+            margin-top: 7px;
+            font-size: 27px;
+            line-height: 1.1;
+            font-weight: 800;
+            color: #1E2329;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .stat-value.small {
+            font-size: 17px;
+            line-height: 1.35;
+        }
+
+        .stat-person {
+            margin-top: 7px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .stat-person-name {
+            font-size: 17px;
+            line-height: 1.3;
+            font-weight: 800;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .chart-card {
+            margin-top: 14px;
+            padding: 14px 16px 12px;
+            border: 1.5px solid #1E2329;
+            background: #FFFDF8;
+        }
+
+        .chart-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
+        .chart-title {
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+        }
+
+        .chart-peak {
+            font-size: 12px;
+            color: #6F6A60;
+        }
+
+        .chart {
+            height: 78px;
+            display: flex;
+            align-items: flex-end;
+            gap: 4px;
+            border-bottom: 1px solid rgba(30, 35, 41, 0.25);
+        }
+
+        .bar-wrap {
+            flex: 1 1 0;
+            height: 100%;
+            display: flex;
+            align-items: flex-end;
+            min-width: 0;
+        }
+
+        .bar {
+            width: 100%;
+            min-height: 3px;
+            border-radius: 3px 3px 0 0;
+            background: #D8CCB7;
+        }
+
+        .bar.peak {
+            background: #E4572E;
+        }
+
+        .chart-axis {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 5px;
+            font-size: 11px;
+            color: #8A8375;
+        }
+
+        .block {
+            margin-top: 30px;
+        }
+
+        .section-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #1E2329;
+        }
+
+        .section-no {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 24px;
+            border-radius: 3px;
+            background: #2F6F6A;
+            color: #FFFDF8;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            flex: none;
+        }
+
+        .section-head h2 {
+            margin: 0;
+            font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+            font-size: 24px;
+            line-height: 1.2;
+            font-weight: 800;
+        }
+
+        .topic-list {
+            display: grid;
+            gap: 12px;
+            margin-top: 14px;
+        }
+
+        .topic-card {
+            display: flex;
+            gap: 14px;
+            padding: 15px 16px;
+            border: 1.5px solid #1E2329;
+            background: #FFFDF8;
+            box-shadow: 3px 3px 0 rgba(30, 35, 41, 0.85);
+        }
+
+        .topic-no {
+            flex: none;
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: #1E2329;
+            color: #F7F2E7;
+            font-size: 13px;
+            font-weight: 800;
+        }
+
+        .topic-body {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .topic-title {
+            font-size: 19px;
+            line-height: 1.4;
+            font-weight: 800;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .topic-summary {
+            margin-top: 5px;
+            font-size: 15px;
+            line-height: 1.7;
+            color: #3B4048;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .topic-members {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 12px;
+            margin-top: 10px;
+        }
+
+        .member-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 8px 3px 3px;
+            border-radius: 999px;
+            background: #F1E9D9;
+            font-size: 12px;
+            font-weight: 700;
+            color: #4A463D;
+            max-width: 100%;
+        }
+
+        .member-chip > span:last-child {
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .moment-list {
+            display: grid;
+            gap: 12px;
+            margin-top: 14px;
+        }
+
+        .moment-card {
+            padding: 15px 18px 14px;
+            border: 1.5px solid #1E2329;
+            border-left: 6px solid #2F6F6A;
+            background: #FFFDF8;
+            box-shadow: 3px 3px 0 rgba(30, 35, 41, 0.85);
+        }
+
+        .moment-user {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .moment-name {
+            font-size: 14px;
+            font-weight: 800;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .moment-quote {
+            margin-top: 10px;
+            font-family: "Noto Serif SC", "Songti SC", "SimSun", serif;
+            font-size: 20px;
+            line-height: 1.6;
+            font-weight: 700;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .moment-comment {
+            margin-top: 7px;
+            padding-top: 7px;
+            border-top: 1px dashed rgba(30, 35, 41, 0.28);
+            font-size: 14px;
+            line-height: 1.65;
+            color: #6F6A60;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .people-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 14px;
+        }
+
+        .person-card {
+            min-width: 0;
+            padding: 14px;
+            border: 1.5px solid #1E2329;
+            background: #FFFDF8;
+            box-shadow: 3px 3px 0 rgba(30, 35, 41, 0.85);
+        }
+
+        .person-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .person-meta {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .person-name {
+            font-size: 15px;
+            line-height: 1.35;
+            font-weight: 800;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .person-label {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            background: #E4572E;
+            color: #FFFDF8;
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1.45;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .person-reason {
+            margin-top: 10px;
+            font-size: 14px;
+            line-height: 1.65;
+            color: #3B4048;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .keyword-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 14px;
+        }
+
+        .keyword {
+            display: inline-block;
+            padding: 6px 12px;
+            border: 1.5px solid #1E2329;
+            border-radius: 999px;
+            background: #F1E9D9;
+            font-size: 14px;
+            font-weight: 700;
+            line-height: 1.3;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .footer {
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+            margin-top: 30px;
+            padding-top: 12px;
+            border-top: 1px dashed rgba(30, 35, 41, 0.45);
+            font-size: 12px;
+            line-height: 1.6;
+            color: #8A8375;
+        }
+
+        .footer div:last-child {
+            flex: none;
+            text-align: right;
+        }
+
+        .avatar {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            overflow: hidden;
+            background: #E9DFC9;
+            color: #6B5B3E;
+            font-weight: 800;
+            flex: none;
+        }
+
+        .avatar img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .avatar-fallback {
+            position: relative;
+            z-index: 0;
+            line-height: 1;
+        }
+
+        .avatar-xs {
+            width: 24px;
+            height: 24px;
+            font-size: 11px;
+        }
+
+        .avatar-sm {
+            width: 34px;
+            height: 34px;
+            font-size: 13px;
+        }
+
+        .avatar-md {
+            width: 44px;
+            height: 44px;
+            font-size: 16px;
+        }
+
+        .avatar-lg {
+            width: 54px;
+            height: 54px;
+            font-size: 19px;
+        }
+
+        .group-avatar {
+            width: 46px;
+            height: 46px;
+            font-size: 16px;
+            border: 1.5px solid #1E2329;
+        }
+    </style>
+</head>
+<body>
+<main class="page">
+    <header class="masthead">
+        <div class="mast-left">
+            <div class="eyebrow">昨日群聊总结</div>
+            <div class="date-line">#(dateLabel) · #(weekday)</div>
+        </div>
+        <div class="group-chip">
+            <span class="avatar group-avatar">
+                <span class="avatar-fallback">#(groupInitial)</span>
+                <img src="#(groupAvatar)" alt="" onerror="this.style.display='none'">
+            </span>
+            <span class="group-name">#(groupName)</span>
+        </div>
+    </header>
+
+    <section class="hero">
+        <span class="hero-kicker">T-1 群聊日报</span>
+        <h1 class="title">#(title)</h1>
+        <div class="verdict-card">
+            <div class="verdict-mark">“</div>
+            <div class="verdict-text">#(verdict)</div>
+        </div>
+    </section>
+
+    <section class="stats-grid">
+        <div class="stat-tile">
+            <div class="stat-label">消息总数</div>
+            <div class="stat-value">#(total)</div>
+        </div>
+        <div class="stat-tile">
+            <div class="stat-label">活跃成员</div>
+            <div class="stat-value">#(activeUsers)</div>
+        </div>
+        <div class="stat-tile">
+            <div class="stat-label">话最多</div>
+            #if(hasTopSpeaker)
+            <div class="stat-person">
+                <span class="avatar avatar-sm">
+                    <span class="avatar-fallback">#(topSpeakerInitial)</span>
+                    <img src="#(topSpeakerAvatar)" alt="" onerror="this.style.display='none'">
+                </span>
+                <span class="stat-person-name">#(topSpeakerName)</span>
+            </div>
+            #else
+            <div class="stat-value small">—</div>
+            #end
+        </div>
+        <div class="stat-tile">
+            <div class="stat-label">高峰时段</div>
+            <div class="stat-value small">#(peakHour)</div>
+        </div>
+    </section>
+
+    <section class="chart-card">
+        <div class="chart-head">
+            <span class="chart-title">24 小时发言热度</span>
+            <span class="chart-peak">高峰 #(peakHour)</span>
+        </div>
+        <div class="chart">
+            #for(bar : hourBars)
+            <div class="bar-wrap"><div class="bar #(bar.peakClass)" style="height: #(bar.height)%;"></div></div>
+            #end
+        </div>
+        <div class="chart-axis">
+            <span>00</span>
+            <span>06</span>
+            <span>12</span>
+            <span>18</span>
+            <span>23</span>
+        </div>
+    </section>
+
+    #if(hasTopics)
+    <section class="block">
+        <div class="section-head">
+            <span class="section-no">01</span>
+            <h2>昨天聊了啥</h2>
+        </div>
+        <div class="topic-list">
+            #for(topic : topics)
+            <article class="topic-card">
+                <div class="topic-no">#(topic.index)</div>
+                <div class="topic-body">
+                    <div class="topic-title">#(topic.title)</div>
+                    <div class="topic-summary">#(topic.summary)</div>
+                    #if(topic.hasMembers)
+                    <div class="topic-members">
+                        #for(member : topic.members)
+                        <span class="member-chip">
+                            <span class="avatar avatar-xs">
+                                <span class="avatar-fallback">#(member.initial)</span>
+                                <img src="#(member.avatar)" alt="" onerror="this.style.display='none'">
+                            </span>
+                            <span>#(member.name)</span>
+                        </span>
+                        #end
+                    </div>
+                    #end
+                </div>
+            </article>
+            #end
+        </div>
+    </section>
+    #end
+
+    #if(hasMoments)
+    <section class="block">
+        <div class="section-head">
+            <span class="section-no">02</span>
+            <h2>名场面</h2>
+        </div>
+        <div class="moment-list">
+            #for(moment : moments)
+            <article class="moment-card">
+                <div class="moment-user">
+                    <span class="avatar avatar-md">
+                        <span class="avatar-fallback">#(moment.initial)</span>
+                        <img src="#(moment.avatar)" alt="" onerror="this.style.display='none'">
+                    </span>
+                    <span class="moment-name">#(moment.name)</span>
+                </div>
+                <div class="moment-quote">「#(moment.quote)」</div>
+                #if(moment.hasComment)
+                <div class="moment-comment">#(moment.comment)</div>
+                #end
+            </article>
+            #end
+        </div>
+    </section>
+    #end
+
+    #if(hasPeople)
+    <section class="block">
+        <div class="section-head">
+            <span class="section-no">03</span>
+            <h2>人物图鉴</h2>
+        </div>
+        <div class="people-grid">
+            #for(person : people)
+            <article class="person-card">
+                <div class="person-head">
+                    <span class="avatar avatar-lg">
+                        <span class="avatar-fallback">#(person.initial)</span>
+                        <img src="#(person.avatar)" alt="" onerror="this.style.display='none'">
+                    </span>
+                    <div class="person-meta">
+                        <div class="person-name">#(person.name)</div>
+                        <div class="person-label">#(person.label)</div>
+                    </div>
+                </div>
+                <div class="person-reason">#(person.reason)</div>
+            </article>
+            #end
+        </div>
+    </section>
+    #end
+
+    #if(hasKeywords)
+    <section class="block">
+        <div class="section-head">
+            <span class="section-no">04</span>
+            <h2>群友黑话</h2>
+        </div>
+        <div class="keyword-list">
+            #for(keyword : keywords)
+            <span class="keyword">#(keyword)</span>
+            #end
+        </div>
+    </section>
+    #end
+
+    <footer class="footer">
+        <div>AI 总结 · 仅供娱乐 · 数据来自本群 #(dateLabel) 聊天记录</div>
+        <div>生成于 #(generatedAt)</div>
+    </footer>
+</main>
+</body>
+</html>

@@ -127,4 +127,6 @@ public interface SqliteDatabaseInitMapper {
     int createAiUsage(@Param("tableName") String tableName);
 
     int createAiMemory(@Param("tableName") String tableName);
+
+    int createChatSummary(@Param("tableName") String tableName);
 }

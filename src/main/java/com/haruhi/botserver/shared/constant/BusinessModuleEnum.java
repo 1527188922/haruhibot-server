@@ -28,6 +28,7 @@ public enum BusinessModuleEnum {
     WECOM("企业微信"),
     NOTIFY("消息推送"),
     WORD_CLOUD("词云"),
+    CHAT_SUMMARY("聊天总结"),
     ;
 
     private final String name;

@@ -250,6 +250,13 @@ public class SqliteDatabaseService{
                 StrFormatter.format("{}_session_key_idx", DataBaseConst.T_AI_MEMORY),
                 "session_id,mem_key",
                 true);
+
+        // 群聊昨日总结：每个群每个 bot 每天一条，用于避免重复调用 AI
+        sqliteDatabaseInitMapper.createChatSummary(DataBaseConst.T_CHAT_SUMMARY);
+        sqliteDatabaseInitMapper.createIndexEnhance(DataBaseConst.T_CHAT_SUMMARY,
+                StrFormatter.format("{}_unique_idx", DataBaseConst.T_CHAT_SUMMARY),
+                "self_id,group_id,summary_date",
+                true);
     }
 
     private static final ConcurrentHashMap<String,Boolean> tableExistsCache = new ConcurrentHashMap<>();

@@ -406,6 +406,26 @@
         );
     </update>
 
+    <update id="createChatSummary">
+        CREATE TABLE IF NOT EXISTS `${tableName}` (
+            `id` INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+            `self_id` INTEGER NOT NULL,
+            `group_id` INTEGER NOT NULL,
+            `summary_date` TEXT NOT NULL,
+            `title` TEXT,
+            `verdict` TEXT,
+            `content_json` TEXT NOT NULL,
+            `message_count` INTEGER NOT NULL DEFAULT 0,
+            `active_users` INTEGER NOT NULL DEFAULT 0,
+            `model` TEXT,
+            `prompt_tokens` INTEGER,
+            `completion_tokens` INTEGER,
+            `image_file` TEXT,
+            `created_at` DATETIME NOT NULL DEFAULT (datetime('now', 'localtime')),
+            `updated_at` DATETIME NOT NULL DEFAULT (datetime('now', 'localtime'))
+        );
+    </update>
+
     <select id="pragmaTableInfo" resultType="com.haruhi.botserver.infrastructure.persistence.persistence.entity.TableInfoSqlite">
         PRAGMA table_info(${tableName})
     </select>

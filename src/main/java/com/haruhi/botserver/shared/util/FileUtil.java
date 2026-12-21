@@ -37,6 +37,7 @@ public class FileUtil {
     public static final String DIR_IMAGE = "image"; 
     public static final String DIR_IMAGE_BULLET_WORD_CLOUD = "bulletWordCloud";
     public static final String DIR_IMAGE_GROUP_WORD_CLOUD = "wordCloud";
+    public static final String DIR_IMAGE_CHAT_SUMMARY = "chatSummary";
     public static final String DIR_LOGS = "logs";
     public static final String DIR_FACE = "face";
     public static final String DIR_EXCEL = "excel";
@@ -480,6 +481,14 @@ public class FileUtil {
      */
     public static String getWordCloudDir(){
         return getImageDir() + File.separator + DIR_IMAGE_GROUP_WORD_CLOUD;
+    }
+
+    /**
+     * 群聊总结图片路径
+     * @return
+     */
+    public static String getChatSummaryDir(){
+        return getImageDir() + File.separator + DIR_IMAGE_CHAT_SUMMARY;
     }
     
     /**

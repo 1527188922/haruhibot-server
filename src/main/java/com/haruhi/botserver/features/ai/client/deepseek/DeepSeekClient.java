@@ -80,11 +80,28 @@ public class DeepSeekClient implements ConfigApplier {
      */
     public DeepSeekChatResponse chat(List<DeepSeekMessage> messages, String userId, Integer maxTokenOverride,
                                      Double temperatureOverride) {
+        return chatInternal(messages, userId, maxTokenOverride, temperatureOverride, false);
+    }
+
+    /**
+     * 不限制 max_tokens 的 JSON 模式聊天，带重试。
+     * <p>
+     * 请求体不携带 max_tokens 字段，由模型服务端按自身默认上限生成；供聊天总结等
+     * 需要完整长输出且不希望在本地配置上限的场景使用。
+     */
+    public DeepSeekChatResponse chatWithoutMaxTokens(List<DeepSeekMessage> messages, String userId,
+                                                     Double temperatureOverride) {
+        return chatInternal(messages, userId, null, temperatureOverride, true);
+    }
+
+    private DeepSeekChatResponse chatInternal(List<DeepSeekMessage> messages, String userId,
+                                              Integer maxTokenOverride, Double temperatureOverride,
+                                              boolean omitMaxTokens) {
         DeepSeekApiException last = null;
         int retry = AiChatSettings.retry();
         for (int attempt = 0; attempt <= retry; attempt++) {
             try {
-                return doChat(messages, userId, maxTokenOverride, temperatureOverride);
+                return doChat(messages, userId, maxTokenOverride, temperatureOverride, omitMaxTokens);
             } catch (DeepSeekApiException e) {
                 last = e;
                 if (!e.retryable() || attempt >= retry) {
@@ -112,7 +129,7 @@ public class DeepSeekClient implements ConfigApplier {
     }
 
     private DeepSeekChatResponse doChat(List<DeepSeekMessage> messages, String userId, Integer maxTokenOverride,
-                                        Double temperatureOverride) {
+                                        Double temperatureOverride, boolean omitMaxTokens) {
         String apiKey = Configs.getStr(ConfigKey.DEEP_SEEK_API_KEY, "");
         if (StringUtils.isBlank(apiKey)) {
             DbLog.error(BusinessModuleEnum.AI_CHAT, "DeepSeek API Key 未配置，无法调用聊天接口");
@@ -155,7 +172,9 @@ public class DeepSeekClient implements ConfigApplier {
             messageArray.add(item);
         }
         body.put("messages", messageArray);
-        body.put("max_tokens", maxTokens);
+        if (!omitMaxTokens) {
+            body.put("max_tokens", maxTokens);
+        }
         body.put("stream", false);
         body.put("user_id", userId == null ? "anonymous" : userId);
 
