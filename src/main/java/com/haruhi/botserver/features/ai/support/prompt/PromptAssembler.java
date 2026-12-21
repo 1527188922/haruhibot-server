@@ -12,12 +12,12 @@ import com.haruhi.botserver.features.ai.persistence.entity.AiMessageEntity;
 import com.haruhi.botserver.features.ai.service.AiMemoryService;
 import com.haruhi.botserver.features.ai.support.AiChatSettings;
 import com.haruhi.botserver.features.ai.support.EmojiService;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -168,7 +168,7 @@ public class PromptAssembler {
             text = "（只@了你，没有文字）";
         }
         LocalDateTime now = LocalDateTime.now();
-        String time = now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        String time = now.format(DateTimeUtil.MINUTE_FORMAT)
                 + " " + weekday(now.getDayOfWeek());
 
         Map<String, String> quotes = quoteLookup(history, ambient);

@@ -2,11 +2,11 @@ package com.haruhi.botserver.features.notify.support;
 
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.net.InetAddress;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 /**
  * 推送文案的公共片段：时间与服务标识
@@ -16,13 +16,11 @@ import java.time.format.DateTimeFormatter;
  */
 public final class NotifyText {
 
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
     private NotifyText() {
     }
 
     public static String now() {
-        return LocalDateTime.now().format(TIME_FORMAT);
+        return LocalDateTime.now().format(DateTimeUtil.TIME_FORMAT);
     }
 
     /**

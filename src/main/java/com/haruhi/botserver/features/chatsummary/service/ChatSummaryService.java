@@ -29,6 +29,7 @@ import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.ImageUtil;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Entities;
@@ -40,7 +41,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -58,15 +58,13 @@ import java.util.UUID;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class ChatSummaryService {
 
     /**
      * 总结任务固定采样温度；传入非空温度时 DeepSeekClient 会同时关闭思考模式。
      */
     private static final double SUMMARY_TEMPERATURE = 1.1;
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-    private static final DateTimeFormatter DATE_KEY_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String TEMPLATE_FILE = "chat-summary.html";
     private static final int IMAGE_WIDTH = 720;
 
@@ -76,26 +74,11 @@ public class ChatSummaryService {
     private final ChatSummarySqliteMapper summaryMapper;
     private final WebResourceConfig webResourceConfig;
 
-    public ChatSummaryService(ChatRecordService chatRecordService,
-                              GroupInfoSqliteService groupInfoSqliteService,
-                              DeepSeekClient deepSeekClient,
-                              ChatSummarySqliteMapper summaryMapper,
-                              WebResourceConfig webResourceConfig) {
-        this.chatRecordService = chatRecordService;
-        this.groupInfoSqliteService = groupInfoSqliteService;
-        this.deepSeekClient = deepSeekClient;
-        this.summaryMapper = summaryMapper;
-        this.webResourceConfig = webResourceConfig;
-    }
 
     public void summarizeAndSend(Bot bot, Message message, LocalDate summaryDate) {
-        if (bot == null || message == null || message.getSelfId() == null
-                || message.getGroupId() == null || summaryDate == null) {
-            return;
-        }
         long selfId = message.getSelfId();
         long groupId = message.getGroupId();
-        String dateStr = summaryDate.format(DATE_FORMAT);
+        String dateStr = summaryDate.format(DateTimeUtil.DATE_FORMAT);
         try {
             ChatSummarySqlite cached = findCached(selfId, groupId, dateStr);
             if (cached != null) {
@@ -112,8 +95,8 @@ public class ChatSummaryService {
                 }
             }
 
-            String startTime = summaryDate.atStartOfDay().format(TIME_FORMAT);
-            String endTime = summaryDate.atTime(23, 59, 59).format(TIME_FORMAT);
+            String startTime = summaryDate.atStartOfDay().format(DateTimeUtil.TIME_FORMAT);
+            String endTime = summaryDate.atTime(23, 59, 59).format(DateTimeUtil.TIME_FORMAT);
             List<ChatRecordGroup> records = chatRecordService.groupMessagesBetween(groupId, selfId, startTime, endTime);
             if (records == null || records.isEmpty()) {
                 bot.sendGroupMessage(groupId, MessageHolder.instanceText("昨天本群没人说话，没什么好总结的。"));
@@ -364,7 +347,7 @@ public class ChatSummaryService {
         String html = HtmlToImageUtils.renderTemplate(template, buildTemplateParams(content, groupId, summaryDate));
         File dir = FileUtil.mkdirs(FileUtil.getChatSummaryDir());
         File temp = new File(dir, "chat-summary-" + selfId + "-" + groupId + "-"
-                + summaryDate.format(DATE_KEY_FORMAT) + "-" + UUID.randomUUID().toString().replace("-", "") + ".png");
+                + summaryDate.format(DateTimeUtil.DATE_KEY_FORMAT) + "-" + UUID.randomUUID().toString().replace("-", "") + ".png");
         try {
             HtmlToImageUtils.htmlToImage(html, temp.getAbsolutePath(), IMAGE_WIDTH);
             if (!temp.exists() || temp.length() == 0) {
@@ -385,7 +368,7 @@ public class ChatSummaryService {
     private Map<String, Object> buildTemplateParams(ChatSummaryContent content, long groupId, LocalDate fallbackDate) {
         Map<String, Object> params = new HashMap<>();
         String rawGroupName = StringUtils.defaultIfBlank(content.getGroupName(), "本群");
-        String summaryDate = StringUtils.defaultIfBlank(content.getSummaryDate(), fallbackDate.format(DATE_FORMAT));
+        String summaryDate = StringUtils.defaultIfBlank(content.getSummaryDate(), fallbackDate.format(DateTimeUtil.DATE_FORMAT));
         LocalDate parsedDate = parseDate(summaryDate);
 
         params.put("groupName", escapeHtml(rawGroupName));
@@ -549,7 +532,7 @@ public class ChatSummaryService {
     private File resolveImageFile(long selfId, long groupId, LocalDate summaryDate) {
         File dir = FileUtil.mkdirs(FileUtil.getChatSummaryDir());
         return new File(dir, "chat-summary-" + selfId + "-" + groupId + "-"
-                + summaryDate.format(DATE_KEY_FORMAT) + ".png");
+                + summaryDate.format(DateTimeUtil.DATE_KEY_FORMAT) + ".png");
     }
 
     private ChatSummarySqlite findCached(long selfId, long groupId, String dateStr) {
@@ -639,7 +622,7 @@ public class ChatSummaryService {
             return null;
         }
         try {
-            return LocalDate.parse(dateStr.trim(), DATE_FORMAT);
+            return LocalDate.parse(dateStr.trim(), DateTimeUtil.DATE_FORMAT);
         } catch (Exception e) {
             return null;
         }

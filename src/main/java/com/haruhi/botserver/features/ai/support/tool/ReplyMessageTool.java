@@ -6,6 +6,7 @@ import com.haruhi.botserver.features.ai.model.AiSessionState;
 import com.haruhi.botserver.features.ai.support.AiMessageExtractor;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -13,7 +14,6 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.regex.Pattern;
 
 /**
@@ -26,7 +26,6 @@ public class ReplyMessageTool implements AiTool {
     private static final long GET_REPLY_TIMEOUT = 2500L;
     private static final int MAX_CONTENT_CHARS = 1200;
     private static final Pattern CQ = Pattern.compile("\\[CQ:[^\\]]*]");
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     @Override
     public String name() {
@@ -82,7 +81,7 @@ public class ReplyMessageTool implements AiTool {
     }
 
     private String formatTime(long seconds) {
-        return TIME_FORMAT.format(LocalDateTime.ofInstant(
+        return DateTimeUtil.TIME_FORMAT.format(LocalDateTime.ofInstant(
                 Instant.ofEpochSecond(seconds), ZoneId.systemDefault()));
     }
 }

@@ -11,8 +11,10 @@ import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.shared.util.CommandSpec;
 import com.haruhi.botserver.shared.util.CommandUtil;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.util.LockKeys;
 import com.haruhi.botserver.shared.util.MatchResult;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -20,7 +22,6 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /**
@@ -31,6 +32,7 @@ import java.util.List;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class ChatSummaryHandler implements IGroupMessageHandler {
 
     /**
@@ -42,18 +44,11 @@ public class ChatSummaryHandler implements IGroupMessageHandler {
      * 命令按前缀匹配，这里只接受 0 参数的完全匹配；多余内容（例如“昨天总结的挺好的”）
      * 返回 unmatched/fail 时直接让位给后续 Handler，避免误消费正常聊天。
      */
-    private static final CommandSpec CMD = CommandSpec.aliases("昨日总结|群聊总结|昨天聊天总结")
+    private static final CommandSpec CMD = CommandSpec.aliases("昨日总结|聊天总结|群聊总结|昨天聊天总结")
             .argCount(0)
             .usage("昨日总结");
 
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
-    private static final DateTimeFormatter DATE_KEY_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
-
     private final ChatSummaryService chatSummaryService;
-
-    public ChatSummaryHandler(ChatSummaryService chatSummaryService) {
-        this.chatSummaryService = chatSummaryService;
-    }
 
     @Override
     public int weight() {
@@ -70,7 +65,8 @@ public class ChatSummaryHandler implements IGroupMessageHandler {
      */
     @Override
     public boolean support(Message message) {
-        return message.isTextOrAtBotMsg();
+        String apikey = Configs.getStr(ConfigKey.DEEP_SEEK_API_KEY, "");
+        return message.isTextOrAtBotMsg() && StringUtils.isNotBlank(apikey);
     }
 
     @Override
@@ -79,23 +75,15 @@ public class ChatSummaryHandler implements IGroupMessageHandler {
         if (!match.isMatched()) {
             return false;
         }
-        if (message.getSelfId() == null || message.getGroupId() == null) {
-            return false;
-        }
-        if (StringUtils.isBlank(Configs.getStr(ConfigKey.DEEP_SEEK_API_KEY, ""))) {
-            bot.sendGroupMessage(message.getGroupId(),
-                    MessageHolder.instanceText("请先配置 DeepSeek API Key（ds.api.key）后再使用聊天总结。"));
-            return true;
-        }
 
         LocalDate summaryDate = LocalDate.now(ZoneId.systemDefault()).minusDays(1);
-        String dateKey = summaryDate.format(DATE_KEY_FORMAT);
+        String dateKey = summaryDate.format(DateTimeUtil.DATE_KEY_FORMAT);
         KeyedGate.submit(
                 LockKeys.chatSummary(message.getSelfId(), message.getGroupId(), dateKey),
                 "聊天总结-" + message.getGroupId(),
                 STUCK_WARN_AFTER,
                 () -> bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText(
-                        "昨天（" + summaryDate.format(DATE_FORMAT) + "）的聊天总结正在生成中，出来就直接发出来")),
+                        "昨天（" + summaryDate.format(DateTimeUtil.DATE_FORMAT) + "）的聊天总结正在生成中，请稍等。。。")),
                 () -> chatSummaryService.summarizeAndSend(bot, message, summaryDate)
         );
         return true;

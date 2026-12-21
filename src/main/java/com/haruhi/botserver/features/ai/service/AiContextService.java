@@ -8,13 +8,13 @@ import com.haruhi.botserver.features.ai.support.AiMessageExtractor;
 import com.haruhi.botserver.features.chatrecord.persistence.entity.ChatRecordGroup;
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
 import com.haruhi.botserver.integration.onebot.model.Message;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -36,7 +36,6 @@ public class AiContextService {
 
     private static final long EXPIRE_MILLIS = 30 * 60 * 1000L;
     private static final Pattern CQ = Pattern.compile("\\[CQ:([a-zA-Z0-9_-]+)((?:,[^\\]]*)?)]");
-    private static final DateTimeFormatter RECORD_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     private final Map<String, GroupBuffer> buffers = new ConcurrentHashMap<>();
     private final ChatRecordService chatRecordService;
@@ -178,7 +177,7 @@ public class AiContextService {
             return 0L;
         }
         try {
-            return LocalDateTime.parse(time.trim(), RECORD_TIME)
+            return LocalDateTime.parse(time.trim(), DateTimeUtil.RECORD_TIME_FORMAT)
                     .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         } catch (Exception e) {
             return 0L;

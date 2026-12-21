@@ -2,10 +2,10 @@ package com.haruhi.botserver.features.chatsummary.support;
 
 import com.haruhi.botserver.features.chatsummary.model.ChatSummaryContent;
 import com.haruhi.botserver.features.chatsummary.model.ChatSummarySpeaker;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -14,8 +14,6 @@ import java.util.List;
  * 聊天总结的提示词与输入构造。
  */
 public final class ChatSummaryPrompt {
-
-    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private ChatSummaryPrompt() {
     }
@@ -95,7 +93,7 @@ public final class ChatSummaryPrompt {
         StringBuilder sb = new StringBuilder(4096);
         sb.append("【基础信息】\n");
         sb.append("群名：").append(StringUtils.defaultIfBlank(safe(groupName), "本群")).append('\n');
-        sb.append("日期：").append(date == null ? "" : date.format(DATE_FORMAT))
+        sb.append("日期：").append(date == null ? "" : date.format(DateTimeUtil.DATE_FORMAT))
                 .append("（").append(safe(weekday)).append("）\n");
         sb.append("消息总数：").append(safeStats.getTotal()).append("（已剔除机器人消息）\n");
         sb.append("活跃成员：").append(safeStats.getActiveUsers()).append('\n');
