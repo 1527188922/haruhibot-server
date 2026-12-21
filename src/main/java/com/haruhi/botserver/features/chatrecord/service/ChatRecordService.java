@@ -635,7 +635,7 @@ public class ChatRecordService{
 
     public void sendWordCloudImage(Bot bot, GroupWordCloudHandler.RegexEnum regexEnum, Message message) {
         // 解析查询条件
-        log.info("开始生成词云图...");
+        log.info("开始生成群词云图：{}", regexEnum.getRegex());
         String date = DateTimeUtil.dateTimeFormat(limitDate(regexEnum), DateTimeUtil.PatternEnum.yyyyMMddHHmmss);
         String outPutPath = null;
 //        List<String> userIds = CqCodeUtil.getCqParams(message.getRawMessage(), CqCodeTypeEnum.at, "qq");

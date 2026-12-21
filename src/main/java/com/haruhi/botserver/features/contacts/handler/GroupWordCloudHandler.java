@@ -4,6 +4,7 @@ import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
 import com.haruhi.botserver.shared.constant.TimeUnitEnum;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
+import com.haruhi.botserver.integration.onebot.model.MessageHolderTypeEnum;
 import com.haruhi.botserver.bot.handler.IGroupMessageHandler;
 import com.haruhi.botserver.features.chatrecord.service.ChatRecordService;
 import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
@@ -40,15 +41,23 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
     @Autowired
     private ChatRecordService chatRecordService;
 
-    private RegexEnum matching(final String command){
-        String s = command.replaceAll(com.haruhi.botserver.shared.constant.RegexEnum.CQ_CODE_REPLACR.getValue(), "").trim();
-        if(s.matches(RegexEnum.YEAR.regex)){
+    /**
+     * 前置准入条件：纯判定，无副作用，供分发器在防抖之前调用
+     * 仅支持群消息且只包含纯文本，或同时包含文本和 at（且只有这两种）
+     */
+    @Override
+    public boolean support(Message message) {
+        return message.isTextMsgOnly() || message.isOnly(MessageHolderTypeEnum.text, MessageHolderTypeEnum.at);
+    }
+
+    private RegexEnum matching(String command){
+        if(command.matches(RegexEnum.YEAR.regex)){
             return RegexEnum.YEAR;
-        }else if (s.matches(RegexEnum.MONTH.regex)){
+        }else if (command.matches(RegexEnum.MONTH.regex)){
             return RegexEnum.MONTH;
-        }else if(s.matches(RegexEnum.WEEK.regex)){
+        }else if(command.matches(RegexEnum.WEEK.regex)){
             return RegexEnum.WEEK;
-        }else if(s.matches(RegexEnum.DAY.regex)){
+        }else if(command.matches(RegexEnum.DAY.regex)){
             return RegexEnum.DAY;
         }
         return null;
@@ -56,7 +65,7 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
 
     @Override
     public boolean onGroup(Bot bot, Message message) {
-        RegexEnum matching = matching(message.getRawMessage());
+        RegexEnum matching = matching(message.getText(-1).trim());
         if (matching == null) {
             return false;
         }
