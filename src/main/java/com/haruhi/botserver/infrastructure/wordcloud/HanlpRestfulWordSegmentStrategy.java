@@ -16,7 +16,7 @@ import java.util.Map;
  * HanLP 2.x RESTful 分词策略
  * <p>
  * 调用远程 {@code /parse} 批量接口，把多条文本作为一个字符串数组提交（每条文本独立处理，不拼接），
- * 同时获取细粒度分词与 PKU 词性，再复用 {@link HanlpWordFilter} 完成过滤。
+ * 同时获取粗粒度分词与 PKU 词性，再复用 {@link HanlpWordFilter} 完成过滤。
  */
 @Slf4j
 public class HanlpRestfulWordSegmentStrategy implements WordSegmentStrategy {
@@ -31,8 +31,10 @@ public class HanlpRestfulWordSegmentStrategy implements WordSegmentStrategy {
     private static final int MAX_BATCH_SIZE = 100;
     /** 单次批量请求最大字符数（社区API约1.5万字/请求，留余量） */
     private static final int MAX_BATCH_CHARS = 8000;
-    private static final String[] TASKS = new String[]{"tok/fine", "pos/pku"};
-    private static final String KEY_TOK_FINE = "tok/fine";
+    /** 粗分任务；必须配合跳过 tok/fine，否则 pos/pku 会按细分结果标注导致数量不一致 */
+    private static final String[] TASKS = new String[]{"tok/coarse", "pos/pku"};
+    private static final String[] SKIP_TASKS = new String[]{"tok/fine"};
+    private static final String KEY_TOK_COARSE = "tok/coarse";
     private static final String KEY_POS_PKU = "pos/pku";
 
     @Override
@@ -125,7 +127,7 @@ public class HanlpRestfulWordSegmentStrategy implements WordSegmentStrategy {
     private static List<String> callBatch(HanLPClient client, List<String> sentences) {
         Map<String, List> doc;
         try {
-            doc = client.parse(sentences.toArray(new String[0]), TASKS, null);
+            doc = client.parse(sentences.toArray(new String[0]), TASKS, SKIP_TASKS);
         } catch (IOException e) {
             throw new IllegalStateException("HanLP 2.x RESTful请求失败：" + e.getMessage(), e);
         } catch (Exception e) {
@@ -134,10 +136,10 @@ public class HanlpRestfulWordSegmentStrategy implements WordSegmentStrategy {
         if (doc == null) {
             throw new IllegalStateException("HanLP 2.x RESTful返回结果为空");
         }
-        Object tokObj = doc.get(KEY_TOK_FINE);
+        Object tokObj = doc.get(KEY_TOK_COARSE);
         Object posObj = doc.get(KEY_POS_PKU);
         if (!(tokObj instanceof List<?> tokenRows)) {
-            throw new IllegalStateException("HanLP 2.x RESTful返回结果缺少" + KEY_TOK_FINE);
+            throw new IllegalStateException("HanLP 2.x RESTful返回结果缺少" + KEY_TOK_COARSE);
         }
         if (!(posObj instanceof List<?> posRows)) {
             throw new IllegalStateException("HanLP 2.x RESTful返回结果缺少" + KEY_POS_PKU);

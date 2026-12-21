@@ -1,5 +1,6 @@
 package com.haruhi.botserver.infrastructure.wordcloud;
 
+import com.alibaba.fastjson.JSONObject;
 import com.hankcs.hanlp.HanLP;
 import com.hankcs.hanlp.dictionary.CustomDictionary;
 import com.hankcs.hanlp.seg.common.Term;
@@ -72,6 +73,11 @@ public class HanlpWordSegmentStrategy implements WordSegmentStrategy {
             }
         }
         return result;
+    }
+
+    public static void main(String[] args) {
+        List<Term> segment = HanLP.segment("商品和服务。晓美焰来到北京立方庭参观自然语义科技公司。");
+        System.out.println(JSONObject.toJSONString(segment.stream().map(term -> term.word).toList()));
     }
 
     /**
