@@ -286,6 +286,26 @@ public class Bot implements Closeable {
     }
 
     /**
+     * 发送合并转发消息
+     * 同步
+     * @param userId
+     * @param groupId
+     * @param messageType
+     * @param messages
+     * @param timeout 超时 ms
+     * @return
+     */
+    public SyncResponse<SendMsgResp> sendSyncForwardMessage(Long userId, Long groupId, String messageType,
+                                                            List<ForwardMsgItem> messages, long timeout){
+        ForwardMsgParams params = new ForwardMsgParams();
+        params.setUserId(userId);
+        params.setGroupId(groupId);
+        params.setMessageType(messageType);
+        params.setMessages(messages);
+        return sendSyncRequest(QqClientActionEnum.SEND_FORWARD_MSG, params, timeout, new TypeReference<SyncResponse<SendMsgResp>>(){});
+    }
+
+    /**
      * 发送合并转消息 增强
      * 异步
      * @param userId

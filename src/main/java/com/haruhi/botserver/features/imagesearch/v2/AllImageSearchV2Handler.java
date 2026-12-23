@@ -58,6 +58,7 @@ public class AllImageSearchV2Handler extends AbstractImageSearchV2Handler {
 
     @Override
     protected String startSearchMessage() {
-        return "开始聚合识图...";
+//        return "开始聚合识图...";
+        return null;
     }
 }
