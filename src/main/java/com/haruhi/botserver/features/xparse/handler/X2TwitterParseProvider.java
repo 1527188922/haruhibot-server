@@ -26,7 +26,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -192,10 +194,12 @@ public class X2TwitterParseProvider implements TweetParseProvider {
     }
 
     /**
-     * 媒体列表：从下载按钮提取，解 JWT 判定类型并过滤封面缩略图，按原始地址去重
+     * 媒体列表：从下载按钮提取，解 JWT 判定类型并过滤封面缩略图；
+     * 图片按原始地址去重，同一视频的不同画质地址只保留画质最高（分辨率面积最大）的一条
      */
     private List<TweetMedia> extractMedias(Document document) {
         Map<String, TweetMedia> mediaMap = new LinkedHashMap<>();
+        Map<String, Integer> videoQualityMap = new HashMap<>();
         Elements links = document.select("a[href]");
         for (Element link : links) {
             String href = link.attr("href");
@@ -216,9 +220,71 @@ public class X2TwitterParseProvider implements TweetParseProvider {
             if (type == null) {
                 continue;
             }
-            mediaMap.putIfAbsent(sourceUrl, new TweetMedia(type, href, sourceUrl, filename));
+            TweetMedia media = new TweetMedia(type, href, sourceUrl, filename);
+            if (type == TweetMediaType.VIDEO) {
+                VideoVariant variant = parseVideoVariant(URI.create(sourceUrl));
+                if (variant != null) {
+                    Integer existingQuality = videoQualityMap.get(variant.groupKey());
+                    if (existingQuality != null && existingQuality >= variant.quality()) {
+                        continue;
+                    }
+                    videoQualityMap.put(variant.groupKey(), variant.quality());
+                    // LinkedHashMap 对已存在的 key 赋值不会改变迭代顺序，保序替换为更高画质
+                    mediaMap.put(variant.groupKey(), media);
+                    continue;
+                }
+            }
+            // 非视频、或不满足多画质形态的地址，保持原有按原始地址去重逻辑
+            mediaMap.putIfAbsent(sourceUrl, media);
         }
         return new ArrayList<>(mediaMap.values());
+    }
+
+    /**
+     * 识别“同一视频多画质”地址：路径中含分辨率目录段（如 2038x2982）。
+     * 分组键为 host + /vid/ 前缀（含媒体ID），屏蔽编码目录、分辨率与文件名的差异；
+     * 若地址不含 /vid/ 则取分辨率段之前的目录部分作为分组键。
+     * 不满足该形态的地址（如 /tweet_video/xxx.mp4）返回 null，回退原始地址去重逻辑
+     */
+    private VideoVariant parseVideoVariant(URI uri) {
+        String path = StringUtils.defaultString(uri.getPath());
+        String[] segments = path.split("/");
+        int resolutionIndex = -1;
+        int quality = 0;
+        for (int i = 0; i < segments.length; i++) {
+            int area = parseResolutionArea(segments[i]);
+            if (area > 0) {
+                resolutionIndex = i;
+                quality = area;
+                break;
+            }
+        }
+        if (resolutionIndex < 0) {
+            return null;
+        }
+        int vidIndex = path.indexOf("/vid/");
+        String prefix = vidIndex >= 0
+                ? path.substring(0, vidIndex + "/vid/".length())
+                : String.join("/", Arrays.copyOfRange(segments, 0, resolutionIndex)) + "/";
+        String groupKey = StringUtils.defaultString(uri.getHost()).toLowerCase(Locale.ROOT) + prefix;
+        return new VideoVariant(groupKey, quality);
+    }
+
+    /**
+     * 解析分辨率目录段（如 2038x2982），返回像素面积；非分辨率段返回 0
+     */
+    private int parseResolutionArea(String segment) {
+        int x = segment.indexOf('x');
+        if (x <= 0 || x == segment.length() - 1) {
+            return 0;
+        }
+        try {
+            int width = Integer.parseInt(segment.substring(0, x));
+            int height = Integer.parseInt(segment.substring(x + 1));
+            return width > 0 && height > 0 ? width * height : 0;
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
     }
 
     private String extractToken(String href) {
@@ -276,5 +342,11 @@ public class X2TwitterParseProvider implements TweetParseProvider {
             Files.deleteIfExists(path);
         } catch (IOException ignored) {
         }
+    }
+
+    /**
+     * 多画质视频地址解析结果：分组键与画质分值（分辨率像素面积）
+     */
+    private record VideoVariant(String groupKey, int quality) {
     }
 }
