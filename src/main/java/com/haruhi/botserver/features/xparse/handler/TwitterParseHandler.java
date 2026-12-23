@@ -10,6 +10,7 @@ import com.haruhi.botserver.features.xparse.model.TweetMedia;
 import com.haruhi.botserver.features.xparse.model.TweetMediaType;
 import com.haruhi.botserver.features.xparse.model.TweetParseResult;
 import com.haruhi.botserver.features.xparse.service.TweetMediaService;
+import com.haruhi.botserver.infrastructure.concurrent.KeyedGate;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
@@ -18,6 +19,7 @@ import com.haruhi.botserver.integration.onebot.model.Sender;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.IdUtil;
+import com.haruhi.botserver.shared.util.LockKeys;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
@@ -27,8 +29,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,10 +46,11 @@ public class TwitterParseHandler implements IAllMessageHandler {
 
     /**
      * 与 twitter_pic 的 LINK_PATTERN 一致（x.com/twitter.com、www/mobile、i/web/status/{id}），
-     * 额外带上链接后的 query/fragment 参数；匹配到的完整链接原样交给解析站点提供者处理
+     * 额外带上链接后的 query/fragment 参数；完整链接原样交给解析站点提供者处理，
+     * 同时捕获推文ID用于快速失败锁
      */
     private static final Pattern X_LINK_PATTERN = Pattern.compile(
-            "(?i)(?<![\\w./-])https?://(?:(?:www|mobile)\\.)?(?:x\\.com|twitter\\.com)/(?:[A-Za-z0-9_]+|i/web)/status/\\d+(?![\\w])(?:[?#][A-Za-z0-9\\-._~%&=+/#?]*)?");
+            "(?i)(?<![\\w./-])https?://(?:(?:www|mobile)\\.)?(?:x\\.com|twitter\\.com)/(?:[A-Za-z0-9_]+|i/web)/status/(\\d+)(?![\\w])(?:[?#][A-Za-z0-9\\-._~%&=+/#?]*)?");
 
     private final TweetParseProviderFactory providerFactory;
     private final TweetMediaService mediaService;
@@ -81,31 +85,36 @@ public class TwitterParseHandler implements IAllMessageHandler {
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        List<String> links = extractLinks(message.getText(-1));
+        List<TweetLink> links = extractTweetLinks(message.getText(-1));
         if (links.isEmpty()) {
             return false;
         }
         mediaService.cleanExpiredTempDirs();
         TweetParseProvider provider = providerFactory.getActiveProvider();
-        for (String link : links) {
-            handleTweet(bot, message, provider, link);
+        for (TweetLink link : links) {
+            String lockKey = LockKeys.xTweetParse(link.tweetId());
+            KeyedGate.run(lockKey, "x推文解析-" + link.tweetId(),
+                    () -> bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                            MessageHolder.instanceText("该推文正在解析中，请稍后再试")),
+                    () -> handleTweet(bot, message, provider, link.url()));
         }
         return true;
     }
 
     /**
-     * 提取消息中的完整推文链接（含 query/fragment），保序去重
+     * 提取消息中的完整推文链接（含 query/fragment）及推文ID，按推文ID保序去重
      */
-    private List<String> extractLinks(String text) {
+    private List<TweetLink> extractTweetLinks(String text) {
         if (StringUtils.isBlank(text)) {
             return Collections.emptyList();
         }
-        LinkedHashSet<String> links = new LinkedHashSet<>();
+        Map<String, TweetLink> linkMap = new LinkedHashMap<>();
         Matcher matcher = X_LINK_PATTERN.matcher(text);
         while (matcher.find()) {
-            links.add(matcher.group());
+            String tweetId = matcher.group(1);
+            linkMap.putIfAbsent(tweetId, new TweetLink(tweetId, matcher.group()));
         }
-        return new ArrayList<>(links);
+        return new ArrayList<>(linkMap.values());
     }
 
     private void handleTweet(Bot bot, Message message, TweetParseProvider provider, String tweetUrl) {
@@ -249,6 +258,12 @@ public class TwitterParseHandler implements IAllMessageHandler {
         String tempDir = new File(FileUtil.getAppTempDir()).getAbsolutePath();
         String relative = file.getAbsolutePath().substring(tempDir.length()).replace('\\', '/');
         return webResourceConfig.webHomePath() + "/" + FileUtil.DIR_APP_TEMP + relative;
+    }
+
+    /**
+     * 消息中提取出的推文链接
+     */
+    private record TweetLink(String tweetId, String url) {
     }
 
     /**

@@ -127,4 +127,13 @@ public final class LockKeys {
     public static String pixivRoundSend(Long selfId, Long groupId, Long userId) {
         return of("pixiv:roundSend", selfId, groupId == null ? "u" + userId : "g" + groupId);
     }
+
+    /**
+     * x推文解析：同一条推文同时只允许一个解析任务（解析+下载耗时较长，重复触发纯属浪费）。
+     * <p>
+     * <b>全局单键，刻意不带 selfId</b>：多开时两个 bot 在同一个群收到同一条推文链接，只需一个 bot 解析发送。
+     */
+    public static String xTweetParse(String tweetId) {
+        return of("xparse:tweet", tweetId);
+    }
 }
