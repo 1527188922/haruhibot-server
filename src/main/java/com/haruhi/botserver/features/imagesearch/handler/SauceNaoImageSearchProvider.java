@@ -16,6 +16,9 @@ import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.bot.session.Bot;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
@@ -32,6 +35,7 @@ import java.util.List;
 public class SauceNaoImageSearchProvider implements ImageSearchProvider {
 
     private static final double MIN_SIMILARITY = 70D;
+    private static final int MAX_ERROR_MESSAGE_LENGTH = 200;
 
     private final PicImageSearchFactory picImageSearchFactory;
 
@@ -66,9 +70,45 @@ public class SauceNaoImageSearchProvider implements ImageSearchProvider {
             resultList.sort(Comparator.comparingDouble(SearchItem::getSimilarity).reversed());
             sendResult(bot, resultList, message);
         } catch (Exception e) {
-            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), MessageHolder.instanceText("SauceNao：搜图异常：" + e.getMessage()));
-            DbLog.error(BusinessModuleEnum.IMAGE_SEARCH,"SauceNao搜图异常", e);
+            String s = resolveErrorMessage(e);
+            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                    MessageHolder.instanceText("SauceNao：" + s));
+            DbLog.error(BusinessModuleEnum.IMAGE_SEARCH,"SauceNao搜图异常："+s, e);
         }
+    }
+
+    private String resolveErrorMessage(Exception e) {
+        String message = e.getMessage();
+        if (StringUtils.isBlank(message)) {
+            return "未知异常";
+        }
+        int htmlStart = htmlStartIndex(message);
+        if (htmlStart < 0) {
+            return message;
+        }
+        Document document = Jsoup.parse(message.substring(htmlStart));
+        String title = document.title();
+        if (StringUtils.isNotBlank(title)) {
+            return StringUtils.abbreviate(title.trim(), MAX_ERROR_MESSAGE_LENGTH);
+        }
+        Elements headings = document.select("h1");
+        if (!headings.isEmpty() && StringUtils.isNotBlank(headings.first().text())) {
+            return StringUtils.abbreviate(headings.first().text(), MAX_ERROR_MESSAGE_LENGTH);
+        }
+        String text = document.text();
+        return StringUtils.isNotBlank(text) ? StringUtils.abbreviate(text, MAX_ERROR_MESSAGE_LENGTH) : "服务器异常，请稍后再试";
+    }
+
+    private int htmlStartIndex(String message) {
+        int doctypeIndex = StringUtils.indexOfIgnoreCase(message, "<!doctype html");
+        int htmlIndex = StringUtils.indexOfIgnoreCase(message, "<html");
+        if (doctypeIndex < 0) {
+            return htmlIndex;
+        }
+        if (htmlIndex < 0) {
+            return doctypeIndex;
+        }
+        return Math.min(doctypeIndex, htmlIndex);
     }
 
     private void sendResult(Bot bot, List<SearchItem> resultList, Message message) {
