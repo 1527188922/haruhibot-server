@@ -5,9 +5,11 @@ import com.haruhi.botserver.features.imagesearch.client.PicImageSearchFactory;
 import com.haruhi.botserver.features.imagesearch.client.SearchInput;
 import com.haruhi.botserver.features.imagesearch.client.SearchItem;
 import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
+import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
+import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -45,6 +47,8 @@ public class YandexImageSearchProvider implements ImageSearchProvider {
         if (CollectionUtils.isEmpty(results)) {
 //            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
 //                    MessageHolder.instanceText("Yandex：未搜索到结果"));
+            DbLog.error(BusinessModuleEnum.IMAGE_SEARCH, "Yandex未搜到结果httpstatus:{} resphtml:{}",
+                    searchResponse.getStatusCode(), searchResponse.getOrigin());
             return;
         }
         List<ForwardMsgItem> forwardMsgs = new ArrayList<>();
