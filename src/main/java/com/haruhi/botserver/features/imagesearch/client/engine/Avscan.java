@@ -22,10 +22,10 @@ import java.util.Map;
  * 通过 multipart/form-data 上传图片到 /search，返回匹配的番号及相似帧列表
  */
 @Component
-public class Avscan extends AbstractSearchEngine {
+public class Avscan extends AbstractSearchEngine<Avscan> {
 
     public Avscan() {
-        super("https://www.avscan.cc");
+        super("https://www.avscan.cc", 60_000);
         headers.put("Accept", "*/*");
         headers.put("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6");
         headers.put("Origin", baseUrl);

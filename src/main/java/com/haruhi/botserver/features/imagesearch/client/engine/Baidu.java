@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class Baidu extends AbstractSearchEngine {
+public class Baidu extends AbstractSearchEngine<Baidu> {
         public Baidu() {
             super("https://graph.baidu.com");
         }

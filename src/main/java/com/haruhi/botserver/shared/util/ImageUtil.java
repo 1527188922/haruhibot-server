@@ -16,25 +16,34 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.AffineTransformOp;
 import java.awt.image.BufferedImage;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.security.SecureRandom;
 import java.text.MessageFormat;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.CRC32;
 
 /**
  * 图片处理工具：头像地址、圆形头像、旋转、下载头像、GIF 逐帧合成。
@@ -63,6 +72,17 @@ public final class ImageUtil {
     private static final Duration AVATAR_CONNECT_TIMEOUT = Duration.ofSeconds(5);
 
     private static final Duration AVATAR_READ_TIMEOUT = Duration.ofSeconds(8);
+
+    private static final int COPY_BUFFER_SIZE = 8 * 1024;
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    /**
+     * PNG 固定结尾的 IEND 块（长度 0 + "IEND" + CRC）
+     */
+    private static final byte[] PNG_IEND = {
+            0x00, 0x00, 0x00, 0x00, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82
+    };
 
     /**
      * HttpClient 线程安全，复用一份，避免每次请求都新建连接池
@@ -360,6 +380,216 @@ public final class ImageUtil {
             degrees += 360;
         }
         return degrees;
+    }
+
+    /**
+     * 图片改哈希（防平台吞图）：在文件里插入随机元数据段，不改画面、不重编码。
+     * <p>
+     * 全程流式读写，内存占用与图片大小无关（固定缓冲）；按文件魔数识别格式：
+     * <ul>
+     *     <li>GIF：在结束符 0x3B 前插入 Comment Extension 块，文件头统一为 GIF89a；</li>
+     *     <li>PNG：在 IEND 前插入 tEXt chunk（Nonce 字段）；</li>
+     *     <li>JPEG：在 SOI 后插入 COM 注释段；</li>
+     *     <li>其他格式（如 WebP）不处理，返回 false。</li>
+     * </ul>
+     * 结果写到 {@code target}（{@code source} 保持不变），写临时文件后原子替换。
+     *
+     * @return true 已生成改哈希后的文件；false 格式不支持或文件结构不符合预期（未写 target）
+     */
+    public static boolean randomizeImageFile(Path source, Path target) throws IOException {
+        if (source == null || target == null) {
+            throw new IllegalArgumentException("源文件和目标文件不能为空");
+        }
+        byte[] head = readHead(source, 12);
+        Path parent = target.toAbsolutePath().getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Path temp = Files.createTempFile(parent, ".xparse-", ".tmp");
+        try {
+            boolean success;
+            if (isGif(head)) {
+                success = randomizeGif(source, temp);
+            } else if (isPng(head)) {
+                success = randomizePng(source, temp);
+            } else if (isJpeg(head)) {
+                success = randomizeJpeg(source, temp);
+            } else {
+                return false;
+            }
+            if (!success || Files.size(temp) <= 0) {
+                return false;
+            }
+            moveAtomic(temp, target);
+            return true;
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /**
+     * GIF：结束符 0x3B 前插 Comment Extension（0x21 0xFE 长度 数据 0x00），保留原帧不重解码
+     */
+    private static boolean randomizeGif(Path source, Path temp) throws IOException {
+        long endPos = findLastNonZeroByte(source);
+        if (endPos < 6) {
+            return false;
+        }
+        // 结束符必须是 0x3B，否则不是完整的 GIF
+        try (RandomAccessFile raf = new RandomAccessFile(source.toFile(), "r")) {
+            raf.seek(endPos);
+            if (raf.read() != 0x3B) {
+                return false;
+            }
+        }
+        byte[] hex = randomHex().getBytes(StandardCharsets.US_ASCII);
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(source));
+             OutputStream out = new BufferedOutputStream(Files.newOutputStream(temp,
+                     StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))) {
+            // 跳过原 6 字节文件头，统一写 GIF89a（兼容老图）
+            in.skipNBytes(6);
+            out.write("GIF89a".getBytes(StandardCharsets.US_ASCII));
+            copyBytes(in, out, endPos - 6, new byte[COPY_BUFFER_SIZE]);
+            out.write(0x21);
+            out.write(0xFE);
+            out.write(hex.length);
+            out.write(hex);
+            out.write(0x00);
+            out.write(0x3B);
+        }
+        return true;
+    }
+
+    /**
+     * PNG：在 IEND 前插 tEXt chunk（key=Nonce），CRC 只算 type+data，不触碰图像数据
+     */
+    private static boolean randomizePng(Path source, Path temp) throws IOException {
+        long length = Files.size(source);
+        if (length < PNG_IEND.length + 8) {
+            return false;
+        }
+        byte[] tail = new byte[PNG_IEND.length];
+        try (RandomAccessFile raf = new RandomAccessFile(source.toFile(), "r")) {
+            raf.seek(length - tail.length);
+            raf.readFully(tail);
+        }
+        if (!Arrays.equals(tail, PNG_IEND)) {
+            return false;
+        }
+        byte[] chunk = buildPngTextChunk();
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(source));
+             OutputStream out = new BufferedOutputStream(Files.newOutputStream(temp,
+                     StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))) {
+            copyBytes(in, out, length - tail.length, new byte[COPY_BUFFER_SIZE]);
+            out.write(chunk);
+            out.write(tail);
+        }
+        return true;
+    }
+
+    private static byte[] buildPngTextChunk() {
+        byte[] keyword = "Nonce".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] value = randomHex().getBytes(StandardCharsets.US_ASCII);
+        byte[] data = new byte[keyword.length + 1 + value.length];
+        System.arraycopy(keyword, 0, data, 0, keyword.length);
+        data[keyword.length] = 0;
+        System.arraycopy(value, 0, data, keyword.length + 1, value.length);
+        CRC32 crc = new CRC32();
+        crc.update("tEXt".getBytes(StandardCharsets.ISO_8859_1));
+        crc.update(data);
+        ByteBuffer buffer = ByteBuffer.allocate(4 + 4 + data.length + 4);
+        buffer.putInt(data.length);
+        buffer.put("tEXt".getBytes(StandardCharsets.ISO_8859_1));
+        buffer.put(data);
+        buffer.putInt((int) crc.getValue());
+        return buffer.array();
+    }
+
+    /**
+     * JPEG：SOI 后插 COM 注释段（FF FE + 长度 + 注释内容）
+     */
+    private static boolean randomizeJpeg(Path source, Path temp) throws IOException {
+        byte[] comment = ("Nonce=" + randomHex()).getBytes(StandardCharsets.US_ASCII);
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(source));
+             OutputStream out = new BufferedOutputStream(Files.newOutputStream(temp,
+                     StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))) {
+            byte[] soi = new byte[2];
+            if (in.readNBytes(soi, 0, 2) < 2) {
+                return false;
+            }
+            out.write(0xFF);
+            out.write(0xD8);
+            out.write(0xFF);
+            out.write(0xFE);
+            int segmentLength = comment.length + 2;
+            out.write((segmentLength >>> 8) & 0xFF);
+            out.write(segmentLength & 0xFF);
+            out.write(comment);
+            in.transferTo(out);
+        }
+        return true;
+    }
+
+    private static String randomHex() {
+        byte[] bytes = new byte[16];
+        SECURE_RANDOM.nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
+    }
+
+    private static byte[] readHead(Path source, int maxLength) throws IOException {
+        try (InputStream in = Files.newInputStream(source)) {
+            return in.readNBytes(maxLength);
+        }
+    }
+
+    private static boolean isGif(byte[] head) {
+        return head.length >= 6
+                && (Arrays.equals(Arrays.copyOf(head, 6), "GIF87a".getBytes(StandardCharsets.US_ASCII))
+                || Arrays.equals(Arrays.copyOf(head, 6), "GIF89a".getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    private static boolean isPng(byte[] head) {
+        return head.length >= 8
+                && head[0] == (byte) 0x89 && head[1] == 0x50 && head[2] == 0x4E && head[3] == 0x47
+                && head[4] == 0x0D && head[5] == 0x0A && head[6] == 0x1A && head[7] == 0x0A;
+    }
+
+    private static boolean isJpeg(byte[] head) {
+        return head.length >= 3 && head[0] == (byte) 0xFF && head[1] == (byte) 0xD8 && head[2] == (byte) 0xFF;
+    }
+
+    /**
+     * 从文件尾向前找最后一个非 0x00 字节的位置，用于定位 GIF 结束符（忽略尾部 0 填充）
+     */
+    private static long findLastNonZeroByte(Path source) throws IOException {
+        try (RandomAccessFile raf = new RandomAccessFile(source.toFile(), "r")) {
+            long position = raf.length();
+            byte[] buffer = new byte[COPY_BUFFER_SIZE];
+            while (position > 0) {
+                int readLength = (int) Math.min(buffer.length, position);
+                position -= readLength;
+                raf.seek(position);
+                raf.readFully(buffer, 0, readLength);
+                for (int i = readLength - 1; i >= 0; i--) {
+                    if (buffer[i] != 0) {
+                        return position + i;
+                    }
+                }
+            }
+            return -1;
+        }
+    }
+
+    private static void copyBytes(InputStream in, OutputStream out, long count, byte[] buffer) throws IOException {
+        long remaining = count;
+        while (remaining > 0) {
+            int read = in.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+            if (read < 0) {
+                throw new IOException("读取文件提前结束，剩余字节：" + remaining);
+            }
+            out.write(buffer, 0, read);
+            remaining -= read;
+        }
     }
 
     private static void moveAtomic(Path source, Path target) throws IOException {

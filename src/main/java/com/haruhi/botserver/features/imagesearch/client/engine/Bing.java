@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 
 
 @Component
-public class Bing extends AbstractSearchEngine {
+public class Bing extends AbstractSearchEngine<Bing> {
         private static final String BING_SIGNATURE_KEY =
                 "AAAAC3NzaC1lZDI1NTE5AAAAIGd3gMN2v1KRLBGmotz7jbQYF8PaB+Jpe6iVf2YIeN5b";
         private static final Pattern SKEY = Pattern.compile("skey=([^&]+)");

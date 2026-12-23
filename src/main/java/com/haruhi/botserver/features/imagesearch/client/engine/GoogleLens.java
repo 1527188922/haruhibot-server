@@ -21,7 +21,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Component
-public class GoogleLens extends AbstractSearchEngine {
+public class GoogleLens extends AbstractSearchEngine<GoogleLens> {
         private String searchType = "all";
         private String q;
         private String hl = "en";

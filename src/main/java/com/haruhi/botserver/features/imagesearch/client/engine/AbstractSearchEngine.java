@@ -1,5 +1,6 @@
 package com.haruhi.botserver.features.imagesearch.client.engine;
 
+import cn.hutool.core.io.FileUtil;
 import cn.hutool.http.HttpRequest;
 import cn.hutool.http.HttpResponse;
 import cn.hutool.http.HttpUtil;
@@ -15,9 +16,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 
-public abstract class AbstractSearchEngine implements SearchEngine {
+public abstract class AbstractSearchEngine<T extends AbstractSearchEngine<T>> implements SearchEngine {
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/99.0.4844.82 Safari/537.36";
+
+    public static final int DEFAULT_TIMEOUT_MILLIS = 30_000;
 
     /**
      * 引擎接口地址
@@ -26,42 +29,55 @@ public abstract class AbstractSearchEngine implements SearchEngine {
      * 需要在每次请求前重新读取最新值
      */
     protected String baseUrl;
-    protected int timeoutMillis = 30_000;
+    protected int timeoutMillis = DEFAULT_TIMEOUT_MILLIS;
     protected Map<String, String> headers = new LinkedHashMap<>();
     protected String cookies;
 
     protected AbstractSearchEngine(String baseUrl) {
+        this(baseUrl, DEFAULT_TIMEOUT_MILLIS);
+    }
+
+    protected AbstractSearchEngine(String baseUrl, int timeoutMillis) {
         this.baseUrl = PicImageSearchUtil.stripTrailingSlash(baseUrl);
         this.headers.put("User-Agent", USER_AGENT);
+        this.timeoutMillis = timeoutMillis;
     }
 
     /**
      * 设置引擎接口地址，空值忽略
      */
-    public AbstractSearchEngine baseUrl(String baseUrl) {
+    @SuppressWarnings("unchecked")
+    public T baseUrl(String baseUrl) {
         if (StringUtils.isNotBlank(baseUrl)) {
             this.baseUrl = PicImageSearchUtil.stripTrailingSlash(baseUrl);
         }
-        return this;
+        return (T) this;
     }
 
     public String getBaseUrl() {
         return baseUrl;
     }
 
-    public AbstractSearchEngine timeoutMillis(int timeoutMillis) {
+    @SuppressWarnings("unchecked")
+    public T timeoutMillis(int timeoutMillis) {
         this.timeoutMillis = timeoutMillis;
-        return this;
+        return (T) this;
     }
 
-    public AbstractSearchEngine header(String name, String value) {
+    public int getTimeoutMillis() {
+        return timeoutMillis;
+    }
+
+    @SuppressWarnings("unchecked")
+    public T header(String name, String value) {
         this.headers.put(name, value);
-        return this;
+        return (T) this;
     }
 
-    public AbstractSearchEngine cookies(String cookies) {
+    @SuppressWarnings("unchecked")
+    public T cookies(String cookies) {
         this.cookies = cookies;
-        return this;
+        return (T) this;
     }
 
     protected HttpData get(String endpoint, Map<String, ?> params) {
@@ -85,7 +101,12 @@ public abstract class AbstractSearchEngine implements SearchEngine {
         }
     }
     protected File downloadFile(String url, File file) {
-        HttpUtil.downloadFile(url, file);
+        try (HttpResponse response = baseRequest(HttpRequest.get(url)).execute()) {
+            if (!response.isOk()) {
+                throw new PicImageSearchException("download failed: " + response.getStatus());
+            }
+            FileUtil.writeBytes(response.bodyBytes(), file);
+        }
         return file;
     }
 

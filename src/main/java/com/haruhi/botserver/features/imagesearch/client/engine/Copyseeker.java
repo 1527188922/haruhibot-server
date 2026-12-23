@@ -17,7 +17,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 @Component
-public class Copyseeker extends AbstractSearchEngine {
+public class Copyseeker extends AbstractSearchEngine<Copyseeker> {
         private static final String URL_SEARCH_TOKEN = "40550e4a7aa709f3b9d811652f4709bc532ddf7ff7";
         private static final String FILE_UPLOAD_TOKEN = "400e93c447183722643372296f66041a6bc12578b8";
         private static final String SET_COOKIE_TOKEN = "001d97c0b67ff86415a5834958bf47b1720f17d286";

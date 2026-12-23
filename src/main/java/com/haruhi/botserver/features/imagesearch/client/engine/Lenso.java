@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class Lenso extends AbstractSearchEngine {
+public class Lenso extends AbstractSearchEngine<Lenso> {
         public Lenso() {
             super("https://lenso.ai");
         }

@@ -17,7 +17,7 @@ import java.util.Optional;
 
 
 @Component
-public class Google extends AbstractSearchEngine {
+public class Google extends AbstractSearchEngine<Google> {
         public Google() {
             super("https://www.google.com/searchbyimage");
         }

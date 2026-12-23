@@ -15,7 +15,7 @@ import java.util.Map;
 
 
 @Component
-public class AnimeTrace extends AbstractSearchEngine {
+public class AnimeTrace extends AbstractSearchEngine<AnimeTrace> {
         private Integer isMulti;
         private Integer aiDetect;
 

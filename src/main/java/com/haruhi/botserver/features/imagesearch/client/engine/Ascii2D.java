@@ -20,7 +20,7 @@ import java.util.Optional;
 
 
 @Component
-public class Ascii2D extends AbstractSearchEngine {
+public class Ascii2D extends AbstractSearchEngine<Ascii2D> {
         private final boolean bovw;
 
         public Ascii2D() {

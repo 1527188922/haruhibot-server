@@ -22,7 +22,7 @@ import java.util.Map;
 
 
 @Component
-public class SauceNao extends AbstractSearchEngine {
+public class SauceNao extends AbstractSearchEngine<SauceNao> {
         private String apiKey;
         private int numres = 5;
         private int hide = 0;

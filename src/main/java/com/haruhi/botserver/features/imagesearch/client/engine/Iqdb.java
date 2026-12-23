@@ -19,7 +19,7 @@ import java.util.Optional;
 
 
 @Component
-public class Iqdb extends AbstractSearchEngine {
+public class Iqdb extends AbstractSearchEngine<Iqdb> {
         private final boolean is3d;
 
         public Iqdb() {

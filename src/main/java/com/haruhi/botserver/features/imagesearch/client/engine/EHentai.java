@@ -22,7 +22,7 @@ import java.util.Optional;
 
 
 @Component
-public class EHentai extends AbstractSearchEngine {
+public class EHentai extends AbstractSearchEngine<EHentai> {
         private final boolean isEx;
         private boolean covers;
         private boolean similar = true;

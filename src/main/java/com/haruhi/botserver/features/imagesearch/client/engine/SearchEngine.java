@@ -8,4 +8,6 @@ public interface SearchEngine {
         EngineType type();
 
         SearchResponse search(SearchInput input);
+
+        SearchEngine timeoutMillis(int timeoutMillis);
     }

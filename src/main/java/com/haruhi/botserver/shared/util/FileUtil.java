@@ -50,6 +50,7 @@ public class FileUtil {
     public static final String DIR_AI_ROLES = "roles";
     public static final String DIR_AI_EMOJIS = "emojis";
     public static final String DIR_AI_ROLE_BACKUP = ".backups";
+    public static final String DIR_XPARSE = "xparse";
     
     public static final String FILE_NAME_HUAQ_TEMPLATE = "huaQTemplate.gif";
     public static final String FILE_NAME_JUMP_TEMPLATE = "jumpTemplate.gif";
@@ -499,6 +500,15 @@ public class FileUtil {
      */
     public static String getAppTempDir(){
         return getAppDir() + File.separator + DIR_APP_TEMP;
+    }
+
+    /**
+     * x推文解析临时目录
+     * /apps/haruhibotServer/temp/xparse
+     * @return
+     */
+    public static String getXparseTempDir(){
+        return getAppTempDir() + File.separator + DIR_XPARSE;
     }
 
     public static String getFaceDir(){

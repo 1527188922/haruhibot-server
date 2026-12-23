@@ -18,7 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Component
-public class Tineye extends AbstractSearchEngine {
+public class Tineye extends AbstractSearchEngine<Tineye> {
         public Tineye() {
             super("https://tineye.com");
         }

@@ -16,7 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Component
-public class TraceMoe extends AbstractSearchEngine {
+public class TraceMoe extends AbstractSearchEngine<TraceMoe> {
         private boolean mute;
         private String size;
 

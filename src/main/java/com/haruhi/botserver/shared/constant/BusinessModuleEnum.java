@@ -29,6 +29,7 @@ public enum BusinessModuleEnum {
     NOTIFY("消息推送"),
     WORD_CLOUD("词云"),
     CHAT_SUMMARY("聊天总结"),
+    X_PARSE("x推文解析"),
     ;
 
     private final String name;
