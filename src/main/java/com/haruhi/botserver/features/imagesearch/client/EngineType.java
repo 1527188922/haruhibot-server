@@ -17,5 +17,6 @@ public enum EngineType {
         COPYSEEKER,
         LENSO,
         EHENTAI,
-        EXHENTAI
+        EXHENTAI,
+        AVSCAN
 }

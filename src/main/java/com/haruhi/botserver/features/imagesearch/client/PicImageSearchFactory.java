@@ -2,6 +2,7 @@ package com.haruhi.botserver.features.imagesearch.client;
 
 import com.haruhi.botserver.features.imagesearch.client.engine.AnimeTrace;
 import com.haruhi.botserver.features.imagesearch.client.engine.Ascii2D;
+import com.haruhi.botserver.features.imagesearch.client.engine.Avscan;
 import com.haruhi.botserver.features.imagesearch.client.engine.Baidu;
 import com.haruhi.botserver.features.imagesearch.client.engine.Bing;
 import com.haruhi.botserver.features.imagesearch.client.engine.Copyseeker;
@@ -17,6 +18,8 @@ import com.haruhi.botserver.features.imagesearch.client.engine.TraceMoe;
 import com.haruhi.botserver.features.imagesearch.client.engine.Yandex;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -113,5 +116,15 @@ public class PicImageSearchFactory {
 
     public EHentai exHentai() {
         return (EHentai) getEngine(EngineType.EXHENTAI);
+    }
+
+    public Avscan avscan() {
+        return (Avscan) getEngine(EngineType.AVSCAN);
+    }
+
+
+    public static void main(String[] args) {
+        Avscan avscan = new PicImageSearchFactory(Arrays.asList(new Avscan())).avscan();
+        SearchResponse search = avscan.search(SearchInput.byFile(new File("D:\\temp\\pic\\微信图片_2026-07-18_095028_120.jpg")));
     }
 }
