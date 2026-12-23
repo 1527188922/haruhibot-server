@@ -67,6 +67,8 @@ public class ChatSummaryService {
     private static final double SUMMARY_TEMPERATURE = 1.1;
     private static final String TEMPLATE_FILE = "chat-summary.html";
     private static final int IMAGE_WIDTH = 720;
+    private static final int MIN_TEXT_MESSAGES = 10;
+    private static final int MIN_SPEAKERS = 3;
 
     private final ChatRecordService chatRecordService;
     private final GroupInfoSqliteService groupInfoSqliteService;
@@ -105,8 +107,8 @@ public class ChatSummaryService {
 
             String groupName = resolveGroupName(selfId, groupId);
             PreparedData prepared = prepareData(records, selfId, groupName);
-            if (prepared.transcriptLines().isEmpty()) {
-                bot.sendGroupMessage(groupId, MessageHolder.instanceText("昨天本群没有可总结的聊天内容。"));
+            if (prepared.transcriptLines().size() < MIN_TEXT_MESSAGES || prepared.speakers().size() < MIN_SPEAKERS) {
+                bot.sendGroupMessage(groupId, MessageHolder.instanceText("发言太少啦无法生成总结"));
                 return;
             }
 
