@@ -124,7 +124,13 @@ public class PicImageSearchFactory {
 
 
     public static void main(String[] args) {
-        Avscan avscan = new PicImageSearchFactory(Arrays.asList(new Avscan())).avscan();
-        SearchResponse search = avscan.search(SearchInput.byFile(new File("D:\\temp\\pic\\微信图片_2026-07-18_095028_120.jpg")));
+        PicImageSearchFactory picImageSearchFactory = new PicImageSearchFactory(Arrays.asList(new Avscan(), new Yandex()));
+//        Avscan avscan = picImageSearchFactory.avscan();
+//        SearchResponse search = avscan.search(SearchInput.byFile(new File("D:\\temp\\pic\\微信图片_2026-07-18_095028_120.jpg")));
+
+        SearchResponse search = picImageSearchFactory.yandex().search(SearchInput.byUrl("https://multimedia.nt.qq.com.cn/download?appid=1407&fileid=EhRFxlGI9m2oa2uBdJ9WtfhueiGsyxi6lAgg_wooncjuzuPpmAMyBHByb2RQgL2jAVoQz0fxNu5LtnBIA7gREAJGgXoCgamCAQJneg&rkey=CAESMDoURIl7tcIkY23ydgd9hnCwE5KUuL1ZXfqqH52HX8M8nukn2kNSjumPcMus8Rxabw"));
+
+
+
     }
 }

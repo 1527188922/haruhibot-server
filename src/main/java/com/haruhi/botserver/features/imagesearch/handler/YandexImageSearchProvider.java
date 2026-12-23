@@ -8,6 +8,7 @@ import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,7 @@ import java.util.List;
  * <p>
  * 实测：国内网络直连会返回 “The service is under construction.” 拦截页，无法获取结果，需要科学上网
  */
+@Slf4j
 @Component
 public class YandexImageSearchProvider implements ImageSearchProvider {
 
@@ -41,8 +43,8 @@ public class YandexImageSearchProvider implements ImageSearchProvider {
         SearchResponse searchResponse = picImageSearchFactory.yandex().search(SearchInput.byUrl(imageUrl));
         List<SearchItem> results = searchResponse.getRaw();
         if (CollectionUtils.isEmpty(results)) {
-            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-                    MessageHolder.instanceText("Yandex：未搜索到结果"));
+//            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+//                    MessageHolder.instanceText("Yandex：未搜索到结果"));
             return;
         }
         List<ForwardMsgItem> forwardMsgs = new ArrayList<>();
