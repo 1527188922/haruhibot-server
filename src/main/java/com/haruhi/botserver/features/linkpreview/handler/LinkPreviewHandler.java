@@ -1,6 +1,6 @@
 package com.haruhi.botserver.features.linkpreview.handler;
 
-import com.haruhi.botserver.bot.handler.IPrivateMessageHandler;
+import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 
 import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
@@ -12,8 +12,10 @@ import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
 import com.haruhi.botserver.features.torrent.client.model.whatslink.AnalysisMagnetLinkResp;
+import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
+import com.haruhi.botserver.integration.onebot.model.Sender;
 import com.haruhi.botserver.shared.util.LinkUtil;
 import com.haruhi.botserver.shared.util.StringUtil;
 import com.haruhi.botserver.bot.session.Bot;
@@ -23,13 +25,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Component
 @Slf4j
-public class LinkPreviewHandler implements IPrivateMessageHandler {
+public class LinkPreviewHandler implements IAllMessageHandler {
 
 
     @Override
@@ -48,11 +51,11 @@ public class LinkPreviewHandler implements IPrivateMessageHandler {
      */
     @Override
     public boolean support(Message message) {
-        return message.isTextMsgOnly() && LinkUtil.isValidMagnetLink(message.getText(-1));
+        return LinkUtil.isValidMagnetLink(message.getText(-1));
     }
 
     @Override
-    public boolean onPrivate(Bot bot, Message message) {
+    public boolean onMessage(Bot bot, Message message) {
         String link = StringUtil.stripInvisible(message.getText(-1));
         handle(bot, message, link);
         return true;
@@ -61,14 +64,36 @@ public class LinkPreviewHandler implements IPrivateMessageHandler {
     private void handle(Bot bot, Message message, String link) {
         AnalysisMagnetLinkResp resp = request(link);
         if(resp == null || resp.getCount() == null || resp.getCount() == 0){
-            bot.sendPrivateMessage(message.getUserId(),MessageHolder.instanceText("磁力未解析出结果\n"+link));
+            send(bot, message, "磁力未解析出结果\n"+link);
             return;
         }
         if(StringUtils.isNotBlank(resp.getError())){
-            bot.sendPrivateMessage(message.getUserId(),MessageHolder.instanceText("磁力解析异常\n"+resp.getError()));
+            send(bot, message, "磁力解析异常\n"+resp.getError());
             return;
         }
-        bot.sendPrivateMessage(message.getUserId(),MessageHolder.instanceText(formatterResp(resp)));
+        send(bot, message, formatterResp(resp));
+    }
+
+    private void send(Bot bot, Message message, String text) {
+        if (message.isGroupMsg()) {
+            ForwardMsgItem item = ForwardMsgItem.instance(message.getUserId(), resolveNickname(bot, message),
+                    MessageHolder.instanceText(text));
+            bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                    Collections.singletonList(item));
+            return;
+        }
+        bot.sendPrivateMessage(message.getUserId(), MessageHolder.instanceText(text));
+    }
+
+    private String resolveNickname(Bot bot, Message message) {
+        Sender sender = message.getSender();
+        if (sender != null) {
+            String name = StringUtils.defaultIfBlank(sender.getCard(), sender.getNickname());
+            if (StringUtils.isNotBlank(name)) {
+                return name;
+            }
+        }
+        return bot.getBotName();
     }
 
     private String formatterResp(AnalysisMagnetLinkResp resp){
