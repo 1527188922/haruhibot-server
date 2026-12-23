@@ -1,6 +1,5 @@
 package com.haruhi.botserver.features.imagesearch.client.engine;
 
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.http.HttpRequest;
 import cn.hutool.http.HttpResponse;
 import cn.hutool.http.HttpUtil;
@@ -101,12 +100,8 @@ public abstract class AbstractSearchEngine<T extends AbstractSearchEngine<T>> im
         }
     }
     protected File downloadFile(String url, File file) {
-        try (HttpResponse response = baseRequest(HttpRequest.get(url)).execute()) {
-            if (!response.isOk()) {
-                throw new PicImageSearchException("download failed: " + response.getStatus());
-            }
-            FileUtil.writeBytes(response.bodyBytes(), file);
-        }
+        // 下载外部图片不携带引擎自身的 Origin/Referer 等请求头，避免被图床拒绝，仅应用超时设置
+        HttpUtil.downloadFile(url, file, timeoutMillis);
         return file;
     }
 
