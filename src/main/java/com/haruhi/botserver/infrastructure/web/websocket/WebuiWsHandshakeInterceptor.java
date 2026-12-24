@@ -45,7 +45,7 @@ public class WebuiWsHandshakeInterceptor implements HandshakeInterceptor {
         if (StringUtils.isBlank(username)) {
             // 不打印token本身，避免日志泄露
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
-            log.warn("webui websocket 握手被拒绝，登录态无效 host:{}", request.getRemoteAddress());
+//            log.warn("webui websocket 握手被拒绝，登录态无效 host:{}", request.getRemoteAddress());
             return false;
         }
         attributes.put(ATTR_USERNAME, username);
