@@ -2,6 +2,7 @@ package com.haruhi.botserver.features.weibo.service;
 
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import com.haruhi.botserver.features.weibo.handler.WeiboParseHandler;
 import com.haruhi.botserver.features.weibo.model.WeiboMedia;
 import com.haruhi.botserver.features.weibo.model.WeiboMediaType;
 import com.haruhi.botserver.features.weibo.model.WeiboParseException;
@@ -804,6 +805,32 @@ public class WeiboApiService {
 
         List<WeiboMedia> videos() {
             return new ArrayList<>(videos.values());
+        }
+    }
+
+    /**
+     * 本地联调：解析一条微博动态
+     */
+    public static void main(String[] args) {
+        String url = "https://weibo.com/7538150452/5379395269428656";
+        Matcher matcher = WeiboParseHandler.WEIBO_LINK_PATTERN.matcher(url);
+        if (!matcher.find()) {
+            System.out.println("链接格式不匹配：" + url);
+            return;
+        }
+        String id = matcher.group(1);
+        System.out.println("解析链接：" + url);
+        System.out.println("提取id：" + id);
+        try {
+            WeiboParseResult result = new WeiboApiService().fetch(id, url);
+            System.out.println("博主/正文：");
+            System.out.println(StringUtils.defaultIfBlank(result.text(), "<空>"));
+            System.out.println("媒体数量：" + result.medias().size());
+            for (WeiboMedia media : result.medias()) {
+                System.out.println("  " + media.type() + " " + media.url() + " filename=" + media.filename());
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 

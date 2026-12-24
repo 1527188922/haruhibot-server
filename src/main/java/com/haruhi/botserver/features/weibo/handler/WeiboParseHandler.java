@@ -49,7 +49,7 @@ public class WeiboParseHandler implements IAllMessageHandler {
      * 匹配微博链接，捕获数字id或mblogid：
      * weibo.com/{uid}/{id}、weibo.com/status/{id}、m.weibo.cn/detail/{id} 等
      */
-    private static final Pattern WEIBO_LINK_PATTERN = Pattern.compile(
+    public static final Pattern WEIBO_LINK_PATTERN = Pattern.compile(
             "(?i)(?<![\\w./-])https?://(?:(?:www|m)\\.)?weibo\\.(?:com|cn)/(?:(?:status|detail)/|\\d+/)([A-Za-z0-9]{5,})(?![\\w])(?:[?#][A-Za-z0-9\\-._~%&=+/#?]*)?");
 
     private final WeiboApiService apiService;
