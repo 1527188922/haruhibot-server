@@ -701,9 +701,17 @@ public class ChatRecordService{
                 return;
             }
             long l1 = System.currentTimeMillis();
+            // 提示语体现词云范围：@单个用户时为该用户的词云图，否则为整个群的词云图
+            String wordCloudTarget = "整个群";
+            if (longs != null && longs.size() == 1) {
+                ChatRecordGroup first = corpus.getFirst();
+                String name = StringUtils.isNotBlank(first.getCard()) ? first.getCard()
+                        : (StringUtils.isNotBlank(first.getNickname()) ? first.getNickname() : String.valueOf(longs.getFirst()));
+                wordCloudTarget = MessageFormat.format("【{0}】({1})", name, String.valueOf(longs.getFirst()));
+            }
             bot.sendGroupMessage(message.getGroupId(),
-                    MessageHolder.instanceText(MessageFormat.format("聊天记录：{0}条\n分词完成：{1}条\n耗时：{2}毫秒\n开始生成图片...",
-                            String.valueOf(corpus.size()), String.valueOf(strings.size()), String.valueOf(l1 - l))));
+                    MessageHolder.instanceText(MessageFormat.format("开始生成{0}的词云图...\n聊天记录：{1}条\n分成{2}个词，耗时{3}毫秒",
+                            wordCloudTarget, String.valueOf(corpus.size()), String.valueOf(strings.size()), String.valueOf(l1 - l))));
             // 开始生成图片
             String fileName = regexEnum.getUnit().toString() + "-" + message.getGroupId() + ".png";
             outPutPath = FileUtil.mkdirs(FileUtil.getWordCloudDir()) + File.separator + fileName;
