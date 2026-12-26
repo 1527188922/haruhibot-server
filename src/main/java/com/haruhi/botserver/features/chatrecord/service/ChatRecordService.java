@@ -680,12 +680,10 @@ public class ChatRecordService{
 
         List<ChatRecordGroup> corpus = chatRecordGroupMapper.selectWordCloudCorpus(chatTableName, message.getSelfId(), longs,date ,list);
         if (CollectionUtils.isEmpty(corpus)) {
-            bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText("该条件下没有聊天记录"));
+            bot.sendGroupMessage(message.getGroupId(),MessageHolder.instanceText("没有聊天记录"));
             return;
         }
 
-        bot.sendGroupMessage(message.getGroupId(),
-                MessageHolder.instanceText(MessageFormat.format("词云图片将从{0}条聊天记录中生成，开始分词...",String.valueOf(corpus.size()))));
         try{
             // 开始分词
             long l = System.currentTimeMillis();
@@ -700,8 +698,8 @@ public class ChatRecordService{
             }
             long l1 = System.currentTimeMillis();
             bot.sendGroupMessage(message.getGroupId(),
-                    MessageHolder.instanceText(MessageFormat.format("分词完成：{0}条\n耗时：{1}毫秒\n开始生成图片...",
-                            String.valueOf(strings.size()), String.valueOf(l1 - l))));
+                    MessageHolder.instanceText(MessageFormat.format("聊天记录：{0}条\n分词完成：{1}条\n耗时：{2}毫秒\n开始生成图片...",
+                            String.valueOf(corpus.size()), String.valueOf(strings.size()), String.valueOf(l1 - l))));
             // 开始生成图片
             String fileName = regexEnum.getUnit().toString() + "-" + message.getGroupId() + ".png";
             outPutPath = FileUtil.mkdirs(FileUtil.getWordCloudDir()) + File.separator + fileName;
