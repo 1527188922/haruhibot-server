@@ -69,6 +69,15 @@ public class GroupWordCloudHandler implements IGroupMessageHandler {
         if (matching == null) {
             return false;
         }
+        // 最多只支持@一个人（排除@机器人自身与@全体）
+        long atCount = message.getAtQQs().stream()
+                .filter(qq -> !"all".equals(qq) && !String.valueOf(message.getSelfId()).equals(qq))
+                .distinct()
+                .count();
+        if (atCount > 1) {
+            bot.sendGroupMessage(message.getGroupId(), MessageHolder.instanceText("最多只支持@一个人"));
+            return true;
+        }
         // 占位成功就派发到后台，onGroup 立刻返回；同一个群同一个 bot 同一时刻只允许一份词云任务。
         // 抢不到就回一句，不排队——词云是分钟级任务，排队等于让用户干等。
         KeyedGate.submit(LockKeys.wordCloud(message.getSelfId(), message.getGroupId()),

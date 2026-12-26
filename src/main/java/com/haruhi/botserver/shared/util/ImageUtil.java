@@ -118,13 +118,29 @@ public final class ImageUtil {
     }
 
     /**
+     * 下载指定 URL 的头像并裁成指定尺寸的圆形头像（不旋转）
+     *
+     * @param url  头像地址，可来自 {@link #getAvatarUrl(Long, boolean)} 或 {@link #getGroupAvatarUrl(Long, boolean)}
+     * @param size 最终正方形边长
+     */
+    public static BufferedImage roundAvatarByUrl(String url, int size) throws IOException {
+        return circleCrop(fetchImage(url, size * SUPERSAMPLE), size);
+    }
+
+    /**
      * 下载 QQ 头像并缩放到精确的 {@code size × size}（不保持宽高比）。
      * <p>
      * 旧实现直接用 {@code ImageIO.read(new URL(...))}：连接不关闭、无超时，
      * 而且 {@code Thumbnails.size()} 默认保持宽高比，非正方形头像会让后续圆形直径对不上偏移表。
      */
     public static BufferedImage fetchAvatar(long qq, int size) throws IOException {
-        String url = getAvatarUrl(qq, true);
+        return fetchImage(getAvatarUrl(qq, true), size);
+    }
+
+    /**
+     * 按图片 URL 下载并缩放到精确的 {@code size × size}（不保持宽高比）
+     */
+    public static BufferedImage fetchImage(String url, int size) throws IOException {
         BufferedImage raw;
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))

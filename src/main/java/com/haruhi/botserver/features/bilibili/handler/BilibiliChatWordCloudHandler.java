@@ -121,7 +121,7 @@ public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
             outPutPath = FileUtil.mkdirs(FileUtil.getBulletWordCloudDir()) + File.separator + fileName;
             File file = new File(outPutPath);
             FileUtil.deleteFile(file);
-            WordCloudUtil.generateWordCloudImage(map,outPutPath);
+            WordCloudUtil.generateWordCloudImageV1(map,outPutPath);
 
             String url = Configs.getBool(ConfigKey.SAME_MACHINE_QQCLIENT) ?
                     "file://"+file.getAbsolutePath()

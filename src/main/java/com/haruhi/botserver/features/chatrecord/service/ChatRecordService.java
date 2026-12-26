@@ -672,7 +672,11 @@ public class ChatRecordService{
         String date = DateTimeUtil.dateTimeFormat(limitDate(regexEnum), DateTimeUtil.PatternEnum.yyyyMMddHHmmss);
         String outPutPath = null;
 //        List<String> userIds = CqCodeUtil.getCqParams(message.getRawMessage(), CqCodeTypeEnum.at, "qq");
-        List<String> userIds = message.getAtQQs();
+        // 排除@全体("all")和@机器人自身，只保留有效的@用户
+        List<String> userIds = message.getAtQQs().stream()
+                .filter(qq -> !"all".equals(qq) && !String.valueOf(message.getSelfId()).equals(qq))
+                .distinct()
+                .toList();
         // 从数据库查询聊天记录
         String chatTableName = sqliteDatabaseService.getChatTableName(message.getGroupId(), null);
         List<Long> longs = CollectionUtils.isNotEmpty(userIds) ? userIds.stream().map(Long::parseLong).toList() : null;
@@ -708,7 +712,15 @@ public class ChatRecordService{
             File file = new File(outPutPath);
             FileUtil.deleteFile(file);
 
-            WordCloudUtil.generateWordCloudImage(map,outPutPath);
+            // 词云中心头像：@了别人用该用户头像，否则用群头像
+            String avatarUrl = longs != null && longs.size() == 1
+                    ? ImageUtil.getAvatarUrl(longs.getFirst(), true)
+                    : ImageUtil.getGroupAvatarUrl(message.getGroupId(), true);
+            // 词云图生成方案切换：v1 与 v2 二选一，注释当前方案、放开另一方案即可
+            // v1：随机起点 + 并发落位
+//            WordCloudUtil.generateWordCloudImageV1(map, outPutPath);
+            // v2：权重越大越靠近中心 + 正中心头像
+            WordCloudUtil.generateWordCloudImageV2(map, outPutPath, avatarUrl);
             log.info("生成词云图完成,耗时:{}",System.currentTimeMillis() - l1);
             // 生成图片完成,发送图片
             String s = abstractPathConfig.webWordCloudPath() + "/" + fileName + "?t=" + System.currentTimeMillis();

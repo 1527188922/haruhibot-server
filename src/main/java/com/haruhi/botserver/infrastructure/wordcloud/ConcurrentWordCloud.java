@@ -27,15 +27,28 @@ public class ConcurrentWordCloud extends WordCloud {
     private static final int DEFAULT_WORKERS = Runtime.getRuntime().availableProcessors();
 
     private final int workerCount;
+    private final boolean sequential;
     private final Object placementLock = new Object();
 
     public ConcurrentWordCloud(Dimension dimension, CollisionMode collisionMode) {
-        this(dimension, collisionMode, DEFAULT_WORKERS);
+        this(dimension, collisionMode, DEFAULT_WORKERS, false);
     }
 
     public ConcurrentWordCloud(Dimension dimension, CollisionMode collisionMode, int workerCount) {
+        this(dimension, collisionMode, workerCount, false);
+    }
+
+    /**
+     * @param sequential true 时按权重降序逐个落位，保证高权重词优先占据靠近中心的位置
+     */
+    public ConcurrentWordCloud(Dimension dimension, CollisionMode collisionMode, boolean sequential) {
+        this(dimension, collisionMode, DEFAULT_WORKERS, sequential);
+    }
+
+    public ConcurrentWordCloud(Dimension dimension, CollisionMode collisionMode, int workerCount, boolean sequential) {
         super(dimension, collisionMode);
         this.workerCount = Math.max(1, workerCount);
+        this.sequential = sequential;
     }
 
     @Override
@@ -47,6 +60,17 @@ public class ConcurrentWordCloud extends WordCloud {
 
         List<Word> words = this.buildWords(wordFrequencies, this.colorPalette);
         if (words.isEmpty()) {
+            this.drawForegroundToBackground();
+            return;
+        }
+
+        if (sequential) {
+            for (Word word : words) {
+                Point point = this.wordStartStrategy.getStartingPoint(this.dimension, word);
+                if (!this.placeConcurrent(word, point)) {
+                    this.skipped.add(word);
+                }
+            }
             this.drawForegroundToBackground();
             return;
         }
