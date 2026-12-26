@@ -67,6 +67,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.text.MessageFormat;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -666,20 +667,30 @@ public class ChatRecordService{
     }
 
 
-    public void sendWordCloudImage(Bot bot, GroupWordCloudHandler.RegexEnum regexEnum, Message message) {
+    public void sendWordCloudImage(Bot bot, GroupWordCloudHandler.RegexEnum regexEnum, boolean groupMode,
+                                   Long targetUserId, String dateKey, Message message) {
         // 解析查询条件
-        log.info("开始生成群词云图：{}", regexEnum.getRegex());
+        log.info("开始处理群词云图：{}，群模式：{}，目标用户：{}", regexEnum.getRegex(), groupMode, targetUserId);
+        // 仅群年度词云、群本月词云每天最多生成一次，其他类型每次重新生成
+        boolean dailyCache = groupMode
+                && (regexEnum == GroupWordCloudHandler.RegexEnum.YEAR || regexEnum == GroupWordCloudHandler.RegexEnum.MONTH);
+        String targetKey = groupMode ? "group" : "u" + targetUserId;
+        String fileName = regexEnum.getUnit() + "-" + message.getSelfId() + "-" + message.getGroupId() + "-" + targetKey
+                + (dailyCache ? "-" + dateKey : "") + ".png";
+        File wordCloudDir = FileUtil.mkdirs(FileUtil.getWordCloudDir());
+        File outPutFile = new File(wordCloudDir, fileName);
+
+        // 当天已生成过，直接发送已有图片
+        if (dailyCache && outPutFile.exists() && outPutFile.length() > 0) {
+            log.info("群词云图已存在，直接发送：{}", outPutFile.getAbsolutePath());
+            sendWordCloudImageFile(bot, message.getGroupId(), outPutFile);
+            return;
+        }
+
         String date = DateTimeUtil.dateTimeFormat(limitDate(regexEnum), DateTimeUtil.PatternEnum.yyyyMMddHHmmss);
-        String outPutPath = null;
-//        List<String> userIds = CqCodeUtil.getCqParams(message.getRawMessage(), CqCodeTypeEnum.at, "qq");
-        // 排除@全体("all")和@机器人自身，只保留有效的@用户
-        List<String> userIds = message.getAtQQs().stream()
-                .filter(qq -> !"all".equals(qq) && !String.valueOf(message.getSelfId()).equals(qq))
-                .distinct()
-                .toList();
-        // 从数据库查询聊天记录
+        // 从数据库查询聊天记录：群模式查全群，个人模式只查目标用户
         String chatTableName = sqliteDatabaseService.getChatTableName(message.getGroupId(), null);
-        List<Long> longs = CollectionUtils.isNotEmpty(userIds) ? userIds.stream().map(Long::parseLong).toList() : null;
+        List<Long> longs = groupMode ? null : Collections.singletonList(targetUserId);
         List<String> list = Arrays.stream(GroupWordCloudHandler.RegexEnum.values()).map(GroupWordCloudHandler.RegexEnum::getRegex).toList();
 
         List<ChatRecordGroup> corpus = chatRecordGroupMapper.selectWordCloudCorpus(chatTableName, message.getSelfId(), longs,date ,list);
@@ -701,44 +712,76 @@ public class ChatRecordService{
                 return;
             }
             long l1 = System.currentTimeMillis();
-            // 提示语体现词云范围：@单个用户时为该用户的词云图，否则为整个群的词云图
+            // 提示语体现词云范围：群模式为整个群，个人模式为发送者或@指定用户
             String wordCloudTarget = "整个群";
-            if (longs != null && longs.size() == 1) {
-                ChatRecordGroup first = corpus.getFirst();
-                String name = StringUtils.isNotBlank(first.getCard()) ? first.getCard()
-                        : (StringUtils.isNotBlank(first.getNickname()) ? first.getNickname() : String.valueOf(longs.getFirst()));
-                wordCloudTarget = MessageFormat.format("【{0}】({1})", name, String.valueOf(longs.getFirst()));
+            if (!groupMode) {
+                String name = resolveWordCloudTargetName(message, targetUserId, corpus);
+                wordCloudTarget = MessageFormat.format("【{0}】({1})", name, String.valueOf(targetUserId));
             }
             bot.sendGroupMessage(message.getGroupId(),
                     MessageHolder.instanceText(MessageFormat.format("开始生成{0}的词云图...\n聊天记录：{1}条\n分成{2}个词，耗时{3}毫秒",
                             wordCloudTarget, String.valueOf(corpus.size()), String.valueOf(strings.size()), String.valueOf(l1 - l))));
             // 开始生成图片
-            String fileName = regexEnum.getUnit().toString() + "-" + message.getGroupId() + ".png";
-            outPutPath = FileUtil.mkdirs(FileUtil.getWordCloudDir()) + File.separator + fileName;
-
-            // 先删掉旧图片
-            File file = new File(outPutPath);
-            FileUtil.deleteFile(file);
-
-            // 词云中心头像：@了别人用该用户头像，否则用群头像
-            String avatarUrl = longs != null && longs.size() == 1
-                    ? ImageUtil.getAvatarUrl(longs.getFirst(), true)
-                    : ImageUtil.getGroupAvatarUrl(message.getGroupId(), true);
-            // 词云图生成方案切换：v1 与 v2 二选一，注释当前方案、放开另一方案即可
-            // v1：随机起点 + 并发落位
-//            WordCloudUtil.generateWordCloudImageV1(map, outPutPath);
-            // v2：权重越大越靠近中心 + 正中心头像
-            WordCloudUtil.generateWordCloudImageV2(map, outPutPath, avatarUrl);
+            // 词云中心头像：群模式用群头像，个人模式用目标用户头像
+            String avatarUrl = groupMode
+                    ? ImageUtil.getGroupAvatarUrl(message.getGroupId(), true)
+                    : ImageUtil.getAvatarUrl(targetUserId, true);
+            File tempFile = new File(wordCloudDir, fileName + "." + UUID.randomUUID() + ".tmp.png");
+            try {
+                // 词云图生成方案切换：v1 与 v2 二选一，注释当前方案、放开另一方案即可
+                // v1：随机起点 + 并发落位
+//                WordCloudUtil.generateWordCloudImageV1(map, tempFile.getAbsolutePath());
+                // v2：权重越大越靠近中心 + 正中心头像
+                WordCloudUtil.generateWordCloudImageV2(map, tempFile.getAbsolutePath(), avatarUrl);
+                moveWordCloudFile(tempFile, outPutFile);
+            } finally {
+                FileUtil.deleteFile(tempFile);
+            }
+            if (!outPutFile.exists() || outPutFile.length() == 0) {
+                throw new IllegalStateException("词云图片未生成：" + outPutFile.getAbsolutePath());
+            }
             log.info("生成词云图完成,耗时:{}",System.currentTimeMillis() - l1);
             // 生成图片完成,发送图片
-            String s = abstractPathConfig.webWordCloudPath() + "/" + fileName + "?t=" + System.currentTimeMillis();
-            log.info("群词云图片地址：{}",s);
-            bot.sendGroupMessage(message.getGroupId(), Collections.singletonList(MessageHolder.instanceImage(s)));
+            sendWordCloudImageFile(bot, message.getGroupId(), outPutFile);
         }catch (Exception e){
             bot.sendGroupMessage(message.getGroupId(),
                     MessageHolder.instanceText(MessageFormat.format("生成词云图片异常：{0}",e.getMessage())));
             DbLog.error(BusinessModuleEnum.WORD_CLOUD,"生成词云图片异常",e);
         }
+    }
+
+    private String resolveWordCloudTargetName(Message message, Long targetUserId, List<ChatRecordGroup> corpus) {
+        if (Objects.equals(targetUserId, message.getUserId()) && message.getSender() != null) {
+            Sender sender = message.getSender();
+            if (StringUtils.isNotBlank(sender.getCard())) {
+                return sender.getCard();
+            }
+            if (StringUtils.isNotBlank(sender.getNickname())) {
+                return sender.getNickname();
+            }
+        }
+        ChatRecordGroup first = corpus.getFirst();
+        if (StringUtils.isNotBlank(first.getCard())) {
+            return first.getCard();
+        }
+        if (StringUtils.isNotBlank(first.getNickname())) {
+            return first.getNickname();
+        }
+        return String.valueOf(targetUserId);
+    }
+
+    private void moveWordCloudFile(File source, File target) throws IOException {
+        try {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (Exception e) {
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private void sendWordCloudImageFile(Bot bot, Long groupId, File imageFile) {
+        String url = abstractPathConfig.webWordCloudPath() + "/" + imageFile.getName() + "?t=" + imageFile.lastModified();
+        log.info("群词云图片地址：{}", url);
+        bot.sendGroupMessage(groupId, Collections.singletonList(MessageHolder.instanceImage(url)));
     }
 
     private Date limitDate(GroupWordCloudHandler.RegexEnum regexEnum){

@@ -51,10 +51,11 @@ public final class LockKeys {
     }
 
     /**
-     * 群词云：同一群在同一个 bot 上同时只允许一个生成任务
+     * 群词云：同一群在同一个 bot 上同时只允许一个生成任务。
+     * 带日期是为了让前一天卡住的任务不阻塞今天的新任务。
      */
-    public static String wordCloud(Long selfId, Long groupId) {
-        return of("wordcloud", selfId, groupId);
+    public static String wordCloud(Long selfId, Long groupId, String dateKey) {
+        return of("wordcloud", selfId, groupId, dateKey);
     }
 
     /**
