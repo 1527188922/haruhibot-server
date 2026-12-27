@@ -264,6 +264,14 @@ export default {
               if (a.category !== 'TABLE' && b.category === 'TABLE') {
                 return 1;
               }
+              const aKeyword = a.keyword.toLowerCase();
+              const bKeyword = b.keyword.toLowerCase();
+              // 完全匹配 > 前缀匹配 > 包含匹配
+              const aRank = aKeyword === lowerWord ? 0 : (aKeyword.startsWith(lowerWord) ? 1 : 2);
+              const bRank = bKeyword === lowerWord ? 0 : (bKeyword.startsWith(lowerWord) ? 1 : 2);
+              if (aRank !== bRank) {
+                return aRank - bRank;
+              }
               return a.keyword.localeCompare(b.keyword);
             });
 
