@@ -36,10 +36,11 @@ import java.util.List;
 public class BtSearchHandler implements IAllMessageHandler {
 
     private static final CommandSpec CMD = CommandSpec.aliases("bt")
-            .argCountAny(1, 2)
+            .argCountAny(1, 2, 3)
             .arg(0, ArgSpec.any().label("关键词"))
             .arg(1, ArgSpec.oneOf(TorrentSort.labels()).label("排序方式"))
-            .usage("bt关键词 [时间|大小|相关度|热门]");
+            .arg(2, ArgSpec.numeric(1, 9).label("页码").custom(v -> Integer.parseInt(v) >= 1, "必须大于0"))
+            .usage("bt关键词 [时间|大小|相关度|热门] [页码]");
 
     private final TorrentSearchProviderFactory providerFactory;
 
@@ -80,21 +81,32 @@ public class BtSearchHandler implements IAllMessageHandler {
         }
         String keyword = matchResult.getArg(0);
         TorrentSort sort = TorrentSort.fromLabel(matchResult.getArg(1));
-        ThreadPoolUtil.getHandleCommandPool().execute(() -> handle(bot, message, keyword, sort));
+        int page = matchResult.getArg(Integer.class, 2, 1);
+        ThreadPoolUtil.getHandleCommandPool().execute(() -> handle(bot, message, keyword, sort, page));
         return true;
     }
 
-    private void handle(Bot bot, Message message, String keyword, TorrentSort sort) {
+    private void handle(Bot bot, Message message, String keyword, TorrentSort sort, int page) {
         List<ForwardMsgItem> forwardMsgItems = new ArrayList<>();
         List<String> errorMessages = new ArrayList<>();
+        Integer totalPages = null;
+        TorrentSort headerSort = sort;
         int resultCount = 0;
         for (TorrentSearchProvider provider : providerFactory.getProviders()) {
             TorrentSort effectiveSort = sort != null ? sort : provider.defaultSort();
-            TorrentSearchResult searchResult = provider.search(keyword, effectiveSort);
+            TorrentSearchResult searchResult = provider.search(keyword, effectiveSort, page);
             if (searchResult.getException() != null) {
                 log.error("bt搜索异常 provider:{} keyword:{}", provider.name(), keyword, searchResult.getException());
                 errorMessages.add(provider.name() + "：" + searchResult.getException().getMessage());
                 continue;
+            }
+            if (headerSort == null) {
+                headerSort = effectiveSort;
+            }
+            if (searchResult.getTotalPages() != null) {
+                totalPages = totalPages == null
+                        ? searchResult.getTotalPages()
+                        : Math.max(totalPages, searchResult.getTotalPages());
             }
             List<TorrentItem> items = searchResult.getItems();
             if (items == null || items.isEmpty()) {
@@ -112,15 +124,24 @@ public class BtSearchHandler implements IAllMessageHandler {
                         MessageHolder.instanceText(StrFormatter.format("搜索【{}】异常\n{}",
                                 keyword, String.join("\n", errorMessages))));
             } else {
+                StringBuilder noResult = new StringBuilder(StrFormatter.format("无搜索结果【{}】", keyword));
+                if (totalPages != null) {
+                    noResult.append("\n页码：").append(page).append("/").append(totalPages);
+                }
                 bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-                        MessageHolder.instanceText(StrFormatter.format("无搜索结果【{}】", keyword)));
+                        MessageHolder.instanceText(noResult.toString()));
             }
             return;
         }
 
         StringBuilder header = new StringBuilder(StrFormatter.format("搜索【{}】完成", keyword));
-        if (sort != null) {
-            header.append("\n排序方式：").append(sort.getLabel());
+        if (headerSort != null) {
+            header.append("\n排序方式：").append(headerSort.getLabel());
+        }
+        if (totalPages != null) {
+            header.append("\n页码：").append(page).append("/").append(totalPages);
+        } else if (page > 1) {
+            header.append("\n页码：").append(page);
         }
         if (!errorMessages.isEmpty()) {
             header.append("\n部分站点搜索异常：").append(String.join("；", errorMessages));

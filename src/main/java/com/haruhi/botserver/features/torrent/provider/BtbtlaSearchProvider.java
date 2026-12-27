@@ -15,7 +15,6 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
-import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.net.URLEncoder;
@@ -28,7 +27,6 @@ import java.util.stream.Stream;
  */
 @Slf4j
 @Component
-@Order(10)
 public class BtbtlaSearchProvider implements TorrentSearchProvider {
 
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0";
@@ -51,7 +49,7 @@ public class BtbtlaSearchProvider implements TorrentSearchProvider {
     }
 
     @Override
-    public TorrentSearchResult search(String keyword, TorrentSort sort) {
+    public TorrentSearchResult search(String keyword, TorrentSort sort, int page) {
         TorrentSearchResult searchResult = new TorrentSearchResult();
         searchResult.setProviderName(name());
         searchResult.setKeyword(keyword);

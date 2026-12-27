@@ -31,7 +31,8 @@ public interface TorrentSearchProvider {
      *
      * @param keyword 搜索关键词
      * @param sort    实际使用的排序方式
+     * @param page    页码，从1开始
      * @return 搜索结果
      */
-    TorrentSearchResult search(String keyword, TorrentSort sort);
+    TorrentSearchResult search(String keyword, TorrentSort sort, int page);
 }

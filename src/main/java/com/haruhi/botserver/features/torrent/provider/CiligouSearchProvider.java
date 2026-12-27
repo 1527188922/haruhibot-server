@@ -16,7 +16,6 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
-import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.net.URLDecoder;
@@ -36,7 +35,6 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-@Order(20)
 public class CiligouSearchProvider implements TorrentSearchProvider {
 
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0";
@@ -47,6 +45,7 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
     private static final Pattern ATOB_PATTERN = Pattern.compile("atob\\(['\"]([^'\"]+)['\"]\\)");
     private static final Pattern LOCATION_PATTERN = Pattern.compile("location\\.href\\s*=\\s*['\"]([^'\"]+)['\"]");
     private static final Pattern INFO_PATTERN = Pattern.compile("文件大小：\\s*(.*?)\\s*创建时间：\\s*(.*?)\\s*文件格式：\\s*(.*)$");
+    private static final Pattern PAGE_PARAM_PATTERN = Pattern.compile("[?&]p=(\\d+)");
 
     private final Object cookieLock = new Object();
     private volatile String cachedBaseUrl;
@@ -76,17 +75,17 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
     }
 
     @Override
-    public TorrentSearchResult search(String keyword, TorrentSort sort) {
+    public TorrentSearchResult search(String keyword, TorrentSort sort, int page) {
         TorrentSearchResult searchResult = new TorrentSearchResult();
         searchResult.setProviderName(name());
         searchResult.setKeyword(keyword);
         searchResult.setSort(sort);
         try {
             String baseUrl = resolveBaseUrl();
-            String body = requestSearch(baseUrl, keyword, sort);
+            String body = requestSearch(baseUrl, keyword, sort, page);
             if (isVerificationPage(body)) {
                 invalidateCookie();
-                body = requestSearch(baseUrl, keyword, sort);
+                body = requestSearch(baseUrl, keyword, sort, page);
             }
             if (isVerificationPage(body)) {
                 throw new IllegalStateException("站点人机验证未通过");
@@ -154,7 +153,7 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
         return null;
     }
 
-    private String requestSearch(String baseUrl, String keyword, TorrentSort sort) {
+    private String requestSearch(String baseUrl, String keyword, TorrentSort sort, int page) {
         StringBuilder url = new StringBuilder(baseUrl)
                 .append("/search?word=")
                 .append(encodeKeyword(keyword));
@@ -162,6 +161,7 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
         if (StringUtils.isNotBlank(sortParam)) {
             url.append("&sort=").append(sortParam);
         }
+        url.append("&p=").append(page);
         String cookie = ensureCookie(baseUrl, false);
         try (HttpResponse response = HttpUtil.createGet(url.toString())
                 .header("accept", ACCEPT)
@@ -278,6 +278,7 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
             return;
         }
         Document document = Jsoup.parse(response);
+        parseTotalPages(document, searchResult);
         Elements items = document.select("#Search_list_wrapper > li");
         if (CollectionUtils.isEmpty(items)) {
             return;
@@ -308,7 +309,7 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
                 }
                 Element hot = li.selectFirst(".Search_result_type");
                 if (hot != null && StringUtils.isNotBlank(hot.text())) {
-                    if (description.length() > 0) {
+                    if (!description.isEmpty()) {
                         description.append("\n");
                     }
                     description.append("热度：").append(hot.text().trim());
@@ -319,6 +320,42 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
                 log.error("解析磁力狗搜索结果异常", e);
             }
         }
+    }
+
+    /**
+     * 从分页栏尾页链接的 p 参数解析总页数；分页栏存在但没有分页链接时只有 1 页
+     */
+    private void parseTotalPages(Document document, TorrentSearchResult searchResult) {
+        Element pagination = document.selectFirst(".pagination");
+        if (pagination == null) {
+            return;
+        }
+        int totalPages = 1;
+        for (Element link : pagination.select("a[href]")) {
+            Matcher matcher = PAGE_PARAM_PATTERN.matcher(link.attr("href"));
+            if (matcher.find()) {
+                try {
+                    totalPages = Math.max(totalPages, Integer.parseInt(matcher.group(1)));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        searchResult.setTotalPages(totalPages);
+    }
+
+    public static void main(String[] args) {
+        CiligouSearchProvider provider = new CiligouSearchProvider();
+        String keyword = "刀剑神域";
+        TorrentSort sort = TorrentSort.TIME;
+        int page = 2;
+        TorrentSearchResult result = provider.search(keyword, sort, page);
+        System.out.println("keyword=" + keyword + ", sort=" + sort + ", page=" + page);
+        System.out.println("totalPages=" + result.getTotalPages());
+        if (result.getException() != null) {
+            System.out.println("exception=" + result.getException().getMessage());
+        }
+        System.out.println("items=" + result.getItems().size());
+        result.getItems().forEach(item -> System.out.println(item));
     }
 
     private String stripTrailingSlash(String url) {
