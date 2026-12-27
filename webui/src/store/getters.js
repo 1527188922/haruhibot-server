@@ -24,7 +24,7 @@ const getters = {
   menu: state => state.user.menu,
   menuAll: state => state.user.menuAll,
   logsList: state => state.logs.logsList,
-  logsLen: state => state.logs.logsList.length || 0,
+  logsLen: state => state.logs.logsTotal || 0,
   logsFlag: (state, getters) => getters.logsLen === 0
 }
 export default getters

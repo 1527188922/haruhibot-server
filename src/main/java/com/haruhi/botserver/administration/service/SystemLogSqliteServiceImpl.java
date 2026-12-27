@@ -6,12 +6,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.haruhi.botserver.administration.persistence.entity.SystemLogSqlite;
 import com.haruhi.botserver.administration.persistence.mapper.SystemLogSqliteMapper;
+import com.haruhi.botserver.administration.model.RecentErrorLogResp;
 import com.haruhi.botserver.administration.model.SystemLogQueryReq;
+import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.util.ImageUtil;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
@@ -53,6 +56,32 @@ public class SystemLogSqliteServiceImpl extends ServiceImpl<SystemLogSqliteMappe
             }
         });
         return page;
+    }
+
+    @Override
+    public RecentErrorLogResp recentErrorLogs() {
+        String startTime = DateTimeUtil.dateTimeFormat(
+                DateTimeUtil.addHour(new Date(), -24), DateTimeUtil.PatternEnum.yyyyMMddHHmmssSSS);
+
+        long total = this.count(new LambdaQueryWrapper<SystemLogSqlite>()
+                .eq(SystemLogSqlite::getLevel, "ERROR")
+                .ge(SystemLogSqlite::getCreateTime, startTime));
+
+        List<SystemLogSqlite> records = this.page(new Page<>(1, 10, false),
+                new LambdaQueryWrapper<SystemLogSqlite>()
+                        .select(SystemLogSqlite::getId, SystemLogSqlite::getLevel, SystemLogSqlite::getBusinessModule,
+                                SystemLogSqlite::getClassName, SystemLogSqlite::getMethodName, SystemLogSqlite::getThreadName,
+                                SystemLogSqlite::getMessage, SystemLogSqlite::getThrowable, SystemLogSqlite::getRequestMethod,
+                                SystemLogSqlite::getRequestUri, SystemLogSqlite::getCreateTime)
+                        .eq(SystemLogSqlite::getLevel, "ERROR")
+                        .ge(SystemLogSqlite::getCreateTime, startTime)
+                        .orderByDesc(SystemLogSqlite::getCreateTime)
+                        .orderByDesc(SystemLogSqlite::getId)).getRecords();
+
+        RecentErrorLogResp resp = new RecentErrorLogResp();
+        resp.setTotal(total);
+        resp.setRecords(records);
+        return resp;
     }
 
     private void applyTimeRange(LambdaQueryWrapper<SystemLogSqlite> queryWrapper, List<String> datetimerange) {

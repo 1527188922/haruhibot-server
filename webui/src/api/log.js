@@ -27,6 +27,11 @@ export const searchSystemLog = (data) => request({
     data
 });
 
+export const recentErrorLogs = () => request({
+    url: `${baseUrl}/sys/log/error/recent`,
+    method: 'get'
+});
+
 export const enumList = (enumName) => request({
     url: `${baseUrl}/sys/enum/list?enumName=${enumName}`,
     method: 'get'

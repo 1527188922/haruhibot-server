@@ -87,6 +87,28 @@
     right: 10px;
     display: flex;
     align-items: center;
+    // 右侧工具项统一 flex 居中，避免 el-badge 等包裹层按基线对齐造成图标高低不一
+    @media screen and (min-width: 992px) {
+        .top-bar__item {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            i {
+                line-height: 1;
+            }
+        }
+    }
+    // 窄屏下仅显式允许的项展示（如日志入口），并保持 flex 居中
+    @media screen and (max-width: 991.98px) {
+        .top-bar__item--show {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            i {
+                line-height: 1;
+            }
+        }
+    }
 }
 
 .top-bar__item {

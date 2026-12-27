@@ -80,3 +80,11 @@
     flex: none;
   }
 }
+
+/* ===================== el-button 字重修正 ===================== */
+
+// Element 主题给 .el-button 默认设置了 font-weight: 500（Medium），比正文 400 粗一档，
+// 在带 Medium 字形的字体下会明显看起来加粗，统一改回 400 与正文一致
+.el-button {
+  font-weight: 400;
+}

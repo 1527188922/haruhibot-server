@@ -30,7 +30,7 @@
                   effect="dark"
                   :content="logsFlag?$t('navbar.bug'):logsLen+$t('navbar.bugs')"
                   placement="bottom">
-        <div class="top-bar__item">
+        <div class="top-bar__item top-bar__item--show">
           <top-logs></top-logs>
         </div>
       </el-tooltip>

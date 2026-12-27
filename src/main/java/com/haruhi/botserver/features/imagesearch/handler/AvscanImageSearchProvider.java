@@ -66,7 +66,7 @@ public class AvscanImageSearchProvider implements ImageSearchProvider {
             return;
         }
         bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-                MessageHolder.instanceText("消息风控发送失败，请尝试私聊搜图"));
+                MessageHolder.instanceText("AV Scan：消息风控发送失败，请加好友私聊搜图"));
     }
 
     private List<MessageHolder> resultToMessageHolders(SearchItem result) {

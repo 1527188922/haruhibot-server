@@ -21,6 +21,7 @@ import com.haruhi.botserver.administration.service.SqliteDatabaseService;
 import com.haruhi.botserver.administration.service.SystemLogSqliteService;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.administration.model.BotInfoResp;
+import com.haruhi.botserver.administration.model.RecentErrorLogResp;
 import com.haruhi.botserver.administration.model.BotOnlineRecordQueryReq;
 import com.haruhi.botserver.administration.model.BotOnlineRecordResp;
 import com.haruhi.botserver.administration.model.BotWebSocketInfo;
@@ -502,6 +503,14 @@ public class SystemController {
     @PostMapping("/log/search")
     public HttpResp<IPage<SystemLogSqlite>> searchSystemLog(@RequestBody SystemLogQueryReq request) {
         return HttpResp.success(systemLogSqliteService.search(request));
+    }
+
+    /**
+     * 近24小时 ERROR 级别日志总数及最近10条
+     */
+    @GetMapping("/log/error/recent")
+    public HttpResp<RecentErrorLogResp> recentErrorLogs() {
+        return HttpResp.success(systemLogSqliteService.recentErrorLogs());
     }
 
     @GetMapping("/enum/list")

@@ -1,39 +1,27 @@
-import { setStore, getStore } from '@/util/store'
-import dayjs from 'dayjs'
-import { sendLogs } from '@/api/user'
+import { recentErrorLogs } from '@/api/log'
 const logs = {
   state: {
-    logsList: getStore({ name: 'logsList' }) || [],
+    logsList: [],
+    logsTotal: 0,
   },
   actions: {
-    //发送错误日志
-    SendLogs ({ state, commit }) {
-      return new Promise((resolve, reject) => {
-        sendLogs(state.logsList).then(() => {
-          commit('CLEAR_LOGS');
-          resolve();
-        }).catch(error => {
-          reject(error)
+    //获取近24小时错误日志（最近10条 + 总数）
+    FetchRecentErrorLogs ({ commit }) {
+      return recentErrorLogs().then(({ data: { code, message, data } }) => {
+        if (code !== 200) {
+          return Promise.reject(new Error(message || '获取错误日志失败'))
+        }
+        commit('SET_LOGS', {
+          logsList: (data && data.records) || [],
+          logsTotal: (data && data.total) || 0
         })
       })
     },
   },
   mutations: {
-    ADD_LOGS: (state, { type, message, stack, info }) => {
-      state.logsList.push(Object.assign({
-        url: window.location.href,
-        time: dayjs().format('YYYY-MM-DD HH:mm:ss')
-      }, {
-        type,
-        message,
-        stack,
-        info: info.toString()
-      }))
-      setStore({ name: 'logsList', content: state.logsList })
-    },
-    CLEAR_LOGS: (state) => {
-      state.logsList = [];
-      setStore({ name: 'logsList', content: state.logsList })
+    SET_LOGS: (state, { logsList, logsTotal }) => {
+      state.logsList = logsList
+      state.logsTotal = logsTotal
     }
   }
 
