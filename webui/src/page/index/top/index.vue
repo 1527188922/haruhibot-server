@@ -56,7 +56,7 @@
 <!--           :src="userInfo.avatar">-->
       <el-dropdown>
         <span class="el-dropdown-link">
-          {{userInfo.username}}
+          {{userInfo ? userInfo.username : ''}}
           <i class="el-icon-arrow-down el-icon--right"></i>
         </span>
         <el-dropdown-menu slot="dropdown">

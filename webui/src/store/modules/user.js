@@ -1,4 +1,4 @@
-import { setToken, removeToken } from '@/util/auth'
+import { setToken, removeToken, getUsername } from '@/util/auth'
 import { setStore, getStore } from '@/util/store'
 import { encryption, deepClone } from '@/util/util'
 import { loginByUsername, getUserInfo, getMenu, getTopMenu, logout, refreshToken } from '@/api/user'
@@ -65,7 +65,22 @@ const user = {
     },
     GetUserInfoInSession ({ commit }) {
       return new Promise((resolve, reject) => {
-        let userInfo = JSON.parse(sessionStorage.getItem(website.userInfoKey))
+        let userInfo = null
+        try {
+          userInfo = JSON.parse(sessionStorage.getItem(website.userInfoKey))
+        } catch (e) {
+          userInfo = null
+        }
+        // sessionStorage 按标签页隔离，新开标签页/重开浏览器时可能不存在；
+        // 用登录时写入 localStorage 的用户名兜底，仍取不到则视为登录态失效
+        if (!userInfo || !userInfo.username) {
+          const username = getUsername()
+          if (!username) {
+            reject(new Error('用户信息不存在'))
+            return
+          }
+          userInfo = { username }
+        }
         commit('SET_USERIFNO', userInfo);
         resolve(userInfo)
       })
@@ -163,8 +178,8 @@ const user = {
       state.menuId = menuId;
     },
     SET_USERIFNO: (state, userInfo) => {
-      state.userInfo = userInfo;
-      sessionStorage.setItem(website.userInfoKey,JSON.stringify(userInfo))
+      state.userInfo = userInfo || {};
+      sessionStorage.setItem(website.userInfoKey, JSON.stringify(state.userInfo))
     },
     SET_MENUALL: (state, menuAll) => {
       let menu = state.menuAll;
