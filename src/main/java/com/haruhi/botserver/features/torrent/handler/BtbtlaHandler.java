@@ -1,39 +1,47 @@
 package com.haruhi.botserver.features.torrent.handler;
 
-import com.haruhi.botserver.bot.handler.IAllMessageHandler;
-
 import cn.hutool.core.text.StrFormatter;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
+import com.haruhi.botserver.bot.handler.IAllMessageHandler;
+import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
-import com.haruhi.botserver.features.torrent.client.model.btbtla.SearchResult;
+import com.haruhi.botserver.features.torrent.model.TorrentItem;
+import com.haruhi.botserver.features.torrent.model.TorrentSearchResult;
+import com.haruhi.botserver.features.torrent.model.TorrentSort;
+import com.haruhi.botserver.features.torrent.provider.TorrentSearchProvider;
+import com.haruhi.botserver.features.torrent.provider.TorrentSearchProviderFactory;
+import com.haruhi.botserver.infrastructure.concurrent.ThreadPoolUtil;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
-import com.haruhi.botserver.features.torrent.service.BtbtlaService;
-import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.util.ArgSpec;
 import com.haruhi.botserver.shared.util.CommandSpec;
 import com.haruhi.botserver.shared.util.CommandUtil;
 import com.haruhi.botserver.shared.util.MatchResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-
+/**
+ * bt搜索，支持从多个站点同时搜索
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class BtbtlaHandler implements IAllMessageHandler {
 
+    private static final CommandSpec CMD = CommandSpec.aliases("bt")
+            .argCountAny(1, 2)
+            .arg(0, ArgSpec.any().label("关键词"))
+            .arg(1, ArgSpec.oneOf(TorrentSort.labels()).label("排序方式"))
+            .usage("bt关键词 [时间|大小|相关度|热门]");
 
-    private final BtbtlaService btbtlaService;
+    private final TorrentSearchProviderFactory providerFactory;
 
     @Override
     public int weight() {
@@ -60,52 +68,83 @@ public class BtbtlaHandler implements IAllMessageHandler {
 
     @Override
     public boolean onMessage(Bot bot, Message message) {
-        MatchResult<String> matchResult = CommandUtil.matchText(message.getText(-1), CommandSpec.aliases("bt")
-                .restAsText()
-                .argCount(1));
+        MatchResult<List<String>> matchResult = CommandUtil.matchCommand(message.getText(-1), CMD);
         if (!matchResult.isMatched()) {
+            // 是这条命令但参数不对时回提示，避免用户以为机器人没反应
+            if (StringUtils.isNotBlank(matchResult.getMsg())) {
+                bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                        MessageHolder.instanceText(matchResult.getMsg()));
+                return true;
+            }
             return false;
         }
-        handle(bot, message, matchResult.getData());
+        String keyword = matchResult.getArg(0);
+        TorrentSort sort = TorrentSort.fromLabel(matchResult.getArg(1));
+        ThreadPoolUtil.getHandleCommandPool().execute(() -> handle(bot, message, keyword, sort));
         return true;
     }
 
-    private void handle(Bot bot, Message message, String keyword){
-        SearchResult searchResult = btbtlaService.search(keyword);
-        if (searchResult.getException() != null) {
-            log.error("bt影视搜索异常 {}",keyword,searchResult.getException());
-            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), MessageHolder.instanceText(
-                    StrFormatter.format("搜索【{}】异常\n{}",keyword,searchResult.getException().getMessage())
-            ));
-            return;
-        }
-        List<SearchResult.ModuleItem> moduleItems = searchResult.getModuleItems();
-        if (CollectionUtils.isEmpty(moduleItems)) {
-            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), MessageHolder.instanceText(
-                    StrFormatter.format("无搜索结果【{}】",keyword)
-            ));
-            return;
-        }
+    private void handle(Bot bot, Message message, String keyword, TorrentSort sort) {
         List<ForwardMsgItem> forwardMsgItems = new ArrayList<>();
-        forwardMsgItems.add(ForwardMsgItem.instance(bot.getId(),bot.getBotName(),
-                MessageHolder.instanceText(StrFormatter.format("搜索【{}】完成", keyword))));
-        forwardMsgItems.addAll(resultToForwardMsgItemList(bot, moduleItems));
-        bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), forwardMsgItems);
+        List<String> errorMessages = new ArrayList<>();
+        int resultCount = 0;
+        for (TorrentSearchProvider provider : providerFactory.getProviders()) {
+            TorrentSort effectiveSort = sort != null ? sort : provider.defaultSort();
+            TorrentSearchResult searchResult = provider.search(keyword, effectiveSort);
+            if (searchResult.getException() != null) {
+                log.error("bt搜索异常 provider:{} keyword:{}", provider.name(), keyword, searchResult.getException());
+                errorMessages.add(provider.name() + "：" + searchResult.getException().getMessage());
+                continue;
+            }
+            List<TorrentItem> items = searchResult.getItems();
+            if (items == null || items.isEmpty()) {
+                continue;
+            }
+            for (TorrentItem item : items) {
+                forwardMsgItems.add(ForwardMsgItem.instance(bot.getId(), bot.getBotName(),
+                        buildItemHolders(provider.name(), item)));
+                resultCount++;
+            }
+        }
+        if (resultCount == 0) {
+            if (!errorMessages.isEmpty()) {
+                bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                        MessageHolder.instanceText(StrFormatter.format("搜索【{}】异常\n{}",
+                                keyword, String.join("\n", errorMessages))));
+            } else {
+                bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                        MessageHolder.instanceText(StrFormatter.format("无搜索结果【{}】", keyword)));
+            }
+            return;
+        }
+
+        StringBuilder header = new StringBuilder(StrFormatter.format("搜索【{}】完成", keyword));
+        if (sort != null) {
+            header.append("\n排序方式：").append(sort.getLabel());
+        }
+        if (!errorMessages.isEmpty()) {
+            header.append("\n部分站点搜索异常：").append(String.join("；", errorMessages));
+        }
+        List<ForwardMsgItem> allMsgItems = new ArrayList<>(forwardMsgItems.size() + 1);
+        allMsgItems.add(ForwardMsgItem.instance(bot.getId(), bot.getBotName(),
+                MessageHolder.instanceText(header.toString())));
+        allMsgItems.addAll(forwardMsgItems);
+        bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), allMsgItems);
     }
 
-    private List<ForwardMsgItem> resultToForwardMsgItemList(Bot bot, List<SearchResult.ModuleItem> moduleItems) {
-        return moduleItems.stream().map(item->{
-            List<MessageHolder> messageHolders = MessageHolder.instanceText(StrFormatter.format(
-                    "{}\n{}\n{}\n{}",
-                    item.getTitle(),
-                    Stream.of(item.getYear(),item.getCountry(),item.getCategory()).filter(StringUtils::isNotBlank).collect(Collectors.joining(" | ")),
-                    "简介："+item.getDescription(),
-                    "磁力下载："+btbtlaService.getDomain()+item.getDetailHref()
-
-            ));
-            messageHolders.add(0, MessageHolder.instanceImage(item.getItemPicUrl()));
-            return ForwardMsgItem.instance(bot.getId(), bot.getBotName(), messageHolders);
-        }).collect(Collectors.toList());
+    private List<MessageHolder> buildItemHolders(String providerName, TorrentItem item) {
+        StringBuilder text = new StringBuilder();
+        text.append("【").append(providerName).append("】").append(StringUtils.defaultString(item.getTitle()));
+        if (StringUtils.isNotBlank(item.getDescription())) {
+            text.append("\n").append(item.getDescription());
+        }
+        if (StringUtils.isNotBlank(item.getDetailUrl())) {
+            text.append("\n磁力下载：").append(item.getDetailUrl());
+        }
+        List<MessageHolder> messageHolders = MessageHolder.instanceText(text.toString());
+        if (StringUtils.isNotBlank(item.getCoverUrl())) {
+            messageHolders.add(0, MessageHolder.instanceImage(item.getCoverUrl()));
+        }
+        return messageHolders;
     }
-
 }
