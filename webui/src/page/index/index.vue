@@ -2,8 +2,6 @@
   <div class="avue-contail"
        :style="isMobileView && screenHeight ? {height: screenHeight + 'px'} : null"
        :class="{'avue--collapse':isCollapse,}">
-    <screenshot v-if="setting.screenshot"></screenshot>
-<!--    <setting></setting>-->
     <!-- 移动端侧边栏遮罩：点空白处收起抽屉 -->
     <div class="avue-sidebar-mask"
          v-if="mobileSidebarOpen"
@@ -49,8 +47,6 @@
 <script>
 import { mapGetters } from "vuex";
 import tags from "./tags";
-import screenshot from './screenshot';
-// import setting from './setting';
 import search from "./search";
 import logo from "./logo";
 import top from "./top/";
@@ -64,9 +60,7 @@ export default {
     logo,
     tags,
     search,
-    sidebar,
-    // setting,
-    screenshot
+    sidebar
   },
   name: "index",
   mixins: [index],

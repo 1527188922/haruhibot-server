@@ -30,10 +30,95 @@
       </el-col>
       <el-col :span="16">
         <basic-container>
-          <avue-form :option="option"
-                     v-model="form"
-                     @chang="handleChange"
-                     @submit="handleSubmit"></avue-form>
+          <el-form :model="form"
+                   label-width="90px"
+                   size="small">
+            <el-tabs v-model="activeTab">
+              <el-tab-pane label="个人信息" name="info">
+                <el-form-item label="头像">
+                  <el-upload class="avatar-uploader"
+                             action=""
+                             accept="image/*"
+                             :auto-upload="false"
+                             :show-file-list="false"
+                             :on-change="handleAvatarChange">
+                    <img v-if="form.img"
+                         :src="form.img"
+                         class="avatar-uploader__img"
+                         alt="">
+                    <i v-else class="el-icon-plus avatar-uploader__icon"></i>
+                  </el-upload>
+                  <div class="el-upload__tip">只能上传jpg/png用户头像，且不超过500kb</div>
+                </el-form-item>
+                <el-form-item label="姓名">
+                  <el-input v-model="form.name" class="form-input"></el-input>
+                </el-form-item>
+                <el-form-item label="邮箱">
+                  <el-input v-model="form.yx" class="form-input"></el-input>
+                </el-form-item>
+                <el-form-item label="描述">
+                  <el-input type="textarea"
+                            :rows="2"
+                            v-model="form.ms"></el-input>
+                </el-form-item>
+                <el-row :gutter="12">
+                  <el-col :span="8">
+                    <el-form-item label="公司">
+                      <el-input v-model="form.gs"></el-input>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="部门">
+                      <el-input v-model="form.bm"></el-input>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="职位">
+                      <el-input v-model="form.zw"></el-input>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+                <el-form-item label="地址">
+                  <el-input v-model="form.dz"></el-input>
+                </el-form-item>
+                <el-form-item label="标签">
+                  <el-select v-model="form.bq"
+                             multiple
+                             placeholder="请选择"
+                             style="width: 100%">
+                    <el-option v-for="item in tagOptions"
+                               :key="item.value"
+                               :label="item.label"
+                               :value="item.value"></el-option>
+                  </el-select>
+                </el-form-item>
+              </el-tab-pane>
+              <el-tab-pane label="修改密码" name="password">
+                <el-form-item label="原密码">
+                  <el-input type="password"
+                            show-password
+                            class="form-input"
+                            v-model="form.oldpassword"></el-input>
+                </el-form-item>
+                <el-form-item label="新密码">
+                  <el-input type="password"
+                            show-password
+                            class="form-input"
+                            v-model="form.newpassword"></el-input>
+                </el-form-item>
+                <el-form-item label="确认密码">
+                  <el-input type="password"
+                            show-password
+                            class="form-input"
+                            v-model="form.newpasswords"></el-input>
+                </el-form-item>
+              </el-tab-pane>
+            </el-tabs>
+            <el-form-item>
+              <el-button type="primary" @click="handleSubmit">提交</el-button>
+              <el-button @click="handleReset">清空</el-button>
+            </el-form-item>
+          </el-form>
         </basic-container>
       </el-col>
     </el-row>
@@ -42,12 +127,25 @@
 </template>
 
 <script>
-import option from "@/const/user/info";
+const defaultForm = () => ({
+  img: 'https://q2.qlogo.cn/headimg_dl?dst_uin=1527188922&spec=100',
+  username: "smallwei",
+  name: "smallwei",
+  ms: "保护头发，人人有责",
+  yx: "1634566606@qq.com",
+  gs: '某某公司',
+  bm: '某某部门',
+  zw: '前端开发工程师',
+  dz: '内蒙古',
+  bq: [1, 2, 3, 4],
+  oldpassword: '',
+  newpassword: '',
+  newpasswords: ''
+})
 export default {
   data () {
     return {
-      type: "info",
-      option: option,
+      activeTab: 'info',
       tags: [
         ' 善解人意',
         '开朗乐观',
@@ -66,35 +164,36 @@ export default {
         '勤恳',
         '耿直'
       ],
-      form: {
-        img: 'https://q2.qlogo.cn/headimg_dl?dst_uin=1527188922&spec=100',
-        username: "smallwei",
-        name: "smallwei",
-        ms: "保护头发，人人有责",
-        yx: "1634566606@qq.com",
-        gs: '某某公司',
-        bm: '某某部门',
-        zw: '前端开发工程师',
-        dz: '内蒙古',
-        bq: [1, 2, 3, 4],
-        oldpassword: 11111111,
-        newpassword: 22222222,
-        newpasswords: 22222222
-      }
+      tagOptions: [
+        { label: '善解人意', value: 1 },
+        { label: '开朗乐观', value: 2 },
+        { label: '真诚热情', value: 3 },
+        { label: '心地善良', value: 4 },
+        { label: '谦恭有礼', value: 5 },
+        { label: '彬彬有礼', value: 6 }
+      ],
+      form: defaultForm()
     };
   },
-  created () {
-
-  },
   methods: {
-    handleSubmit () {
-      this.$message({
-        message: this.form,
-        type: "success"
-      });
+    handleAvatarChange (file) {
+      const raw = file && file.raw
+      if (!raw) return
+      if (raw.size / 1024 > 500) {
+        this.$message.warning('头像大小不能超过 500kb')
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = e => {
+        this.form.img = e.target.result
+      }
+      reader.readAsDataURL(raw)
     },
-    handleChange (item) {
-      this.type = item.prop;
+    handleSubmit () {
+      this.$message.success('保存成功')
+    },
+    handleReset () {
+      this.form = defaultForm()
     }
   }
 };
@@ -157,6 +256,26 @@ export default {
   &__tags {
     .el-tag {
       margin: 0 5px 5px 0;
+    }
+  }
+  .avatar-uploader {
+    &__img,
+    &__icon {
+      display: block;
+      width: 100px;
+      height: 100px;
+      border-radius: 6px;
+    }
+    &__img {
+      object-fit: cover;
+    }
+    &__icon {
+      line-height: 100px;
+      text-align: center;
+      font-size: 28px;
+      color: #8c939d;
+      border: 1px dashed #d9d9d9;
+      box-sizing: border-box;
     }
   }
 }

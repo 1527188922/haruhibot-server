@@ -52,15 +52,8 @@ module.exports = {
   //     }
   // },
   chainWebpack: (config) => {
-    const entry = config.entry('app')
-    entry
-      .add('babel-polyfill')
-      .end()
-    entry
-      .add('classlist-polyfill')
-      .end()
     if (process.env.NODE_ENV !== 'production') {
-      entry.add('@/mock').end()
+      config.entry('app').add('@/mock').end()
     }
   },
   css: {

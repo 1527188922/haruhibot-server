@@ -50,7 +50,7 @@
         </el-button>
 
         <el-divider direction="vertical"></el-divider>
-        <el-button type="text" title="打印"  @click="handlePrint" v-print="printParams">
+        <el-button type="text" title="打印"  @click="handlePrint">
           <i class="el-icon-printer" style="font-size: 20px"></i>
         </el-button>
       </el-row>
@@ -74,6 +74,7 @@
 </template>
 <script>
 import {deepClone} from "@/util/util";
+import {printElement} from "@/util/print";
 import {messageContext} from "@/api/chat-record";
 import MultiCell from "@/components/multi-cell.vue";
 import ChatMessageList from "@/components/chat/chat-message-list.vue";
@@ -97,11 +98,6 @@ export default {
       offset:{
         offset1:50,
         offset2:50,
-      },
-      printParams:{
-        id:'ChatWindow',
-        standard: "html5",
-        popTitle: '聊天记录打印'
       }
     }
   },
@@ -140,14 +136,10 @@ export default {
   },
   methods:{
     handlePrint(){
-      // 关键：等待DOM更新 → 永远打印最新数据
-      // this.$nextTick(() => {
-      //   print({
-      //     id: '#ChatWindow',
-      //     standard: 'html5'
-      //   })
-      //   this.$message.success('准备打印最新聊天记录')
-      // })
+      // 等待 DOM 更新后再克隆打印，保证打印的是最新聊天记录
+      this.$nextTick(() => {
+        printElement('ChatWindow', '聊天记录打印')
+      })
     },
     // 回到消息最顶部
     scrollToTop(smooth = true) {

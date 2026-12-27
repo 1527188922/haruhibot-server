@@ -1,6 +1,8 @@
 <script>
-import { mapGetters } from 'vuex'
 import { parseCqContent } from '@/util/cq'
+
+// CQ 标签占位文字固定使用 Element 主色（主题色自定义功能已移除）
+const PRIMARY_COLOR = '#409EFF'
 
 export default {
   name: 'CqContent',
@@ -22,7 +24,6 @@ export default {
     }
   },
   computed: {
-    ...mapGetters(['colorName']),
     segments () {
       return parseCqContent(this.content)
     }
@@ -53,7 +54,7 @@ export default {
           return h('span', {
             key: 'i' + index,
             class: 'cq-tag',
-            style: { color: this.colorName },
+            style: { color: PRIMARY_COLOR },
             attrs: { title: seg.raw }
           }, '[图片]')
         }
@@ -72,7 +73,7 @@ export default {
           h('span', {
             slot: 'error',
             class: 'cq-tag',
-            style: { color: this.colorName },
+            style: { color: PRIMARY_COLOR },
             attrs: { title: seg.raw }
           }, '[图片]')
         ])
@@ -80,7 +81,7 @@ export default {
       return h('span', {
         key: 'g' + index,
         class: 'cq-tag',
-        style: { color: this.colorName },
+        style: { color: PRIMARY_COLOR },
         attrs: { title: seg.raw }
       }, seg.text)
     })

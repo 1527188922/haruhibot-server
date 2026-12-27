@@ -1,7 +1,6 @@
 <template>
 <!--  @keyup.enter="handleLogin"-->
   <div class="login-container">
-    <top-color v-show="false"></top-color>
     <div class="login-weaper animated bounceInDown">
 <!--      <div class="login-left">-->
 <!--        <div class="login-time">-->
@@ -38,21 +37,13 @@
 </template>
 <script>
 import userLogin from "./userlogin";
-import codeLogin from "./codelogin";
-import thirdLogin from "./thirdlogin";
-import faceLogin from "./facelogin";
 import { validatenull } from "@/util/validate";
 import topLang from "@/page/index/top/top-lang";
-import topColor from "@/page/index/top/top-color";
 export default {
   name: "login",
   components: {
     userLogin,
-    codeLogin,
-    thirdLogin,
-    faceLogin,
-    topLang,
-    topColor
+    topLang
   },
   data () {
     return {

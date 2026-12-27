@@ -22,11 +22,8 @@ export default {
     collapse: true,
     search: true,
     lock: true,
-    screenshot: false,
     fullscren: true,
-    theme: true,
     menu: true,
-    color: true,
   },
   fistPage: {
     name: "首页",

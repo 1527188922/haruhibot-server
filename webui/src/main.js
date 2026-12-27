@@ -9,24 +9,18 @@ import './cache';//页面缓冲
 import store from './store';
 import Element from 'element-ui';
 import 'element-ui/lib/theme-chalk/index.css';
-import AVUE from '@smallwei/avue'
-import '@smallwei/avue/lib/index.css'
 import i18n from './lang' // Internationalization
 import './styles/common.scss';
 import basicBlock from './components/basic-block/main'
 import basicContainer from './components/basic-container/main'
-import crudCommon from '@/mixins/crud.js'
 import mobileMixin from '@/mixins/mobile.js'
 import QueryForm from '@/components/query-form.vue'
 import MobileRecordList from '@/components/mobile-record-list.vue'
 import dayjs from 'dayjs'
 import website from '@/config/website'
 import './util/directives'
-import Print from 'vue-print-nb'
 import wsClient, { WS_CLOSE_LOGOUT, WS_EVENT_AUTH_EXPIRED } from '@/api/ws-client'
 import { toCurrentSiteUrl } from '@/util/url'
-Vue.use(Print)
-window.$crudCommon = crudCommon
 Vue.prototype.$dayjs = dayjs
 Vue.prototype.website = website;
 //后端本地静态资源地址(封面/漫画图片/zip/pdf等)按当前访问站点替换，避免局域网其他机器加载失败；
@@ -35,9 +29,6 @@ Vue.prototype.$localUrl = toCurrentSiteUrl
 Vue.config.productionTip = false;
 Vue.use(VueAxios, axios)
 Vue.use(Element, {
-  i18n: (key, value) => i18n.t(key, value)
-})
-Vue.use(AVUE, {
   i18n: (key, value) => i18n.t(key, value)
 })
 //注册全局容器

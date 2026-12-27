@@ -16,8 +16,6 @@ const common = {
     screenWidth: 0,
     screenHeight: 0,
     isLock: getStore({ name: 'isLock' }),
-    colorName: getStore({ name: 'colorName' }) || '#409EFF',
-    themeName: getStore({ name: 'themeName' }) || 'default',
     lockPasswd: getStore({ name: 'lockPasswd' }) || '',
     setting: website.setting
   },
@@ -57,20 +55,6 @@ const common = {
         return;
       }
       state.screen = screen;
-    },
-    SET_COLOR_NAME: (state, colorName) => {
-      state.colorName = colorName;
-      setStore({
-        name: 'colorName',
-        content: state.colorName,
-      })
-    },
-    SET_THEME_NAME: (state, themeName) => {
-      state.themeName = themeName;
-      setStore({
-        name: 'themeName',
-        content: state.themeName,
-      })
     },
     SET_LOCK_PASSWD: (state, lockPasswd) => {
       state.lockPasswd = lockPasswd;

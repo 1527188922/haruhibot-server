@@ -26,14 +26,6 @@
       </span>
     </div>
     <div class="top-bar__right">
-      <el-tooltip v-if="setting.color"
-                  effect="dark"
-                  :content="$t('navbar.color')"
-                  placement="bottom">
-        <div class="top-bar__item">
-          <top-color></top-color>
-        </div>
-      </el-tooltip>
       <el-tooltip v-if="setting.debug"
                   effect="dark"
                   :content="logsFlag?$t('navbar.bug'):logsLen+$t('navbar.bugs')"
@@ -50,28 +42,6 @@
           <top-lock></top-lock>
         </div>
       </el-tooltip>
-      <el-tooltip v-if="setting.theme"
-                  effect="dark"
-                  :content="$t('navbar.theme')"
-                  placement="bottom">
-        <div class="top-bar__item top-bar__item--show">
-          <top-theme></top-theme>
-        </div>
-      </el-tooltip>
-<!--      <el-tooltip effect="dark"-->
-<!--                  :content="$t('navbar.notice')"-->
-<!--                  placement="bottom">-->
-<!--        <div class="top-bar__item top-bar__item&#45;&#45;show">-->
-<!--          <top-notice></top-notice>-->
-<!--        </div>-->
-<!--      </el-tooltip>-->
-<!--      <el-tooltip effect="dark"-->
-<!--                  :content="$t('navbar.language')"-->
-<!--                  placement="bottom">-->
-<!--        <div class="top-bar__item top-bar__item&#45;&#45;show">-->
-<!--          <top-lang></top-lang>-->
-<!--        </div>-->
-<!--      </el-tooltip>-->
       <el-tooltip v-if="setting.fullscren"
                   effect="dark"
                   :content="isFullScren?$t('navbar.screenfullF'):$t('navbar.screenfull')"
@@ -120,22 +90,14 @@ import { fullscreenToggel, listenfullscreen } from "@/util/util";
 import topLock from "./top-lock";
 import topMenu from "./top-menu";
 import topSearch from "./top-search";
-import topTheme from "./top-theme";
 import topLogs from "./top-logs";
-import topColor from "./top-color";
-import topNotice from './top-notice'
-import topLang from "./top-lang";
 import {restartBot} from "@/api/system";
 export default {
   components: {
     topLock,
     topMenu,
     topSearch,
-    topTheme,
-    topLogs,
-    topColor,
-    topNotice,
-    topLang
+    topLogs
   },
   name: "top",
   data () {

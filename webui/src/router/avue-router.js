@@ -71,7 +71,7 @@ RouterPlugin.install = function (option = {}) {
           component (resolve) {
             // 判断是否为首路由
             if (first) {
-              option.store.getters.isMacOs ? require(['../page/index/layout.vue'], resolve) : require(['../page/index'], resolve)
+              require(['../page/index'], resolve)
               // 判断是否为多层路由
             } else if (isChild && !first) {
               require(['../page/index/layout'], resolve)

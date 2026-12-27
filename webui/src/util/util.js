@@ -67,13 +67,6 @@ export const toggleGrayMode = (status) => {
   }
 };
 /**
- * 设置主题
- */
-export const setTheme = (name) => {
-  document.body.className = name;
-}
-
-/**
  * 加密处理
  */
 export const encryption = (params) => {
