@@ -87,11 +87,8 @@ public class BtSearchHandler implements IAllMessageHandler {
     }
 
     private void handle(Bot bot, Message message, String keyword, TorrentSort sort, int page) {
-        List<ForwardMsgItem> forwardMsgItems = new ArrayList<>();
         List<String> errorMessages = new ArrayList<>();
-        List<String> resultProviders = new ArrayList<>();
         Integer totalPages = null;
-        TorrentSort headerSort = sort;
         int resultCount = 0;
         for (TorrentSearchProvider provider : providerFactory.getProviders()) {
             TorrentSort effectiveSort = sort != null ? sort : provider.defaultSort();
@@ -100,9 +97,6 @@ public class BtSearchHandler implements IAllMessageHandler {
                 log.error("bt搜索异常 provider:{} keyword:{}", provider.name(), keyword, searchResult.getException());
                 errorMessages.add(provider.name() + "：" + searchResult.getException().getMessage());
                 continue;
-            }
-            if (headerSort == null) {
-                headerSort = effectiveSort;
             }
             if (searchResult.getTotalPages() != null) {
                 totalPages = totalPages == null
@@ -113,12 +107,17 @@ public class BtSearchHandler implements IAllMessageHandler {
             if (items == null || items.isEmpty()) {
                 continue;
             }
-            resultProviders.add(provider.name());
+            List<ForwardMsgItem> providerMsgItems = new ArrayList<>(items.size() + 1);
+            providerMsgItems.add(ForwardMsgItem.instance(bot.getId(), bot.getBotName(),
+                    MessageHolder.instanceText(buildHeader(keyword, provider.name(), effectiveSort,
+                            page, searchResult.getTotalPages()))));
             for (TorrentItem item : items) {
-                forwardMsgItems.add(ForwardMsgItem.instance(bot.getId(), bot.getBotName(),
+                providerMsgItems.add(ForwardMsgItem.instance(bot.getId(), bot.getBotName(),
                         buildItemHolders(item)));
                 resultCount++;
             }
+            bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                    providerMsgItems);
         }
         if (resultCount == 0) {
             if (!errorMessages.isEmpty()) {
@@ -135,27 +134,25 @@ public class BtSearchHandler implements IAllMessageHandler {
             }
             return;
         }
-
-        StringBuilder header = new StringBuilder(StrFormatter.format("搜索【{}】完成", keyword));
-        if (!resultProviders.isEmpty()) {
-            header.append("\n搜索站点：").append(String.join("、", resultProviders));
+        if (!errorMessages.isEmpty()) {
+            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                    MessageHolder.instanceText(StrFormatter.format("搜索【{}】部分站点异常\n{}",
+                            keyword, String.join("\n", errorMessages))));
         }
-        if (headerSort != null) {
-            header.append("\n排序方式：").append(headerSort.getLabel());
+    }
+
+    private String buildHeader(String keyword, String providerName, TorrentSort sort, int page, Integer totalPages) {
+        StringBuilder header = new StringBuilder(StrFormatter.format("搜索【{}】完成", keyword));
+        header.append("\n搜索站点：").append(providerName);
+        if (sort != null) {
+            header.append("\n排序方式：").append(sort.getLabel());
         }
         if (totalPages != null) {
             header.append("\n页码：").append(page).append("/").append(totalPages);
         } else if (page > 1) {
             header.append("\n页码：").append(page);
         }
-        if (!errorMessages.isEmpty()) {
-            header.append("\n部分站点搜索异常：").append(String.join("；", errorMessages));
-        }
-        List<ForwardMsgItem> allMsgItems = new ArrayList<>(forwardMsgItems.size() + 1);
-        allMsgItems.add(ForwardMsgItem.instance(bot.getId(), bot.getBotName(),
-                MessageHolder.instanceText(header.toString())));
-        allMsgItems.addAll(forwardMsgItems);
-        bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), allMsgItems);
+        return header.toString();
     }
 
     private List<MessageHolder> buildItemHolders(TorrentItem item) {
