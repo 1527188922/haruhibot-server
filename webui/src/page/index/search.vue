@@ -34,6 +34,7 @@
 
 <script>
 import { mapGetters } from "vuex";
+import { validatenull } from "@/util/validate";
 export default {
   data () {
     return {
@@ -69,6 +70,7 @@ export default {
     ...mapGetters(["menu"])
   },
   methods: {
+    validatenull,
     handleEsc () {
       this.$parent.isSearch = false;
     },

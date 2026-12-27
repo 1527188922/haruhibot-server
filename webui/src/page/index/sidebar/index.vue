@@ -14,6 +14,7 @@
 
 <script>
 import { mapGetters } from "vuex";
+import { validatenull } from "@/util/validate";
 import sidebarItem from "./sidebarItem";
 export default {
   name: "sidebar",
@@ -46,7 +47,9 @@ export default {
       return path;
     }
   },
-  methods: {}
+  methods: {
+    validatenull
+  }
 };
 </script>
 <style lang="scss" scoped>
