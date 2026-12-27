@@ -89,6 +89,7 @@ public class BtSearchHandler implements IAllMessageHandler {
     private void handle(Bot bot, Message message, String keyword, TorrentSort sort, int page) {
         List<ForwardMsgItem> forwardMsgItems = new ArrayList<>();
         List<String> errorMessages = new ArrayList<>();
+        List<String> resultProviders = new ArrayList<>();
         Integer totalPages = null;
         TorrentSort headerSort = sort;
         int resultCount = 0;
@@ -112,9 +113,10 @@ public class BtSearchHandler implements IAllMessageHandler {
             if (items == null || items.isEmpty()) {
                 continue;
             }
+            resultProviders.add(provider.name());
             for (TorrentItem item : items) {
                 forwardMsgItems.add(ForwardMsgItem.instance(bot.getId(), bot.getBotName(),
-                        buildItemHolders(provider.name(), item)));
+                        buildItemHolders(item)));
                 resultCount++;
             }
         }
@@ -135,6 +137,9 @@ public class BtSearchHandler implements IAllMessageHandler {
         }
 
         StringBuilder header = new StringBuilder(StrFormatter.format("搜索【{}】完成", keyword));
+        if (!resultProviders.isEmpty()) {
+            header.append("\n搜索站点：").append(String.join("、", resultProviders));
+        }
         if (headerSort != null) {
             header.append("\n排序方式：").append(headerSort.getLabel());
         }
@@ -153,13 +158,14 @@ public class BtSearchHandler implements IAllMessageHandler {
         bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), allMsgItems);
     }
 
-    private List<MessageHolder> buildItemHolders(String providerName, TorrentItem item) {
-        StringBuilder text = new StringBuilder();
-        text.append("【").append(providerName).append("】").append(StringUtils.defaultString(item.getTitle()));
+    private List<MessageHolder> buildItemHolders(TorrentItem item) {
+        StringBuilder text = new StringBuilder(StringUtils.defaultString(item.getTitle()));
         if (StringUtils.isNotBlank(item.getDescription())) {
             text.append("\n").append(item.getDescription());
         }
-        if (StringUtils.isNotBlank(item.getDetailUrl())) {
+        if (StringUtils.isNotBlank(item.getMagnetUrl())) {
+            text.append("\n").append(item.getMagnetUrl());
+        } else if (StringUtils.isNotBlank(item.getDetailUrl())) {
             text.append("\n磁力下载：").append(item.getDetailUrl());
         }
         List<MessageHolder> messageHolders = MessageHolder.instanceText(text.toString());

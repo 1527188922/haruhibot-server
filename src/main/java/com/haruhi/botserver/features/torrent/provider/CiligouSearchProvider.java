@@ -9,6 +9,7 @@ import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.features.torrent.model.TorrentItem;
 import com.haruhi.botserver.features.torrent.model.TorrentSearchResult;
 import com.haruhi.botserver.features.torrent.model.TorrentSort;
+import com.haruhi.botserver.shared.context.EventContext;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -341,7 +342,7 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
     }
 
     /**
-     * 并发请求每条结果的详情页获取磁力链接，获取成功后用磁力链接替换详情页地址
+     * 并发请求每条结果的详情页获取磁力链接，获取成功后写入结果的磁力链接字段
      */
     private void fillMagnetLinks(String baseUrl, List<TorrentItem> items) {
         if (CollectionUtils.isEmpty(items)) {
@@ -354,7 +355,7 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
             log.warn("获取磁力狗详情页cookie失败，跳过磁力链接获取", e);
             return;
         }
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (ExecutorService executor = EventContext.wrap(Executors.newVirtualThreadPerTaskExecutor())) {
             for (TorrentItem item : items) {
                 String detailUrl = item.getDetailUrl();
                 if (StringUtils.isBlank(detailUrl)) {
@@ -378,7 +379,8 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
             }
             String magnet = StringUtils.trimToNull(magnetLink.attr("href"));
             if (magnet != null && magnet.startsWith("magnet:")) {
-                item.setDetailUrl(magnet);
+                // detailUrl 保持详情页链接不变，磁力链接单独写入 magnetUrl
+                item.setMagnetUrl(magnet);
             }
         } catch (Exception e) {
             log.warn("获取磁力狗磁力链接异常 detailUrl:{}", detailUrl, e);
