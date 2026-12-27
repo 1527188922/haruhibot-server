@@ -24,6 +24,8 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -50,6 +52,19 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
     private final Object cookieLock = new Object();
     private volatile String cachedBaseUrl;
     private volatile String cachedCookie;
+
+    /**
+     * 是否请求详情页获取磁力链接的内存开关，默认开启
+     */
+    private static volatile boolean fetchMagnetEnabled = true;
+
+    public static boolean isFetchMagnetEnabled() {
+        return fetchMagnetEnabled;
+    }
+
+    public static void setFetchMagnetEnabled(boolean enabled) {
+        fetchMagnetEnabled = enabled;
+    }
 
     @Override
     public String name() {
@@ -91,6 +106,9 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
                 throw new IllegalStateException("站点人机验证未通过");
             }
             parseResponse(body, baseUrl, searchResult);
+            if (fetchMagnetEnabled) {
+                fillMagnetLinks(baseUrl, searchResult.getItems());
+            }
         } catch (Exception e) {
             searchResult.setException(e);
         }
@@ -319,6 +337,64 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
             } catch (Exception e) {
                 log.error("解析磁力狗搜索结果异常", e);
             }
+        }
+    }
+
+    /**
+     * 并发请求每条结果的详情页获取磁力链接，获取成功后用磁力链接替换详情页地址
+     */
+    private void fillMagnetLinks(String baseUrl, List<TorrentItem> items) {
+        if (CollectionUtils.isEmpty(items)) {
+            return;
+        }
+        String cookie;
+        try {
+            cookie = ensureCookie(baseUrl, false);
+        } catch (Exception e) {
+            log.warn("获取磁力狗详情页cookie失败，跳过磁力链接获取", e);
+            return;
+        }
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (TorrentItem item : items) {
+                String detailUrl = item.getDetailUrl();
+                if (StringUtils.isBlank(detailUrl)) {
+                    continue;
+                }
+                executor.submit(() -> fetchMagnet(detailUrl, baseUrl, cookie, item));
+            }
+        }
+    }
+
+    private void fetchMagnet(String detailUrl, String baseUrl, String cookie, TorrentItem item) {
+        try {
+            String body = requestDetail(detailUrl, baseUrl, cookie);
+            if (StringUtils.isBlank(body)) {
+                return;
+            }
+            Document document = Jsoup.parse(body);
+            Element magnetLink = document.selectFirst("a.Information_magnet, a#down-url");
+            if (magnetLink == null) {
+                return;
+            }
+            String magnet = StringUtils.trimToNull(magnetLink.attr("href"));
+            if (magnet != null && magnet.startsWith("magnet:")) {
+                item.setDetailUrl(magnet);
+            }
+        } catch (Exception e) {
+            log.warn("获取磁力狗磁力链接异常 detailUrl:{}", detailUrl, e);
+        }
+    }
+
+    private String requestDetail(String detailUrl, String baseUrl, String cookie) {
+        try (HttpResponse response = HttpUtil.createGet(detailUrl)
+                .header("accept", ACCEPT)
+                .header("accept-language", ACCEPT_LANGUAGE)
+                .header("user-agent", USER_AGENT)
+                .header("referer", baseUrl + "/")
+                .cookie(cookie)
+                .timeout(TIMEOUT)
+                .execute()) {
+            return response.body();
         }
     }
 
