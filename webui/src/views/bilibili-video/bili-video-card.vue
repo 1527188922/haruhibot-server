@@ -395,6 +395,8 @@ export default {
   margin-top: 6px;
 
   .el-tag {
+    // 需要省略号截断：必须保持 inline-block，flex 容器下的匿名文本项不吃 text-overflow
+    display: inline-block;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;

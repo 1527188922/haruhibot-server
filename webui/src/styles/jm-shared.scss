@@ -126,6 +126,8 @@
    * 结果就是溢出到 padding 区。这里限宽 + 省略号，超长时截断显示
    */
   .el-tag {
+    // 需要省略号截断：必须保持 inline-block，flex 容器下的匿名文本项不吃 text-overflow
+    display: inline-block;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -213,6 +215,8 @@
   padding: 2px 0;
 
   .el-tag {
+    // 需要省略号截断：必须保持 inline-block，flex 容器下的匿名文本项不吃 text-overflow
+    display: inline-block;
     max-width: 150px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -228,6 +232,8 @@
   padding: 2px 0;
 
   .el-tag {
+    // 需要省略号截断：必须保持 inline-block，flex 容器下的匿名文本项不吃 text-overflow
+    display: inline-block;
     max-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;

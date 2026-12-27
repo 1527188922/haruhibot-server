@@ -55,3 +55,28 @@
     display: none;  
   }
 }
+
+/* ===================== el-tag 文字垂直居中修正 ===================== */
+
+// 1) Element 的 .el-tag--mini 行高写成了 19px：mini 高 20px（border-box，扣掉上下 1px 边框后内容区只有 18px），
+//    行盒比内容区高 1px 且从内容区顶部开始排，文字整体被压到偏下 1px（行盒底部还溢进下边框）。
+//    small(24/22)、medium(28/26)、默认(32/30) 都是 height - 2，只有 mini 不对，这里补齐。
+//    仍保留 line-height 居中：需要省略号截断、必须维持 inline-block 的标签（见 jm-shared 等处）依赖它。
+.el-tag--mini {
+  line-height: 18px;
+}
+
+// 2) line-height 居中的是"字体框"而不是字形墨迹，中文字形本身在字体框内偏下约 0.5~1px。
+//    统一改成 flex 居中（居中对象变成字体框，不再受各尺寸 line-height 影响），
+//    再用 1px 下内边距把内容盒中心上移 0.5px 做视觉补偿，各尺寸文字上下留白一致。
+.el-tag {
+  display: inline-flex;
+  align-items: center;
+  padding-bottom: 1px;
+
+  // Element 给关闭图标加的 top: -1px 是 inline-block 基线下沉补偿，flex 布局下会让图标偏上
+  .el-tag__close.el-icon-close {
+    top: 0;
+    flex: none;
+  }
+}
