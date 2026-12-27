@@ -95,7 +95,6 @@ export default {
     logOut: 'ログアウト',
     userinfo: '個人情報',
     dashboard: '最初のページ',
-    lock: 'スクリーンをロックする',
     bug: 'エラーログがありません',
     bugs: 'バーのエラーログ',
     restart:'再起動',

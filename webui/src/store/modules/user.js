@@ -35,7 +35,6 @@ const user = {
           commit('SET_USERIFNO', data);
           // commit('SET_REFRESH_TOKEN', data)
           commit('DEL_ALL_TAG');
-          commit('CLEAR_LOCK');
           resolve({code,message,data});
         })
       })
@@ -47,7 +46,6 @@ const user = {
           const data = res.data.data;
           commit('SET_TOKEN', data);
           commit('DEL_ALL_TAG');
-          commit('CLEAR_LOCK');
           resolve();
         })
       })
@@ -100,7 +98,6 @@ const user = {
           commit('SET_MENU', [])
           commit('SET_ROLES', [])
           commit('DEL_ALL_TAG', [])
-          commit('CLEAR_LOCK')
           removeToken()
           resolve()
         })
@@ -116,7 +113,6 @@ const user = {
         commit('SET_MENU', [])
         commit('SET_ROLES', [])
         commit('DEL_ALL_TAG', [])
-        commit('CLEAR_LOCK')
         removeToken()
         resolve()
       })

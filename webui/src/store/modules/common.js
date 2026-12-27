@@ -1,7 +1,6 @@
 import {
   setStore,
-  getStore,
-  removeStore
+  getStore
 } from '@/util/store'
 import website from '@/config/website'
 const common = {
@@ -15,8 +14,6 @@ const common = {
     // 视口尺寸：只随断点变化刷新，供移动端布局/像素计算使用
     screenWidth: 0,
     screenHeight: 0,
-    isLock: getStore({ name: 'isLock' }),
-    lockPasswd: getStore({ name: 'lockPasswd' }) || '',
     setting: website.setting
   },
   mutations: {
@@ -39,14 +36,6 @@ const common = {
     SET_FULLSCREN: (state) => {
       state.isFullScren = !state.isFullScren;
     },
-    SET_LOCK: (state) => {
-      state.isLock = true;
-      setStore({
-        name: 'isLock',
-        content: state.isLock,
-        type: 'session'
-      })
-    },
     SET_SCREEN: (state, screen) => {
       if (typeof screen === 'object' && screen !== null) {
         state.screen = screen.screen;
@@ -55,26 +44,6 @@ const common = {
         return;
       }
       state.screen = screen;
-    },
-    SET_LOCK_PASSWD: (state, lockPasswd) => {
-      state.lockPasswd = lockPasswd;
-      setStore({
-        name: 'lockPasswd',
-        content: state.lockPasswd,
-        type: 'session'
-      })
-    },
-    CLEAR_LOCK: (state) => {
-      state.isLock = false;
-      state.lockPasswd = '';
-      removeStore({
-        name: 'lockPasswd',
-        type: 'session'
-      });
-      removeStore({
-        name: 'isLock',
-        type: 'session'
-      });
     },
   }
 }

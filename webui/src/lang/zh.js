@@ -97,7 +97,6 @@ export default {
     logOut: '退出登录',
     userinfo: '个人信息',
     dashboard: '首页',
-    lock: '锁屏',
     bug: '没有错误日志',
     bugs: '条错误日志',
     restart:'重启',

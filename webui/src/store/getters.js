@@ -13,10 +13,8 @@ const getters = {
   // 手机 <768px；紧凑导航 <992px（断点定义见 util/admin.js）
   isMobile: (state, getters) => getters.screen === 0,
   isCompact: (state, getters) => getters.screen === 0 || getters.screen === 1,
-  isLock: state => state.common.isLock,
   isFullScren: state => state.common.isFullScren,
   isMenu: state => state.common.isMenu,
-  lockPasswd: state => state.common.lockPasswd,
   tagList: state => state.tags.tagList,
   tagWel: state => state.tags.tagWel,
   token: state => state.user.token,

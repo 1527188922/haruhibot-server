@@ -98,7 +98,6 @@ export default {
     logOut: 'logout',
     userinfo: 'userinfo',
     dashboard: 'dashboard',
-    lock: 'lock',
     bug: 'none bug',
     bugs: 'bug',
     restart: 'Restart',

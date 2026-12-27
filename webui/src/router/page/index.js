@@ -9,16 +9,6 @@ export default [{
   }
 },
 {
-  path: '/lock',
-  name: '锁屏页',
-  component: () => import('@/page/lock/index'),
-  meta: {
-    keepAlive: true,
-    isTab: false,
-    isAuth: false
-  }
-},
-{
   path: '/404',
   component: () =>
     import( /* webpackChunkName: "page" */ '@/components/error-page/404'),

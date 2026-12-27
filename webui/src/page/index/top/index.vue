@@ -34,14 +34,6 @@
           <top-logs></top-logs>
         </div>
       </el-tooltip>
-      <el-tooltip v-if="setting.lock"
-                  effect="dark"
-                  :content="$t('navbar.lock')"
-                  placement="bottom">
-        <div class="top-bar__item">
-          <top-lock></top-lock>
-        </div>
-      </el-tooltip>
       <el-tooltip v-if="setting.fullscren"
                   effect="dark"
                   :content="isFullScren?$t('navbar.screenfullF'):$t('navbar.screenfull')"
@@ -87,14 +79,12 @@
 <script>
 import { mapGetters } from "vuex";
 import { fullscreenToggel, listenfullscreen } from "@/util/util";
-import topLock from "./top-lock";
 import topMenu from "./top-menu";
 import topSearch from "./top-search";
 import topLogs from "./top-logs";
 import {restartBot} from "@/api/system";
 export default {
   components: {
-    topLock,
     topMenu,
     topSearch,
     topLogs
