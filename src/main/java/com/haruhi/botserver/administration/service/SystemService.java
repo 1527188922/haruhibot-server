@@ -192,7 +192,8 @@ public class SystemService {
             fixFieldLeaf(fileNode, e);
             fixFieldTime(fileNode, e);
             return fileNode;
-        }).sorted(Comparator.comparing(FileNode::getFileName)).collect(Collectors.toList());
+        }).sorted(Comparator.comparing(FileNode::getIsDirectory, Comparator.reverseOrder())
+                .thenComparing(FileNode::getFileName)).collect(Collectors.toList());
     }
 
     private void fixFieldTime(FileNode fileNode, File e) {
