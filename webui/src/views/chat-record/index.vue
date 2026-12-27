@@ -300,10 +300,14 @@ export default {
       let his = getStore({
         name:this.hisKey
       }) || {}
-      let users = his[field] ? his[field].map(s=>{return {value:s}}) : []
+      // 历史数据存的是数组；兼容此前误存成 Set（JSON 序列化后变成 {}）的数据
+      const history = Array.isArray(his[field]) ? his[field] : []
+      let users = history
+        .filter(s => s !== null && s !== undefined && s !== '')
+        .map(s => ({ value: String(s) }))
       v = v ? v.toString() : ''
       let results = v ? users.filter((restaurant) => {
-        return (restaurant.value.toLowerCase().indexOf(v.toLowerCase()) !== -1);
+        return restaurant.value.toLowerCase().indexOf(v.toLowerCase()) !== -1;
       }) : users;
       cb(results);
     },
@@ -315,20 +319,21 @@ export default {
     saveLocalStory(){
       let his = getStore({
         name: this.hisKey
-      })
-      his = his ? his : {}
-      let userIds = new Set(his.userIds ? his.userIds : [])
+      }) || {}
+      // localStorage 只能存数组，Set 序列化后会变成 {}，这里统一用数组存取
+      let userIds = new Set(Array.isArray(his.userIds) ? his.userIds : [])
       if (this.queryFormObj.userId) {
         userIds.add(this.queryFormObj.userId)
       }
-      let selfIds = new Set(his.selfIds ? his.selfIds : [])
+      let selfIds = new Set(Array.isArray(his.selfIds) ? his.selfIds : [])
       if (this.queryFormObj.selfId) {
         selfIds.add(this.queryFormObj.selfId)
       }
       setStore({
         name:this.hisKey,
         content:{
-          userIds,selfIds
+          userIds: Array.from(userIds),
+          selfIds: Array.from(selfIds)
         }
       })
     },
