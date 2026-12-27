@@ -1,290 +1,441 @@
+// SQLite 3.51 全部关键字（对应 sqlite-jdbc 3.51.0.0）
+const keywords = [
+    'ABORT',
+    'ACTION',
+    'ADD',
+    'AFTER',
+    'ALL',
+    'ALTER',
+    'ALWAYS',
+    'ANALYZE',
+    'AND',
+    'AS',
+    'ASC',
+    'ATTACH',
+    'AUTOINCREMENT',
+    'BEFORE',
+    'BEGIN',
+    'BETWEEN',
+    'BY',
+    'CASCADE',
+    'CASE',
+    'CAST',
+    'CHECK',
+    'COLLATE',
+    'COLUMN',
+    'COMMIT',
+    'CONFLICT',
+    'CONSTRAINT',
+    'CREATE',
+    'CROSS',
+    'CURRENT',
+    'CURRENT_DATE',
+    'CURRENT_TIME',
+    'CURRENT_TIMESTAMP',
+    'DATABASE',
+    'DEFAULT',
+    'DEFERRABLE',
+    'DEFERRED',
+    'DELETE',
+    'DESC',
+    'DETACH',
+    'DISTINCT',
+    'DO',
+    'DROP',
+    'EACH',
+    'ELSE',
+    'END',
+    'ESCAPE',
+    'EXCEPT',
+    'EXCLUDE',
+    'EXCLUSIVE',
+    'EXISTS',
+    'EXPLAIN',
+    'FAIL',
+    'FILTER',
+    'FIRST',
+    'FOLLOWING',
+    'FOR',
+    'FOREIGN',
+    'FROM',
+    'FULL',
+    'GENERATED',
+    'GLOB',
+    'GROUP',
+    'GROUPS',
+    'HAVING',
+    'IF',
+    'IGNORE',
+    'IMMEDIATE',
+    'IN',
+    'INDEX',
+    'INDEXED',
+    'INITIALLY',
+    'INNER',
+    'INSERT',
+    'INSTEAD',
+    'INTERSECT',
+    'INTO',
+    'IS',
+    'ISNULL',
+    'JOIN',
+    'KEY',
+    'LAST',
+    'LEFT',
+    'LIKE',
+    'LIMIT',
+    'MATCH',
+    'MATERIALIZED',
+    'NATURAL',
+    'NO',
+    'NOT',
+    'NOTHING',
+    'NOTNULL',
+    'NULL',
+    'NULLS',
+    'OF',
+    'OFFSET',
+    'ON',
+    'OR',
+    'ORDER',
+    'OTHERS',
+    'OUTER',
+    'OVER',
+    'PARTITION',
+    'PLAN',
+    'PRAGMA',
+    'PRECEDING',
+    'PRIMARY',
+    'QUERY',
+    'RAISE',
+    'RANGE',
+    'RECURSIVE',
+    'REFERENCES',
+    'REGEXP',
+    'REINDEX',
+    'RELEASE',
+    'RENAME',
+    'REPLACE',
+    'RESTRICT',
+    'RETURNING',
+    'RIGHT',
+    'ROLLBACK',
+    'ROW',
+    'ROWS',
+    'SAVEPOINT',
+    'SELECT',
+    'SET',
+    'TABLE',
+    'TEMP',
+    'TEMPORARY',
+    'THEN',
+    'TIES',
+    'TO',
+    'TRANSACTION',
+    'TRIGGER',
+    'UNBOUNDED',
+    'UNION',
+    'UNIQUE',
+    'UPDATE',
+    'USING',
+    'VACUUM',
+    'VALUES',
+    'VIEW',
+    'VIRTUAL',
+    'WHEN',
+    'WHERE',
+    'WINDOW',
+    'WITH',
+    'WITHOUT',
+    'TRUE',
+    'FALSE',
+    'STRICT'
+];
+
+// 常用 SQL 片段/组合关键字
+const keywordTemplates = [
+    'SELECT *',
+    'SELECT DISTINCT',
+    'INSERT INTO',
+    'INSERT OR REPLACE INTO',
+    'INSERT OR IGNORE INTO',
+    'REPLACE INTO',
+    'DELETE FROM',
+    'CREATE TABLE',
+    'CREATE TABLE IF NOT EXISTS',
+    'CREATE TEMP TABLE',
+    'CREATE TEMPORARY TABLE',
+    'CREATE TABLE AS',
+    'CREATE INDEX',
+    'CREATE UNIQUE INDEX',
+    'CREATE INDEX IF NOT EXISTS',
+    'CREATE VIEW',
+    'CREATE VIEW IF NOT EXISTS',
+    'CREATE TRIGGER',
+    'CREATE TRIGGER IF NOT EXISTS',
+    'CREATE VIRTUAL TABLE',
+    'DROP TABLE',
+    'DROP TABLE IF EXISTS',
+    'DROP INDEX',
+    'DROP INDEX IF EXISTS',
+    'DROP VIEW',
+    'DROP VIEW IF EXISTS',
+    'DROP TRIGGER',
+    'DROP TRIGGER IF EXISTS',
+    'ALTER TABLE',
+    'ADD COLUMN',
+    'RENAME TO',
+    'RENAME COLUMN',
+    'DROP COLUMN',
+    'ORDER BY',
+    'GROUP BY',
+    'PARTITION BY',
+    'UNION ALL',
+    'INNER JOIN',
+    'LEFT JOIN',
+    'RIGHT JOIN',
+    'FULL OUTER JOIN',
+    'LEFT OUTER JOIN',
+    'RIGHT OUTER JOIN',
+    'CROSS JOIN',
+    'NATURAL JOIN',
+    'PRIMARY KEY',
+    'FOREIGN KEY',
+    'NOT NULL',
+    'IS NULL',
+    'IS NOT NULL',
+    'IS NOT',
+    'NOT IN',
+    'NOT LIKE',
+    'NOT BETWEEN',
+    'NOT EXISTS',
+    'IF EXISTS',
+    'IF NOT EXISTS',
+    'ON CONFLICT',
+    'ON CONFLICT DO NOTHING',
+    'ON CONFLICT DO UPDATE',
+    'DO NOTHING',
+    'DO UPDATE SET',
+    'WITH RECURSIVE',
+    'CASE WHEN',
+    'NULLS FIRST',
+    'NULLS LAST',
+    'WITHOUT ROWID',
+    'GENERATED ALWAYS AS',
+    'COLLATE NOCASE',
+    "LIKE '%%'",
+    'ATTACH DATABASE',
+    'DETACH DATABASE',
+    'BEGIN TRANSACTION',
+    'RELEASE SAVEPOINT',
+    'VACUUM INTO',
+    'PRAGMA table_info()',
+    'PRAGMA table_xinfo()',
+    'PRAGMA table_list()',
+    'PRAGMA index_list()',
+    'PRAGMA index_info()',
+    'PRAGMA index_xinfo()',
+    'PRAGMA foreign_key_list()',
+    'PRAGMA database_list()',
+    'PRAGMA function_list()',
+    'PRAGMA journal_mode',
+    'PRAGMA integrity_check',
+    'PRAGMA foreign_key_check',
+    'PRAGMA optimize',
+    'PRAGMA wal_checkpoint',
+    'PRAGMA synchronous',
+    'PRAGMA cache_size',
+    'PRAGMA encoding'
+];
+
+// SQLite 系统表与表值 PRAGMA 函数
+const systemTables = [
+    'sqlite_master',
+    'sqlite_schema',
+    'sqlite_sequence',
+    'sqlite_temp_master',
+    'sqlite_temp_schema',
+    'sqlite_stat1',
+    'sqlite_stat4',
+    'ANDROID_METADATA',
+    'pragma_table_info()',
+    'pragma_table_xinfo()',
+    'pragma_table_list()',
+    'pragma_index_list()',
+    'pragma_index_info()',
+    'pragma_index_xinfo()',
+    'pragma_foreign_key_list()',
+    'pragma_database_list()',
+    'pragma_function_list()',
+    'pragma_module_list()',
+    'pragma_pragma_list()',
+    'pragma_collation_list()',
+    'pragma_compile_options()',
+    'pragma_integrity_check()',
+    'pragma_foreign_key_check()',
+    'pragma_page_count()',
+    'pragma_page_size()',
+    'pragma_freelist_count()',
+    'pragma_journal_mode()',
+    'pragma_encoding()',
+    'pragma_user_version()',
+    'pragma_schema_version()',
+    'pragma_data_version()',
+    'pragma_auto_vacuum()',
+    'pragma_cache_size()',
+    'pragma_synchronous()',
+    'pragma_temp_store()',
+    'pragma_secure_delete()',
+    'pragma_wal_checkpoint()'
+];
+
+// SQLite 内置函数（核心、日期时间、聚合、窗口、数学、JSON）
+const functions = [
+    'ABS()',
+    'CHANGES()',
+    'CHAR()',
+    'COALESCE()',
+    'CONCAT()',
+    'CONCAT_WS()',
+    'FORMAT()',
+    'GLOB()',
+    'HEX()',
+    'IF()',
+    'IFNULL()',
+    'IIF()',
+    'INSTR()',
+    'LAST_INSERT_ROWID()',
+    'LENGTH()',
+    'LIKE()',
+    'LIKELIHOOD()',
+    'LIKELY()',
+    'LOAD_EXTENSION()',
+    'LOWER()',
+    'LTRIM()',
+    'MAX()',
+    'MIN()',
+    'NULLIF()',
+    'OCTET_LENGTH()',
+    'PRINTF()',
+    'QUOTE()',
+    'RANDOM()',
+    'RANDOMBLOB()',
+    'REPLACE()',
+    'ROUND()',
+    'RTRIM()',
+    'SIGN()',
+    'SOUNDEX()',
+    'SQLITE_COMPILEOPTION_GET()',
+    'SQLITE_COMPILEOPTION_USED()',
+    'SQLITE_SOURCE_ID()',
+    'SQLITE_VERSION()',
+    'SUBSTR()',
+    'SUBSTRING()',
+    'TOTAL_CHANGES()',
+    'TRIM()',
+    'TYPEOF()',
+    'UNHEX()',
+    'UNICODE()',
+    'UNISTR()',
+    'UNISTR_QUOTE()',
+    'UNLIKELY()',
+    'UPPER()',
+    'ZEROBLOB()',
+    'DATE()',
+    'TIME()',
+    'DATETIME()',
+    'JULIANDAY()',
+    'UNIXEPOCH()',
+    'STRFTIME()',
+    'TIMEDIFF()',
+    'AVG()',
+    'COUNT()',
+    'COUNT(*)',
+    'GROUP_CONCAT()',
+    'SUM()',
+    'TOTAL()',
+    'STRING_AGG()',
+    'JSON_GROUP_ARRAY()',
+    'JSON_GROUP_OBJECT()',
+    'JSONB_GROUP_ARRAY()',
+    'JSONB_GROUP_OBJECT()',
+    'ROW_NUMBER()',
+    'RANK()',
+    'DENSE_RANK()',
+    'PERCENT_RANK()',
+    'CUME_DIST()',
+    'NTILE()',
+    'LAG()',
+    'LEAD()',
+    'FIRST_VALUE()',
+    'LAST_VALUE()',
+    'NTH_VALUE()',
+    'ACOS()',
+    'ACOSH()',
+    'ASIN()',
+    'ASINH()',
+    'ATAN()',
+    'ATAN2()',
+    'ATANH()',
+    'CEIL()',
+    'CEILING()',
+    'COS()',
+    'COSH()',
+    'DEGREES()',
+    'EXP()',
+    'FLOOR()',
+    'LN()',
+    'LOG()',
+    'LOG10()',
+    'LOG2()',
+    'MOD()',
+    'PI()',
+    'POW()',
+    'POWER()',
+    'RADIANS()',
+    'SIN()',
+    'SINH()',
+    'SQRT()',
+    'TAN()',
+    'TANH()',
+    'TRUNC()',
+    'JSON()',
+    'JSONB()',
+    'JSON_ARRAY()',
+    'JSONB_ARRAY()',
+    'JSON_ARRAY_INSERT()',
+    'JSONB_ARRAY_INSERT()',
+    'JSON_ARRAY_LENGTH()',
+    'JSON_ERROR_POSITION()',
+    'JSON_EXTRACT()',
+    'JSONB_EXTRACT()',
+    'JSON_INSERT()',
+    'JSONB_INSERT()',
+    'JSON_OBJECT()',
+    'JSONB_OBJECT()',
+    'JSON_PATCH()',
+    'JSONB_PATCH()',
+    'JSON_PRETTY()',
+    'JSON_QUOTE()',
+    'JSON_REMOVE()',
+    'JSONB_REMOVE()',
+    'JSON_REPLACE()',
+    'JSONB_REPLACE()',
+    'JSON_SET()',
+    'JSONB_SET()',
+    'JSON_TYPE()',
+    'JSON_VALID()',
+    'JSON_EACH()',
+    'JSON_TREE()',
+    'JSONB_EACH()',
+    'JSONB_TREE()'
+];
+
+const buildSuggestions = (list, category) => list.map(keyword => ({ keyword, category }));
+
 export default [
-    {
-        "keyword": "EXPLAIN",
-        "category": "关键字"
-    },
-    {
-        "keyword": "LIMIT",
-        "category": "关键字"
-    },
-    {
-        "keyword": "OFFSET",
-        "category": "关键字"
-    },
-    {
-        "keyword": "FROM",
-        "category": "关键字"
-    },
-    {
-        "keyword": "SELECT",
-        "category": "关键字"
-    },
-    {
-        "keyword": "SELECT *",
-        "category": "关键字"
-    },
-    {
-        "keyword": "INSERT INTO",
-        "category": "关键字"
-    },
-    {
-        "keyword": "UPDATE",
-        "category": "关键字"
-    },
-    {
-        "keyword": "DELETE",
-        "category": "关键字"
-    },
-    {
-        "keyword": "TABLE",
-        "category": "关键字"
-    },
-    {
-        "keyword": "CREATE",
-        "category": "关键字"
-    },
-    {
-        "keyword": "ALTER",
-        "category": "关键字"
-    },
-    {
-        "keyword": "DROP",
-        "category": "关键字"
-    },
-    {
-        "keyword": "DROP TABLE",
-        "category": "关键字"
-    },
-    {
-        "keyword": "WHERE",
-        "category": "关键字"
-    },
-    {
-        "keyword": "LIKE",
-        "category": "关键字"
-    },
-    {
-        "keyword": "LIKE '%%'",
-        "category": "关键字"
-    },
-    {
-        "keyword": "ORDER BY",
-        "category": "关键字"
-    },
-    {
-        "keyword": "ASC",
-        "category": "关键字"
-    },
-    {
-        "keyword": "DESC",
-        "category": "关键字"
-    },
-    {
-        "keyword": "GROUP BY",
-        "category": "关键字"
-    },
-    {
-        "keyword": "HAVING",
-        "category": "关键字"
-    },
-    {
-        "keyword": "NULL",
-        "category": "关键字"
-    },
-    {
-        "keyword": "IS NULL",
-        "category": "关键字"
-    },
-    {
-        "keyword": "IS NOT NULL",
-        "category": "关键字"
-    },
-    {
-        "keyword": "JOIN",
-        "category": "关键字"
-    },
-    {
-        "keyword": "INNER JOIN",
-        "category": "关键字"
-    },
-    {
-        "keyword": "RIGHT JOIN",
-        "category": "关键字"
-    },
-    {
-        "keyword": "LEFT JOIN",
-        "category": "关键字"
-    },
-    {
-        "keyword": "INDEX",
-        "category": "关键字"
-    },
-    {
-        "keyword": "VIEW",
-        "category": "关键字"
-    },
-    {
-        "keyword": "TRIGGER",
-        "category": "关键字"
-    },
-    {
-        "keyword": "PRIMARY KEY",
-        "category": "关键字"
-    },
-    {
-        "keyword": "FOREIGN KEY",
-        "category": "关键字"
-    },
-    {
-        "keyword": "UNIQUE",
-        "category": "关键字"
-    },
-    {
-        "keyword": "CHECK",
-        "category": "关键字"
-    },
-    {
-        "keyword": "DEFAULT",
-        "category": "关键字"
-    },
-    {
-        "keyword": "AUTOINCREMENT",
-        "category": "关键字"
-    },
-    {
-        "keyword": "sqlite_master",
-        "category": "系统表"
-    },
-    {
-        "keyword": "sqlite_schema",
-        "category": "系统表"
-    },
-    {
-        "keyword": "sqlite_sequence",
-        "category": "系统表"
-    },
-    {
-        "keyword": "sqlite_temp_master",
-        "category": "系统表"
-    },
-    {
-        "keyword": "ANDROID_METADATA",
-        "category": "系统表"
-    },
-    {
-        "keyword": "AVG()",
-        "category": "函数"
-    },
-    {
-        "keyword": "COUNT()",
-        "category": "函数"
-    },
-    {
-        "keyword": "MAX()",
-        "category": "函数"
-    },
-    {
-        "keyword": "MIN()",
-        "category": "函数"
-    },
-    {
-        "keyword": "SUM()",
-        "category": "函数"
-    },
-    {
-        "keyword": "GROUP_CONCAT()",
-        "category": "函数"
-    },
-    {
-        "keyword": "ABS()",
-        "category": "函数"
-    },
-    {
-        "keyword": "ROUND()",
-        "category": "函数"
-    },
-    {
-        "keyword": "RANDOM()",
-        "category": "函数"
-    },
-    {
-        "keyword": "LENGTH()",
-        "category": "函数"
-    },
-    {
-        "keyword": "LOWER()",
-        "category": "函数"
-    },
-    {
-        "keyword": "UPPER()",
-        "category": "函数"
-    },
-    {
-        "keyword": "SUBSTR()",
-        "category": "函数"
-    },
-    {
-        "keyword": "REPLACE()",
-        "category": "函数"
-    },
-    {
-        "keyword": "DATE()",
-        "category": "函数"
-    },
-    {
-        "keyword": "TIME()",
-        "category": "函数"
-    },
-    {
-        "keyword": "DATETIME()",
-        "category": "函数"
-    },
-    {
-        "keyword": "JULIANDAY()",
-        "category": "函数"
-    },
-    {
-        "keyword": "SQLITE_VERSION()",
-        "category": "函数"
-    },
-    {
-        "keyword": "LAST_INSERT_ROWID()",
-        "category": "函数"
-    },
-    {
-        "keyword": "JSON()",
-        "category": "函数"
-    },
-    {
-        "keyword": "JSON_EXTRACT()",
-        "category": "函数"
-    },
-    {
-        "keyword": "ZEROBLOB()",
-        "category": "函数"
-    },
-    {
-        "keyword": "COALESCE()",
-        "category": "函数"
-    },
-    {
-        "keyword": "NULLIF()",
-        "category": "函数"
-    },
-    {
-        "keyword": "TYPEOF()",
-        "category": "函数"
-    },
-    {
-        "keyword": "ROW_NUMBER()",
-        "category": "函数"
-    },
-    {
-        "keyword": "RANK()",
-        "category": "函数"
-    },
-    {
-        "keyword": "DENSE_RANK()",
-        "category": "函数"
-    }
-]
+    ...buildSuggestions(keywords, '关键字'),
+    ...buildSuggestions(keywordTemplates, '关键字'),
+    ...buildSuggestions(systemTables, '系统表'),
+    ...buildSuggestions(functions, '函数')
+];
