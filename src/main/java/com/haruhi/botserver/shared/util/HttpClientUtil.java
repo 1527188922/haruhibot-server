@@ -1,6 +1,7 @@
 package com.haruhi.botserver.shared.util;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,27 +23,83 @@ public final class HttpClientUtil {
      */
     public static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
 
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+
     /**
      * 默认客户端：连接超时 10 秒，跟随常规重定向
      */
     public static final HttpClient DEFAULT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
+            .connectTimeout(CONNECT_TIMEOUT)
             .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+
+    /**
+     * 禁跳转客户端：需要读取 3xx 响应的 Location/Set-Cookie 时使用
+     */
+    public static final HttpClient NO_REDIRECT = HttpClient.newBuilder()
+            .connectTimeout(CONNECT_TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
     private HttpClientUtil() {
     }
 
     /**
-     * 发送请求并按 UTF-8 读取响应体；中断时恢复线程中断标记
+     * 发送请求；中断时恢复线程中断标记
      */
-    public static HttpResponse<String> sendString(HttpRequest request) throws IOException, InterruptedException {
+    public static <T> HttpResponse<T> send(HttpClient client, HttpRequest request, HttpResponse.BodyHandler<T> bodyHandler)
+            throws IOException, InterruptedException {
         try {
-            return DEFAULT.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return client.send(request, bodyHandler);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw e;
         }
+    }
+
+    /**
+     * 使用默认客户端发送请求并按 UTF-8 读取响应体
+     */
+    public static HttpResponse<String> sendString(HttpRequest request) throws IOException, InterruptedException {
+        return send(DEFAULT, request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 使用默认客户端发送请求并返回响应体输入流，调用方负责关闭流
+     */
+    public static HttpResponse<InputStream> sendInputStream(HttpRequest request) throws IOException, InterruptedException {
+        return send(DEFAULT, request, HttpResponse.BodyHandlers.ofInputStream());
+    }
+
+    /**
+     * 使用指定客户端发送请求并返回响应体输入流，调用方负责关闭流
+     */
+    public static HttpResponse<InputStream> sendInputStream(HttpClient client, HttpRequest request)
+            throws IOException, InterruptedException {
+        return send(client, request, HttpResponse.BodyHandlers.ofInputStream());
+    }
+
+    /**
+     * 使用默认客户端发送请求并将响应体一次性读入字节数组
+     */
+    public static HttpResponse<byte[]> sendByteArray(HttpRequest request) throws IOException, InterruptedException {
+        return send(DEFAULT, request, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    /**
+     * 使用指定客户端发送请求并将响应体一次性读入字节数组
+     */
+    public static HttpResponse<byte[]> sendByteArray(HttpClient client, HttpRequest request)
+            throws IOException, InterruptedException {
+        return send(client, request, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    /**
+     * 使用指定客户端发送请求并丢弃响应体
+     */
+    public static HttpResponse<Void> sendDiscarding(HttpClient client, HttpRequest request)
+            throws IOException, InterruptedException {
+        return send(client, request, HttpResponse.BodyHandlers.discarding());
     }
 
     /**

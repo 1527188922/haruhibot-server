@@ -5,6 +5,7 @@ import com.haruhi.botserver.features.xparse.model.TweetMedia;
 import com.haruhi.botserver.features.xparse.model.TweetMediaType;
 import com.haruhi.botserver.features.xparse.model.TweetParseException;
 import com.haruhi.botserver.features.xparse.model.TweetParseResult;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.Jsoup;
@@ -18,7 +19,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -62,11 +62,6 @@ public class X2TwitterParseProvider implements TweetParseProvider {
     private static final String VIDEO_THUMB_PATH = "/tweet_video_thumb/";
     private static final int BUFFER_SIZE = 8 * 1024;
 
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(TIMEOUT)
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
-
     @Override
     public TweetParseSiteType type() {
         return TweetParseSiteType.X2TWITTER;
@@ -91,7 +86,7 @@ public class X2TwitterParseProvider implements TweetParseProvider {
                 .GET()
                 .build();
         try {
-            HttpResponse<InputStream> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = HttpClientUtil.sendInputStream(request);
             try (InputStream in = response.body()) {
                 int statusCode = response.statusCode();
                 if (statusCode < 200 || statusCode >= 300) {
@@ -152,8 +147,7 @@ public class X2TwitterParseProvider implements TweetParseProvider {
                     .header("x-requested-with", "XMLHttpRequest")
                     .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8))
                     .build();
-            HttpResponse<String> response = HTTP_CLIENT.send(request,
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = HttpClientUtil.sendString(request);
             if (response.statusCode() != 200) {
                 throw new TweetParseException("解析站点返回HTTP " + response.statusCode());
             }

@@ -34,6 +34,7 @@ import com.haruhi.botserver.shared.util.CollectionUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import com.haruhi.botserver.shared.util.RetryUtil;
 import lombok.extern.slf4j.Slf4j;
 import net.lingala.zip4j.ZipFile;
@@ -117,13 +118,8 @@ public class JmcomicService {
     private static final Duration IMAGE_REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
     /**
-     * HttpClient 线程安全，静态复用一份，避免每次请求都新建连接池
+     * 图片下载专用客户端：连接超时 4 秒，便于失败后快速切换域名重试
      */
-    private static final HttpClient API_HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
-
     private static final HttpClient IMAGE_HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(4))
             .followRedirects(HttpClient.Redirect.NORMAL)
@@ -225,14 +221,7 @@ public class JmcomicService {
                 .timeout(API_REQUEST_TIMEOUT)
                 .GET();
         applyHeaders(builder, headerParam);
-        try {
-            HttpResponse<String> response = API_HTTP_CLIENT.send(builder.build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            return response.body();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw e;
-        }
+        return HttpClientUtil.sendString(builder.build()).body();
     }
 
     private static void applyHeaders(HttpRequest.Builder builder, HttpHeaders headers) {
@@ -351,8 +340,7 @@ public class JmcomicService {
                 .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(encodeForm(formData), StandardCharsets.UTF_8));
         applyHeaders(builder, headerParam);
-        HttpResponse<String> httpResponse = API_HTTP_CLIENT.send(builder.build(),
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> httpResponse = HttpClientUtil.sendString(builder.build());
         JSONObject jsonObject = parseJmBody(httpResponse.body(), "/login");
         String data = decryptData(ts, requireData(jsonObject, "/login"));
         return JSONObject.parseObject(data, UserProfile.class);
@@ -1157,8 +1145,7 @@ public class JmcomicService {
                                 .header("User-Agent", USER_AGENT)
                                 .GET()
                                 .build();
-                        HttpResponse<InputStream> response = IMAGE_HTTP_CLIENT.send(httpRequest,
-                                HttpResponse.BodyHandlers.ofInputStream());
+                        HttpResponse<InputStream> response = HttpClientUtil.sendInputStream(IMAGE_HTTP_CLIENT, httpRequest);
                         try (InputStream in = response.body()) {
                             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                                 return false;
@@ -1367,8 +1354,7 @@ public class JmcomicService {
                 .GET()
                 .build();
         try {
-            HttpResponse<byte[]> response = IMAGE_HTTP_CLIENT.send(httpRequest,
-                    HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<byte[]> response = HttpClientUtil.sendByteArray(IMAGE_HTTP_CLIENT, httpRequest);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.error("下载jm图片响应异常 status={} imgUrl={}", response.statusCode(), imgUrl);
                 return null;
@@ -1402,8 +1388,7 @@ public class JmcomicService {
                 .GET()
                 .build();
         try {
-            HttpResponse<InputStream> response = IMAGE_HTTP_CLIENT.send(httpRequest,
-                    HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = HttpClientUtil.sendInputStream(IMAGE_HTTP_CLIENT, httpRequest);
             try (InputStream in = response.body()) {
                 if (response.statusCode() < 200 || response.statusCode() >= 300) {
                     log.error("下载jm图片响应异常 status={} imgUrl={}", response.statusCode(), imgUrl);
@@ -1955,8 +1940,7 @@ public class JmcomicService {
                     .timeout(API_REQUEST_TIMEOUT)
                     .GET();
             applyHeaders(builder, httpHeaders);
-            HttpResponse<String> httpResponse = API_HTTP_CLIENT.send(builder.build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> httpResponse = HttpClientUtil.sendString(builder.build());
             return parseScrambleId(httpResponse.body());
         }catch (Exception e){
             log.error("getScrambleId 异常 cid:{}",chapterId,e);

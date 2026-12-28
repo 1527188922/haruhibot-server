@@ -10,7 +10,6 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URL;
 import java.net.UnknownHostException;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -85,28 +84,26 @@ public final class NetworkUtil {
      * @return
      */
     public static String getPublicIp() {
-        try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()) {
-            for (int i = 0; i < IP_API_LIST.size(); i++) {
-                String api = IP_API_LIST.get(i);
-                String nextApi = i + 1 < IP_API_LIST.size() ? IP_API_LIST.get(i + 1) : null;
-                try {
-                    HttpRequest request = HttpRequest.newBuilder()
-                            .uri(URI.create(api))
-                            .timeout(Duration.ofSeconds(5))
-                            .GET()
-                            .build();
+        for (int i = 0; i < IP_API_LIST.size(); i++) {
+            String api = IP_API_LIST.get(i);
+            String nextApi = i + 1 < IP_API_LIST.size() ? IP_API_LIST.get(i + 1) : null;
+            try {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(api))
+                        .timeout(Duration.ofSeconds(5))
+                        .GET()
+                        .build();
 
-                    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                    String body;
-                    if (response.statusCode() == 200 && StringUtils.isNotBlank((body = response.body()))) {
-                        return match(body.trim());
-                    }
-                } catch (Exception e) {
-                    if (nextApi == null) {
-                        log.error("通过【{}】获取公网ip失败，所有地址失败", api, e);
-                    } else {
-                        log.error("通过【{}】获取公网ip失败，接下来尝试【{}】", api, nextApi, e);
-                    }
+                HttpResponse<String> response = HttpClientUtil.sendString(request);
+                String body;
+                if (response.statusCode() == 200 && StringUtils.isNotBlank((body = response.body()))) {
+                    return match(body.trim());
+                }
+            } catch (Exception e) {
+                if (nextApi == null) {
+                    log.error("通过【{}】获取公网ip失败，所有地址失败", api, e);
+                } else {
+                    log.error("通过【{}】获取公网ip失败，接下来尝试【{}】", api, nextApi, e);
                 }
             }
         }

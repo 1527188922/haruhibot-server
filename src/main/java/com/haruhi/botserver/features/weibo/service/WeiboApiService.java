@@ -8,6 +8,7 @@ import com.haruhi.botserver.features.weibo.model.WeiboMediaType;
 import com.haruhi.botserver.features.weibo.model.WeiboParseException;
 import com.haruhi.botserver.features.weibo.model.WeiboParseResult;
 import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import com.haruhi.botserver.shared.util.StringUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -18,7 +19,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -71,7 +71,6 @@ public class WeiboApiService {
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0";
     private static final String ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6";
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration API_TIMEOUT = Duration.ofSeconds(20);
     private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(20);
     private static final long MAX_MEDIA_BYTES = 300L * 1024 * 1024;
@@ -94,19 +93,6 @@ public class WeiboApiService {
             Map.entry("stream_url", 40),
             Map.entry("mp4_ld_mp4", 30)
     );
-
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(CONNECT_TIMEOUT)
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
-
-    /**
-     * 获取 XSRF-TOKEN 时需要读取 302 响应头里的 Set-Cookie，不能自动跟随跳转
-     */
-    private static final HttpClient NO_REDIRECT_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(CONNECT_TIMEOUT)
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
 
     /**
      * 游客身份缓存：cookie 与 x-xsrf-token 一一对应
@@ -162,7 +148,7 @@ public class WeiboApiService {
                 .GET()
                 .build();
         try {
-            HttpResponse<InputStream> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = HttpClientUtil.sendInputStream(request);
             try (InputStream in = response.body()) {
                 int statusCode = response.statusCode();
                 if (statusCode < 200 || statusCode >= 300) {
@@ -232,8 +218,7 @@ public class WeiboApiService {
                     .header("x-xsrf-token", session.xsrf())
                     .GET()
                     .build();
-            HttpResponse<String> response = HTTP_CLIENT.send(request,
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = HttpClientUtil.sendString(request);
             if (response.statusCode() != 200) {
                 throw new WeiboParseException("微博接口返回HTTP " + response.statusCode());
             }
@@ -314,7 +299,7 @@ public class WeiboApiService {
                 .header("user-agent", USER_AGENT)
                 .GET()
                 .build();
-        HttpResponse<Void> response = NO_REDIRECT_CLIENT.send(request, HttpResponse.BodyHandlers.discarding());
+        HttpResponse<Void> response = HttpClientUtil.sendDiscarding(HttpClientUtil.NO_REDIRECT, request);
         for (String setCookie : response.headers().allValues("set-cookie")) {
             Matcher matcher = XSRF_PATTERN.matcher(setCookie);
             if (matcher.find()) {
@@ -339,8 +324,7 @@ public class WeiboApiService {
                 .header("user-agent", USER_AGENT)
                 .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8))
                 .build();
-        HttpResponse<String> response = HTTP_CLIENT.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = HttpClientUtil.sendString(request);
         if (response.statusCode() != 200) {
             throw new WeiboParseException("请求访客genvisitor接口失败 HTTP " + response.statusCode());
         }
@@ -370,8 +354,7 @@ public class WeiboApiService {
                 .header("user-agent", USER_AGENT)
                 .GET()
                 .build();
-        HttpResponse<String> response = HTTP_CLIENT.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = HttpClientUtil.sendString(request);
         if (response.statusCode() != 200) {
             throw new WeiboParseException("请求访客incarnate接口失败 HTTP " + response.statusCode());
         }

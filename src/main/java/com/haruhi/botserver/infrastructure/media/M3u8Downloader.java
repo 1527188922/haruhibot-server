@@ -1,6 +1,7 @@
 package com.haruhi.botserver.infrastructure.media;
 
 import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import com.haruhi.botserver.shared.context.EventContext;
 
 import cn.hutool.core.util.CharsetUtil;
@@ -18,10 +19,8 @@ import org.apache.commons.lang3.tuple.MutablePair;
 import java.io.*;
 import java.net.MalformedURLException;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
@@ -38,15 +37,7 @@ public class M3u8Downloader {
     public static final String MERGED_FILE_NAME = "merged.mp4";
 
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
-    private static final Duration TS_REQUEST_TIMEOUT = Duration.ofSeconds(60);
-
-    /**
-     * HttpClient 线程安全，静态复用一份，避免每次请求都新建连接池
-     */
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
+    private static final Duration TS_REQUEST_TIMEOUT = Duration.ofMinutes(2);
 
     public static String getM3u8IndexContent(String m3u8Url, int timeout) {
         try {
@@ -55,8 +46,7 @@ public class M3u8Downloader {
                     .header("User-Agent", USER_AGENT)
                     .GET()
                     .build();
-            HttpResponse<String> response = HTTP_CLIENT.send(request,
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = HttpClientUtil.sendString(request);
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 log.error("获取m3u8索引响应异常 status:{} url:{}", response.statusCode(), m3u8Url);
                 return null;
@@ -223,8 +213,7 @@ public class M3u8Downloader {
                             .GET()
                             .build();
                     try {
-                        HttpResponse<InputStream> response = HTTP_CLIENT.send(request,
-                                HttpResponse.BodyHandlers.ofInputStream());
+                        HttpResponse<InputStream> response = HttpClientUtil.sendInputStream(request);
                         try (InputStream in = response.body()) {
                             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                                 log.error("下载ts响应异常 status:{} uri:{}", response.statusCode(), uri);

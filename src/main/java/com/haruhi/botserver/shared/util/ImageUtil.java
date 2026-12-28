@@ -24,7 +24,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
@@ -69,8 +68,6 @@ public final class ImageUtil {
      */
     private static final int SUPERSAMPLE = 4;
 
-    private static final Duration AVATAR_CONNECT_TIMEOUT = Duration.ofSeconds(5);
-
     private static final Duration AVATAR_READ_TIMEOUT = Duration.ofSeconds(8);
 
     private static final int COPY_BUFFER_SIZE = 8 * 1024;
@@ -83,14 +80,6 @@ public final class ImageUtil {
     private static final byte[] PNG_IEND = {
             0x00, 0x00, 0x00, 0x00, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82
     };
-
-    /**
-     * HttpClient 线程安全，复用一份，避免每次请求都新建连接池
-     */
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(AVATAR_CONNECT_TIMEOUT)
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
 
     private ImageUtil() {
     }
@@ -147,7 +136,7 @@ public final class ImageUtil {
                     .timeout(AVATAR_READ_TIMEOUT)
                     .GET()
                     .build();
-            HttpResponse<byte[]> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<byte[]> response = HttpClientUtil.sendByteArray(request);
             byte[] body = response.body();
             if (response.statusCode() != 200 || body == null || body.length == 0) {
                 throw new IOException("头像下载失败 status=" + response.statusCode() + " url=" + url);
