@@ -16,7 +16,6 @@ import org.apache.commons.lang3.tuple.MutablePair;
 import java.io.*;
 import java.net.MalformedURLException;
 import java.net.URI;
-import java.net.URL;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -136,6 +135,19 @@ public class M3u8Downloader {
     /**
      * 索引文件：outputTsFilesPath + \\ + index.m3u8
      * 合并文件：outputTsFilesPath + \\ + merged.mp4
+     * 使用默认UrlProcessor：相对路径按索引文件url拼接为完整地址
+     * @param m3u8IndexUrl
+     * @param outputTsFilesPath
+     * @param downloadThreads
+     */
+    public static void downloadTsAndMerge(String m3u8IndexUrl, File outputTsFilesPath, int downloadThreads, Comparator<File> sorter) {
+        downloadTsAndMerge(m3u8IndexUrl, outputTsFilesPath, downloadThreads,
+                (input, e) -> URI.create(m3u8IndexUrl).resolve(input.trim()).toString(), sorter);
+    }
+
+    /**
+     * 索引文件：outputTsFilesPath + \\ + index.m3u8
+     * 合并文件：outputTsFilesPath + \\ + merged.mp4
      * @param m3u8IndexUrl
      * @param outputTsFilesPath
      * @param downloadThreads
@@ -158,14 +170,12 @@ public class M3u8Downloader {
         String absolutePath = outputTsFilesPath.getAbsolutePath();
         List<MutablePair<String, File>> needDownload = mediaSegments.stream().map(e -> {
             String uri = e.uri();
-            try {
-                new URL(uri);
-            } catch (MalformedURLException ex) {
-                if(urlProcessor == null) {
+            if (!isAbsoluteUrl(uri)) {
+                if (urlProcessor == null) {
                     return null;
                 }
-                uri = urlProcessor.process(uri, ex);
-                log.info("处理后的url:{} 原url:{}",uri, e.uri());
+                uri = urlProcessor.process(uri, new MalformedURLException("ts分片url不是完整地址: " + uri));
+                log.info("处理后的url:{} 原url:{}", uri, e.uri());
             }
             String partFileName = getPartFileName(uri);
             File tsfile = new File(absolutePath + File.separator + partFileName);
@@ -239,6 +249,17 @@ public class M3u8Downloader {
         return failed;
     }
 
+    /**
+     * 判断是否为带scheme的完整url，相对路径（如 sample-000.ts、/path/x.ts）返回false
+     */
+    private static boolean isAbsoluteUrl(String url) {
+        try {
+            return URI.create(url).isAbsolute();
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     private static String getPartFileName(String url) {
         String[] split = url.split("/");
         String last = split[split.length - 1];
@@ -248,8 +269,7 @@ public class M3u8Downloader {
 
     public static void main(String[] args) {
         try {
-            downloadTsAndMerge("https://m3u8.cyz.app/kuais/v_fb00fd408a104fa68a879c4f2e67b5dc/index.m3u8",new File("D:\\temp\\test\\tstest"),4,
-                    (input, e) -> input,null);
+            downloadTsAndMerge("https://cdn.ai2done.com/sample-file/video/sample-1MB.m3u8",new File("D:\\temp\\test\\tstest"),4,null);
         } catch (Exception e) {
             e.printStackTrace();
         }
