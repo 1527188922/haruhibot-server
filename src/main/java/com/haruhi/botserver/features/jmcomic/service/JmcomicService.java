@@ -1150,8 +1150,7 @@ public class JmcomicService {
                             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                                 return false;
                             }
-                            Files.createDirectories(downloadTarget.toPath().getParent());
-                            Files.copy(in, downloadTarget.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                            FileUtil.writeToFile(in, downloadTarget, -1, -1, null);
                         }
                         return downloadTarget.exists() && downloadTarget.length() > 0;
                     }
@@ -1394,7 +1393,7 @@ public class JmcomicService {
                     log.error("下载jm图片响应异常 status={} imgUrl={}", response.statusCode(), imgUrl);
                     return;
                 }
-                Files.copy(in, tmpImgFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                FileUtil.writeToFile(in, tmpImgFile, -1, -1, null);
             }
             log.debug("下载图片完成：{} cost:{}", imgUrl, (System.currentTimeMillis() - l));
         } catch (InterruptedException e) {

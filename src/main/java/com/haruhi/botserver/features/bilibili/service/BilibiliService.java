@@ -21,6 +21,7 @@ import com.haruhi.botserver.features.bilibili.support.BilibiliIdConverter;
 import com.haruhi.botserver.features.bilibili.support.BilibiliSidUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.error.BusinessException;
+import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.HttpClientUtil;
 import com.haruhi.botserver.shared.util.XMLUtil;
 import lombok.AllArgsConstructor;
@@ -36,7 +37,6 @@ import javax.crypto.spec.SecretKeySpec;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -44,8 +44,6 @@ import java.net.URLEncoder;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -1026,7 +1024,14 @@ public class BilibiliService {
                 throw new BusinessException("下载视频失败，HTTP状态码：" + status);
             }
             long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
-            long written = writeBodyToFile(response.body(), file, contentLength, progress);
+            if (progress != null) {
+                progress.start();
+            }
+            long written = FileUtil.writeToFile(response.body(), file, -1, contentLength,
+                    progress == null ? null : progress::progress);
+            if (progress != null) {
+                progress.finish();
+            }
             if (contentLength > 0 && written != contentLength) {
                 throw new BusinessException("视频下载不完整：应为" + contentLength + "字节，实际" + written + "字节");
             }
@@ -1036,34 +1041,6 @@ public class BilibiliService {
         } catch (IOException e) {
             throw new BusinessException("下载视频失败：" + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()));
         }
-    }
-
-    private long writeBodyToFile(InputStream in, File file, long contentLength, StreamProgress progress) throws IOException {
-        if (progress != null) {
-            progress.start();
-        }
-        File parent = file.getParentFile();
-        if (parent != null) {
-            Files.createDirectories(parent.toPath());
-        }
-        long written = 0;
-        byte[] buffer = new byte[8 * 1024];
-        try (InputStream input = in;
-             OutputStream out = Files.newOutputStream(file.toPath(),
-                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-            int read;
-            while ((read = input.read(buffer)) >= 0) {
-                out.write(buffer, 0, read);
-                written += read;
-                if (progress != null) {
-                    progress.progress(contentLength, written);
-                }
-            }
-        }
-        if (progress != null) {
-            progress.finish();
-        }
-        return written;
     }
 
     /**

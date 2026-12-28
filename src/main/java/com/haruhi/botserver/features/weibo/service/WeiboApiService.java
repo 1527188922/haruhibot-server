@@ -16,7 +16,6 @@ import org.jsoup.Jsoup;
 import org.springframework.stereotype.Service;
 
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpRequest;
@@ -24,7 +23,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -74,7 +72,6 @@ public class WeiboApiService {
     private static final Duration API_TIMEOUT = Duration.ofSeconds(20);
     private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(20);
     private static final long MAX_MEDIA_BYTES = 300L * 1024 * 1024;
-    private static final int BUFFER_SIZE = 8 * 1024;
 
     private static final Pattern XSRF_PATTERN = Pattern.compile("(?:^|;\\s*)XSRF-TOKEN=([^;]+)");
 
@@ -155,26 +152,12 @@ public class WeiboApiService {
                     log.warn("微博媒体下载失败 status:{} url:{}", statusCode, StringUtils.abbreviate(url, 120));
                     return false;
                 }
-                Files.createDirectories(target.getParent());
-                long total = 0;
-                boolean overflow = false;
-                byte[] buffer = new byte[BUFFER_SIZE];
-                try (OutputStream out = Files.newOutputStream(target,
-                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-                    int read;
-                    while ((read = in.read(buffer)) >= 0) {
-                        total += read;
-                        if (total > MAX_MEDIA_BYTES) {
-                            overflow = true;
-                            break;
-                        }
-                        out.write(buffer, 0, read);
-                    }
-                }
-                if (overflow) {
+                long total;
+                try {
+                    total = FileUtil.writeToFile(in, target, MAX_MEDIA_BYTES, -1, null);
+                } catch (FileUtil.FileSizeLimitExceededException e) {
                     log.warn("微博媒体超过大小上限{}MB，已跳过 url:{}",
                             MAX_MEDIA_BYTES / 1024 / 1024, StringUtils.abbreviate(url, 120));
-                    deleteQuietly(target);
                     return false;
                 }
                 if (total <= 0) {

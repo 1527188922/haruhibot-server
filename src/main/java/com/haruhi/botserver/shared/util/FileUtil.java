@@ -131,6 +131,94 @@ public class FileUtil {
             position += want;
         }
     }
+
+    /**
+     * 流写入文件时的进度回调
+     */
+    @FunctionalInterface
+    public interface ProgressCallback {
+        /**
+         * @param total   总字节数（通常是 Content-Length，未知时为 -1）
+         * @param written 已写入字节数
+         */
+        void onProgress(long total, long written);
+    }
+
+    /**
+     * 写入流时超过大小上限
+     */
+    public static class FileSizeLimitExceededException extends IOException {
+        private final long maxBytes;
+
+        public FileSizeLimitExceededException(long maxBytes) {
+            super("文件大小超过上限：" + maxBytes + "字节");
+            this.maxBytes = maxBytes;
+        }
+
+        public long getMaxBytes() {
+            return maxBytes;
+        }
+    }
+
+    private static final int WRITE_BUFFER_SIZE = 8 * 1024;
+
+    /**
+     * 把输入流写入目标文件（覆盖写），自动创建父目录。
+     * <p>
+     * 超过 maxBytes 或写入过程中发生异常时，会删除不完整的目标文件。
+     * 输入流由调用方负责关闭。
+     *
+     * @param in       输入流
+     * @param target   目标文件
+     * @param maxBytes 最大允许字节数，<=0 表示不限制
+     * @param total    进度回调中的总字节数（通常为 Content-Length，未知传 -1）
+     * @param progress 进度回调，可为 null
+     * @return 实际写入字节数
+     */
+    public static long writeToFile(InputStream in, File target, long maxBytes, long total,
+                                   ProgressCallback progress) throws IOException {
+        return writeToFile(in, target.toPath(), maxBytes, total, progress);
+    }
+
+    /**
+     * 把输入流写入目标文件（覆盖写），自动创建父目录。
+     *
+     * @see #writeToFile(InputStream, File, long, long, ProgressCallback)
+     */
+    public static long writeToFile(InputStream in, Path target, long maxBytes, long total,
+                                   ProgressCallback progress) throws IOException {
+        Path parent = target.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        long written = 0;
+        byte[] buffer = new byte[WRITE_BUFFER_SIZE];
+        try (OutputStream out = Files.newOutputStream(target,
+                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+            int read;
+            while ((read = in.read(buffer)) >= 0) {
+                written += read;
+                if (maxBytes > 0 && written > maxBytes) {
+                    throw new FileSizeLimitExceededException(maxBytes);
+                }
+                out.write(buffer, 0, read);
+                if (progress != null) {
+                    progress.onProgress(total, written);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            deleteFileQuietly(target);
+            throw e;
+        }
+        return written;
+    }
+
+    private static void deleteFileQuietly(Path target) {
+        try {
+            Files.deleteIfExists(target);
+        } catch (IOException ignored) {
+        }
+    }
     public static File[] getFileList(String path){
         return getFileList(new File(path));
     }

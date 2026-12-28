@@ -21,8 +21,6 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
@@ -220,8 +218,7 @@ public class M3u8Downloader {
                                 return;
                             }
                             File file = mutablePair.getRight();
-                            file.delete();
-                            Files.copy(in, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                            FileUtil.writeToFile(in, file, -1, -1, null);
                         }
                     } catch (Exception e) {
                         failed.add(mutablePair);
