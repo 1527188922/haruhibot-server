@@ -1,7 +1,5 @@
 package com.haruhi.botserver.features.torrent.provider;
 
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
@@ -19,8 +17,14 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.net.URI;
 import java.net.URLDecoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +48,15 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
     private static final String ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
     private static final String ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6";
     private static final int TIMEOUT = 10 * 1000;
+    private static final Duration REQUEST_TIMEOUT = Duration.ofMillis(TIMEOUT);
+
+    /**
+     * HttpClient 线程安全，静态复用一份，避免每次请求都新建连接池
+     */
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(REQUEST_TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
 
     private static final Pattern ATOB_PATTERN = Pattern.compile("atob\\(['\"]([^'\"]+)['\"]\\)");
     private static final Pattern LOCATION_PATTERN = Pattern.compile("location\\.href\\s*=\\s*['\"]([^'\"]+)['\"]");
@@ -122,15 +135,13 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
     private String resolveBaseUrl() {
         String entry = Configs.getStr(ConfigKey.URL_CONF_CILIGOU_ENTRY, null);
         if (StringUtils.isNotBlank(entry)) {
-            try (HttpResponse response = HttpUtil.createGet(stripTrailingSlash(entry))
-                    .header("accept", ACCEPT)
-                    .header("accept-language", ACCEPT_LANGUAGE)
-                    .header("user-agent", USER_AGENT)
-                    .timeout(TIMEOUT)
-                    .execute()) {
-                String resolved = parseRedirectUrl(response.body());
-                if (StringUtils.isNotBlank(resolved)) {
-                    return stripTrailingSlash(resolved);
+            try {
+                HttpResponse<String> response = send(newRequestBuilder(stripTrailingSlash(entry)).GET().build());
+                if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                    String resolved = parseRedirectUrl(response.body());
+                    if (StringUtils.isNotBlank(resolved)) {
+                        return stripTrailingSlash(resolved);
+                    }
                 }
             } catch (Exception e) {
                 log.warn("解析磁力狗入口地址异常，使用配置的搜索站点地址", e);
@@ -141,6 +152,23 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
             throw new IllegalStateException("未配置磁力狗搜索站点地址");
         }
         return stripTrailingSlash(fallback);
+    }
+
+    private static HttpRequest.Builder newRequestBuilder(String url) {
+        return HttpRequest.newBuilder(URI.create(url))
+                .timeout(REQUEST_TIMEOUT)
+                .header("accept", ACCEPT)
+                .header("accept-language", ACCEPT_LANGUAGE)
+                .header("user-agent", USER_AGENT);
+    }
+
+    private static HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
+        try {
+            return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        }
     }
 
     private String parseRedirectUrl(String body) {
@@ -172,7 +200,8 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
         return null;
     }
 
-    private String requestSearch(String baseUrl, String keyword, TorrentSort sort, int page) {
+    private String requestSearch(String baseUrl, String keyword, TorrentSort sort, int page)
+            throws IOException, InterruptedException {
         StringBuilder url = new StringBuilder(baseUrl)
                 .append("/search?word=")
                 .append(encodeKeyword(keyword));
@@ -182,16 +211,13 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
         }
         url.append("&p=").append(page);
         String cookie = ensureCookie(baseUrl, false);
-        try (HttpResponse response = HttpUtil.createGet(url.toString())
-                .header("accept", ACCEPT)
-                .header("accept-language", ACCEPT_LANGUAGE)
-                .header("user-agent", USER_AGENT)
+        HttpRequest.Builder builder = newRequestBuilder(url.toString())
                 .header("referer", baseUrl + "/?from=bs5.org")
-                .cookie(cookie)
-                .timeout(TIMEOUT)
-                .execute()) {
-            return response.body();
+                .GET();
+        if (StringUtils.isNotBlank(cookie)) {
+            builder.header("cookie", cookie);
         }
+        return send(builder.build()).body();
     }
 
     /**
@@ -219,29 +245,23 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
             try {
                 Map<String, String> cookies = new LinkedHashMap<>();
                 String homeUrl = baseUrl + "/";
-                try (HttpResponse homeResp = HttpUtil.createGet(homeUrl)
-                        .header("accept", ACCEPT)
-                        .header("accept-language", ACCEPT_LANGUAGE)
-                        .header("user-agent", USER_AGENT)
-                        .timeout(TIMEOUT)
-                        .execute()) {
-                    collectCookies(homeResp, cookies);
-                }
-                String challengeBody;
-                try (HttpResponse challengeResp = HttpUtil.createPost(homeUrl)
-                        .header("accept", ACCEPT)
-                        .header("accept-language", ACCEPT_LANGUAGE)
+                HttpResponse<String> homeResp = send(newRequestBuilder(homeUrl).GET().build());
+                collectCookies(homeResp, cookies);
+
+                HttpRequest.Builder challengeBuilder = newRequestBuilder(homeUrl)
                         .header("content-type", "application/x-www-form-urlencoded")
                         .header("origin", baseUrl)
-                        .header("referer", homeUrl)
-                        .header("user-agent", USER_AGENT)
-                        .cookie(joinCookies(cookies))
-                        .body("act=challenge")
-                        .timeout(TIMEOUT)
-                        .execute()) {
-                    collectCookies(challengeResp, cookies);
-                    challengeBody = challengeResp.body();
+                        .header("referer", homeUrl);
+                String cookieForChallenge = joinCookies(cookies);
+                if (StringUtils.isNotBlank(cookieForChallenge)) {
+                    challengeBuilder.header("cookie", cookieForChallenge);
                 }
+                HttpRequest challengeRequest = challengeBuilder
+                        .POST(HttpRequest.BodyPublishers.ofString("act=challenge", StandardCharsets.UTF_8))
+                        .build();
+                HttpResponse<String> challengeResp = send(challengeRequest);
+                collectCookies(challengeResp, cookies);
+                String challengeBody = challengeResp.body();
                 JSONObject json = null;
                 try {
                     json = JSON.parseObject(challengeBody);
@@ -268,8 +288,8 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
         cachedBaseUrl = null;
     }
 
-    private void collectCookies(HttpResponse response, Map<String, String> cookies) {
-        List<String> setCookies = response.headerList("Set-Cookie");
+    private void collectCookies(HttpResponse<?> response, Map<String, String> cookies) {
+        List<String> setCookies = response.headers().allValues("Set-Cookie");
         if (CollectionUtils.isEmpty(setCookies)) {
             return;
         }
@@ -387,17 +407,19 @@ public class CiligouSearchProvider implements TorrentSearchProvider {
         }
     }
 
-    private String requestDetail(String detailUrl, String baseUrl, String cookie) {
-        try (HttpResponse response = HttpUtil.createGet(detailUrl)
-                .header("accept", ACCEPT)
-                .header("accept-language", ACCEPT_LANGUAGE)
-                .header("user-agent", USER_AGENT)
+    private String requestDetail(String detailUrl, String baseUrl, String cookie)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder builder = newRequestBuilder(detailUrl)
                 .header("referer", baseUrl + "/")
-                .cookie(cookie)
-                .timeout(TIMEOUT)
-                .execute()) {
-            return response.body();
+                .GET();
+        if (StringUtils.isNotBlank(cookie)) {
+            builder.header("cookie", cookie);
         }
+        HttpResponse<String> response = send(builder.build());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            return null;
+        }
+        return response.body();
     }
 
     /**
