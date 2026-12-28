@@ -1,7 +1,5 @@
 package com.haruhi.botserver.features.notify.service;
 
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
@@ -10,13 +8,18 @@ import com.haruhi.botserver.features.notify.model.NotifyReport;
 import com.haruhi.botserver.features.wecom.service.WeComPushService;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -149,13 +152,16 @@ public class NotificationService {
     }
 
     private NotifyReport.ChannelResult postJson(String url, String body) {
-        try (HttpResponse response = HttpRequest.post(url)
-                .header("Content-Type", "application/json")
-                .body(body)
-                .timeout(HTTP_TIMEOUT_MILLIS)
-                .execute()) {
-            if (!response.isOk()) {
-                return new NotifyReport.ChannelResult(CHANNEL_WEBHOOK, false, "HTTP " + response.getStatus());
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMillis(HTTP_TIMEOUT_MILLIS))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> response = HttpClientUtil.sendString(request);
+            int status = response.statusCode();
+            if (status < 200 || status >= 300) {
+                return new NotifyReport.ChannelResult(CHANNEL_WEBHOOK, false, "HTTP " + status);
             }
             String text = response.body();
             String error = extractError(text);
@@ -175,9 +181,15 @@ public class NotificationService {
     private NotifyReport.ChannelResult sendBark(String url, String title, String content) {
         String base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         String fullUrl = base + "/" + encode(title) + "/" + encode(content) + "?group=bot";
-        try (HttpResponse response = HttpRequest.get(fullUrl).timeout(HTTP_TIMEOUT_MILLIS).execute()) {
-            if (!response.isOk()) {
-                return new NotifyReport.ChannelResult(CHANNEL_WEBHOOK, false, "HTTP " + response.getStatus());
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(fullUrl))
+                    .timeout(Duration.ofMillis(HTTP_TIMEOUT_MILLIS))
+                    .GET()
+                    .build();
+            HttpResponse<String> response = HttpClientUtil.sendString(request);
+            int status = response.statusCode();
+            if (status < 200 || status >= 300) {
+                return new NotifyReport.ChannelResult(CHANNEL_WEBHOOK, false, "HTTP " + status);
             }
             String text = response.body();
             if (StringUtils.isNotBlank(text)) {

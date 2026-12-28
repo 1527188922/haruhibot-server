@@ -1,13 +1,12 @@
 package com.haruhi.botserver.features.torrent.provider;
 
 import cn.hutool.core.text.StrFormatter;
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.features.torrent.model.TorrentItem;
 import com.haruhi.botserver.features.torrent.model.TorrentSearchResult;
 import com.haruhi.botserver.features.torrent.model.TorrentSort;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -17,8 +16,13 @@ import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -66,12 +70,19 @@ public class BtbtlaSearchProvider implements TorrentSearchProvider {
     public String requestSearch(String keyword, int timeout) {
         String url = StrFormatter.format("{}/search/{}", getDomain(),
                 URLEncoder.encode(keyword, StandardCharsets.UTF_8).replace("+", "%20"));
-        try (HttpResponse response = HttpUtil.createGet(url)
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMillis(timeout))
                 .header("referer", getDomain())
                 .header("user-agent", USER_AGENT)
-                .timeout(timeout)
-                .execute()) {
-            return response.body();
+                .GET()
+                .build();
+        try {
+            return HttpClientUtil.sendString(request).body();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("请求bt影视被中断", e);
         }
     }
 

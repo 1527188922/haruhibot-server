@@ -1,8 +1,5 @@
 package com.haruhi.botserver.features.pixiv.job;
 
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
@@ -10,6 +7,7 @@ import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.features.pixiv.persistence.entity.PixivSqlite;
 import com.haruhi.botserver.infrastructure.scheduling.AbstractJob;
 import com.haruhi.botserver.shared.context.EventContext;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import com.haruhi.botserver.features.pixiv.service.PixivSqliteService;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -22,7 +20,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.Serializable;
-import java.nio.charset.StandardCharsets;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
@@ -120,20 +121,23 @@ public class DownloadPixivJob extends AbstractJob {
 
         @Override
         public LoliconPixResp call() throws Exception {
-            String s = HttpUtil.urlWithForm(Configs.getStr(ConfigKey.URL_CONF_LOLICON), param, StandardCharsets.UTF_8, false);
-            HttpRequest httpRequest = HttpUtil.createGet(s).timeout(12 * 1000);
-            try (HttpResponse response = httpRequest.execute()){
-                if (!response.isOk()) {
-                    log.error("response.getStatus() = {}",response.getStatus());
-                    return null;
-                }
-                String body = response.body();
-                if(StringUtils.isBlank(body)){
-                    log.error("response = null");
-                    return null;
-                }
-                return JSONObject.parseObject(body, LoliconPixResp.class);
+            String s = HttpClientUtil.buildUrlWithQuery(Configs.getStr(ConfigKey.URL_CONF_LOLICON), param);
+            HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(s))
+                    .timeout(Duration.ofMillis(12 * 1000))
+                    .header("User-Agent", HttpClientUtil.USER_AGENT)
+                    .GET()
+                    .build();
+            HttpResponse<String> response = HttpClientUtil.sendString(httpRequest);
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.error("response.getStatus() = {}", response.statusCode());
+                return null;
             }
+            String body = response.body();
+            if(StringUtils.isBlank(body)){
+                log.error("response = null");
+                return null;
+            }
+            return JSONObject.parseObject(body, LoliconPixResp.class);
         }
     }
 

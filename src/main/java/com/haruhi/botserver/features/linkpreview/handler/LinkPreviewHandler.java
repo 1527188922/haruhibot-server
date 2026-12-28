@@ -6,9 +6,6 @@ import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 
 import cn.hutool.core.io.unit.DataSizeUtil;
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
 import com.haruhi.botserver.features.torrent.client.model.whatslink.AnalysisMagnetLinkResp;
@@ -16,6 +13,7 @@ import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.Sender;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import com.haruhi.botserver.shared.util.LinkUtil;
 import com.haruhi.botserver.shared.util.StringUtil;
 import com.haruhi.botserver.bot.session.Bot;
@@ -24,7 +22,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
-import java.nio.charset.StandardCharsets;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -117,10 +117,14 @@ public class LinkPreviewHandler implements IAllMessageHandler {
     private AnalysisMagnetLinkResp request(String link){
         HashMap<String, Object> urlParam = new HashMap<>();
         urlParam.put("url",link);
-        String s = HttpUtil.urlWithForm(Configs.getStr(ConfigKey.URL_CONF_WHATS_LINK), urlParam, StandardCharsets.UTF_8, false);
-        HttpRequest httpRequest = HttpUtil.createGet(s).timeout(6000);
-        try (HttpResponse response = httpRequest.execute()){
-            return JSONObject.parseObject(response.body(), AnalysisMagnetLinkResp.class);
+        String s = HttpClientUtil.buildUrlWithQuery(Configs.getStr(ConfigKey.URL_CONF_WHATS_LINK), urlParam);
+        try {
+            HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(s))
+                    .timeout(Duration.ofMillis(6000))
+                    .header("User-Agent", HttpClientUtil.USER_AGENT)
+                    .GET()
+                    .build();
+            return JSONObject.parseObject(HttpClientUtil.sendString(httpRequest).body(), AnalysisMagnetLinkResp.class);
         }catch (Exception e){
             log.error("预览磁力异常 {}",link,e);
             return null;

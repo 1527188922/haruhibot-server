@@ -8,11 +8,9 @@ import com.haruhi.botserver.configuration.service.Configs;
 
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import com.haruhi.botserver.integration.onebot.model.CqCodeTypeEnum;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
 import com.haruhi.botserver.features.ai.client.model.qingyunke.ChatResp;
@@ -26,7 +24,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -99,10 +99,14 @@ public class QingyunkeChatHandler implements IAllMessageHandler, IDebounceable<M
         urlParam.put("appid",0);
         urlParam.put("msg",message.getText(-1));
 
-        String s = HttpUtil.urlWithForm(Configs.getStr(ConfigKey.URL_CONF_QINGYUNKE_AI_CHAT), urlParam, StandardCharsets.UTF_8, false);
-        HttpRequest httpRequest = HttpUtil.createGet(s).timeout(8000);
-        try (HttpResponse response = httpRequest.execute()){
-            String body = response.body();
+        String s = HttpClientUtil.buildUrlWithQuery(Configs.getStr(ConfigKey.URL_CONF_QINGYUNKE_AI_CHAT), urlParam);
+        try {
+            HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(s))
+                    .timeout(Duration.ofMillis(8000))
+                    .header("User-Agent", HttpClientUtil.USER_AGENT)
+                    .GET()
+                    .build();
+            String body = HttpClientUtil.sendString(httpRequest).body();
             if (StringUtils.isBlank(body)) {
                 return;
             }

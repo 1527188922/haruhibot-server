@@ -1,9 +1,6 @@
 package com.haruhi.botserver.features.express.service;
 
 import cn.hutool.core.util.URLUtil;
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.features.express.client.model.baidu.ExpressCompanyResp;
@@ -11,9 +8,13 @@ import com.haruhi.botserver.features.express.client.model.baidu.ExpressDetailRes
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,20 +104,22 @@ public class BaiduExpressService {
      */
     public String queryCompany(String nu) {
         String url = GET_COM_URL + URLUtil.encode(nu);
-        try (HttpResponse response = HttpUtil.createGet(url)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", ALAYN_ACCEPT)
-                .header("Accept-Language", ACCEPT_LANGUAGE)
-                .header("Referer", ALAYN_REFERER)
-                .header("sec-ch-ua", SEC_CH_UA)
-                .header("sec-ch-ua-mobile", SEC_CH_UA_MOBILE)
-                .header("sec-ch-ua-platform", SEC_CH_UA_PLATFORM)
-                .header("Sec-Fetch-Dest", ALAYN_SEC_FETCH_DEST)
-                .header("Sec-Fetch-Mode", ALAYN_SEC_FETCH_MODE)
-                .header("Sec-Fetch-Site", ALAYN_SEC_FETCH_SITE)
-                .timeout(TIMEOUT_MILLIS)
-                .execute()) {
-            String body = response.body();
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", ALAYN_ACCEPT)
+                    .header("Accept-Language", ACCEPT_LANGUAGE)
+                    .header("Referer", ALAYN_REFERER)
+                    .header("sec-ch-ua", SEC_CH_UA)
+                    .header("sec-ch-ua-mobile", SEC_CH_UA_MOBILE)
+                    .header("sec-ch-ua-platform", SEC_CH_UA_PLATFORM)
+                    .header("Sec-Fetch-Dest", ALAYN_SEC_FETCH_DEST)
+                    .header("Sec-Fetch-Mode", ALAYN_SEC_FETCH_MODE)
+                    .header("Sec-Fetch-Site", ALAYN_SEC_FETCH_SITE)
+                    .GET()
+                    .build();
+            String body = HttpClientUtil.sendString(request).body();
             ExpressCompanyResp resp = JSONObject.parseObject(body, ExpressCompanyResp.class);
             if (resp == null || !Integer.valueOf(0).equals(resp.getCode()) || resp.getData() == null) {
                 DbLog.warn(BusinessModuleEnum.EXPRESS, "识别快递公司失败 nu:{} body:{}",
@@ -216,23 +219,24 @@ public class BaiduExpressService {
      * @return 卡片数据，未下发卡片或请求异常返回null
      */
     private Card requestCard() {
-        HttpRequest request = HttpUtil.createGet(SEARCH_URL)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", ACCEPT)
-                .header("Accept-Language", ACCEPT_LANGUAGE)
-                .header("Cache-Control", "max-age=0")
-                .header("Connection", "keep-alive")
-                .header("Sec-Fetch-Dest", "document")
-                .header("Sec-Fetch-Mode", "navigate")
-                .header("Sec-Fetch-Site", "none")
-                .header("Sec-Fetch-User", "?1")
-                .header("Upgrade-Insecure-Requests", "1")
-                .header("sec-ch-ua", SEC_CH_UA)
-                .header("sec-ch-ua-mobile", "?0")
-                .header("sec-ch-ua-platform", "\"Windows\"")
-                .timeout(SEARCH_TIMEOUT_MILLIS);
-        try (HttpResponse response = request.execute()) {
-            String html = response.body();
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(SEARCH_URL))
+                    .timeout(Duration.ofMillis(SEARCH_TIMEOUT_MILLIS))
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", ACCEPT)
+                    .header("Accept-Language", ACCEPT_LANGUAGE)
+                    .header("Cache-Control", "max-age=0")
+                    .header("Sec-Fetch-Dest", "document")
+                    .header("Sec-Fetch-Mode", "navigate")
+                    .header("Sec-Fetch-Site", "none")
+                    .header("Sec-Fetch-User", "?1")
+                    .header("Upgrade-Insecure-Requests", "1")
+                    .header("sec-ch-ua", SEC_CH_UA)
+                    .header("sec-ch-ua-mobile", "?0")
+                    .header("sec-ch-ua-platform", "\"Windows\"")
+                    .GET()
+                    .build();
+            String html = HttpClientUtil.sendString(request).body();
             JSONObject data = findCardData(html);
             if (data == null) {
                 DbLog.warn(BusinessModuleEnum.EXPRESS, "搜索页未下发快递卡片，页面长度:{}", html == null ? 0 : html.length());
@@ -316,12 +320,14 @@ public class BaiduExpressService {
                 + "&appid=4001"
                 + "&nu=" + URLUtil.encode(nu)
                 + "&com=" + URLUtil.encode(com);
-        try (HttpResponse response = HttpUtil.createGet(url)
-                .header("User-Agent", USER_AGENT)
-                .header("Cookie", DETAIL_COOKIE)
-                .timeout(TIMEOUT_MILLIS)
-                .execute()) {
-            String body = response.body();
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                    .header("User-Agent", USER_AGENT)
+                    .header("Cookie", DETAIL_COOKIE)
+                    .GET()
+                    .build();
+            String body = HttpClientUtil.sendString(request).body();
             ExpressDetailResp resp = JSONObject.parseObject(body, ExpressDetailResp.class);
             if (resp == null) {
                 DbLog.warn(BusinessModuleEnum.EXPRESS, "查询物流详情返回空 nu:{} body:{}",

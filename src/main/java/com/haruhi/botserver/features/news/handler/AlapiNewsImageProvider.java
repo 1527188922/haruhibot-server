@@ -1,14 +1,16 @@
 package com.haruhi.botserver.features.news.handler;
 
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,10 +32,15 @@ public class AlapiNewsImageProvider implements NewsImageProvider {
         Map<String, Object> params = new HashMap<>();
         params.put("token", Configs.getStr(ConfigKey.NEWS_ALAPI_TOKEN));
         params.put("format", "json");
-        String url = HttpUtil.urlWithForm(Configs.getStr(ConfigKey.NEWS_ALAPI_URL), params, StandardCharsets.UTF_8, false);
+        String url = HttpClientUtil.buildUrlWithQuery(Configs.getStr(ConfigKey.NEWS_ALAPI_URL), params);
 
-        try (HttpResponse response = HttpUtil.createGet(url).timeout(TIMEOUT_MILLIS).execute()) {
-            JSONObject json = JSONObject.parseObject(response.body());
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                    .header("User-Agent", HttpClientUtil.USER_AGENT)
+                    .GET()
+                    .build();
+            JSONObject json = JSONObject.parseObject(HttpClientUtil.sendString(request).body());
             if (json == null || !json.getBooleanValue("success")) {
                 throw new IllegalStateException("alapi返回失败：" + (json == null ? "响应为空" : json.getString("message")));
             }
@@ -43,6 +50,11 @@ public class AlapiNewsImageProvider implements NewsImageProvider {
                 throw new IllegalStateException("alapi未返回image字段");
             }
             return image;
+        } catch (IOException e) {
+            throw new IllegalStateException("alapi请求异常", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("alapi请求被中断", e);
         }
     }
 }

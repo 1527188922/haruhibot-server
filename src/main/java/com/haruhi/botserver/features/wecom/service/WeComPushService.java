@@ -8,11 +8,14 @@ import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
@@ -129,7 +132,12 @@ public class WeComPushService {
         }
         try {
             String url = SEND_URL + "?access_token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
-            String resp = cn.hutool.http.HttpUtil.post(url, body.toJSONString(), HTTP_TIMEOUT_MILLIS);
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMillis(HTTP_TIMEOUT_MILLIS))
+                    .header("Content-Type", "application/json; charset=UTF-8")
+                    .POST(HttpRequest.BodyPublishers.ofString(body.toJSONString(), StandardCharsets.UTF_8))
+                    .build();
+            String resp = HttpClientUtil.sendString(request).body();
             if (StringUtils.isBlank(resp)) {
                 return SendResult.fail(-1, "企业微信接口无响应");
             }
@@ -156,7 +164,11 @@ public class WeComPushService {
             String url = TOKEN_URL
                     + "?corpid=" + URLEncoder.encode(corpId, StandardCharsets.UTF_8)
                     + "&corpsecret=" + URLEncoder.encode(secret, StandardCharsets.UTF_8);
-            String resp = cn.hutool.http.HttpUtil.get(url, HTTP_TIMEOUT_MILLIS);
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofMillis(HTTP_TIMEOUT_MILLIS))
+                    .GET()
+                    .build();
+            String resp = HttpClientUtil.sendString(request).body();
             if (StringUtils.isBlank(resp)) {
                 log.error("获取企业微信 access_token 失败：接口无响应");
                 return null;
