@@ -3,7 +3,6 @@ package com.haruhi.botserver.features.bilibili.service;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
 
-import cn.hutool.http.*;
 import cn.hutool.core.io.StreamProgress;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.alibaba.fastjson.JSONArray;
@@ -22,6 +21,7 @@ import com.haruhi.botserver.features.bilibili.support.BilibiliIdConverter;
 import com.haruhi.botserver.features.bilibili.support.BilibiliSidUtil;
 import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.shared.error.BusinessException;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import com.haruhi.botserver.shared.util.XMLUtil;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -33,13 +33,20 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -274,14 +281,23 @@ public class BilibiliService {
         param.put("bvid",bv);
         param.put("jsonp","jsonp");
 
-        String s = HttpUtil.urlWithForm(Configs.getStr(ConfigKey.URL_CONF_BILIBILI_PLAYER_CID), param, StandardCharsets.UTF_8, false);
-        HttpRequest httpRequest = HttpUtil.createGet(s)
-                .timeout(10 * 1000);
-        try (HttpResponse response = httpRequest.execute()){
-            BilibiliBaseResp<List<PlayerInfoResp>> listBilibiliBaseResp = JSONObject.parseObject(response.body(), new TypeReference<BilibiliBaseResp<List<PlayerInfoResp>>>() {
+        String s = HttpClientUtil.buildUrlWithQuery(Configs.getStr(ConfigKey.URL_CONF_BILIBILI_PLAYER_CID), param);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(s))
+                .timeout(Duration.ofSeconds(10))
+                .header("User-Agent", HttpClientUtil.USER_AGENT)
+                .GET()
+                .build();
+        try {
+            String body = HttpClientUtil.sendString(request).body();
+            BilibiliBaseResp<List<PlayerInfoResp>> listBilibiliBaseResp = JSONObject.parseObject(body, new TypeReference<BilibiliBaseResp<List<PlayerInfoResp>>>() {
             });
             return Objects.nonNull(listBilibiliBaseResp) && CollectionUtils.isNotEmpty(listBilibiliBaseResp.getData())
                     ? listBilibiliBaseResp.getData().getFirst() : null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("获取b站视频cid被中断", e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -296,10 +312,19 @@ public class BilibiliService {
         Map<String, Object> param = new HashMap<>();
         param.put("oid",cid);
 
-        String s = HttpUtil.urlWithForm(Configs.getStr(ConfigKey.URL_CONF_BILIBILI_BULLET_CHAR), param, StandardCharsets.UTF_8, false);
-        HttpRequest httpRequest = HttpUtil.createGet(s).timeout(10 * 1000);
-        try (HttpResponse response = httpRequest.execute()){
-            return XMLUtil.convertXmlToObject(BulletChatResp.class, response.body());
+        String s = HttpClientUtil.buildUrlWithQuery(Configs.getStr(ConfigKey.URL_CONF_BILIBILI_BULLET_CHAR), param);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(s))
+                .timeout(Duration.ofSeconds(10))
+                .header("User-Agent", HttpClientUtil.USER_AGENT)
+                .GET()
+                .build();
+        try {
+            return XMLUtil.convertXmlToObject(BulletChatResp.class, HttpClientUtil.sendString(request).body());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("获取b站弹幕被中断", e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -339,17 +364,19 @@ public class BilibiliService {
         body.put("uids", uids);
 
         String url = Configs.getStr(ConfigKey.URL_CONF_BILIBILI_LIVE_STATUS);
-        HttpRequest httpRequest = HttpRequest.post(url)
-                .contentType(ContentType.JSON.getValue())
-                .body(body.toJSONString())
-                .timeout(REQUEST_TIMEOUT_MILLIS);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMillis(REQUEST_TIMEOUT_MILLIS))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toJSONString(), StandardCharsets.UTF_8));
         for (Map.Entry<String, String> entry : getLiveHeaders().entrySet()) {
-            httpRequest.header(entry.getKey(), entry.getValue(), true);
+            builder.header(entry.getKey(), entry.getValue());
         }
-        try (HttpResponse response = httpRequest.execute()){
+        try {
+            HttpResponse<String> response = HttpClientUtil.sendString(builder.build());
             String respBody = response.body();
-            if (response.getStatus() != HttpStatus.HTTP_OK || StringUtils.isBlank(respBody)) {
-                DbLog.error(BusinessModuleEnum.BILIBILI,"请求b站直播状态接口失败 url:{} status:{} body:{}",url,response.getStatus(),respBody);
+            int status = response.statusCode();
+            if (status != HttpURLConnection.HTTP_OK || StringUtils.isBlank(respBody)) {
+                DbLog.error(BusinessModuleEnum.BILIBILI,"请求b站直播状态接口失败 url:{} status:{} body:{}",url,status,respBody);
                 return null;
             }
             JSONObject root = JSONObject.parseObject(respBody);
@@ -503,10 +530,11 @@ public class BilibiliService {
      * @return {buvid3, buvid4}，获取失败返回null
      */
     private String[] fetchDeviceId(){
-        try (HttpResponse response = createGetRequest(BILIBILI_FINGER_SPI_URL, false).execute()){
+        try {
+            HttpResponse<String> response = HttpClientUtil.sendString(createGetRequest(BILIBILI_FINGER_SPI_URL, false));
             String body = response.body();
-            if (response.getStatus() != HttpStatus.HTTP_OK || StringUtils.isBlank(body)) {
-                DbLog.warn(BusinessModuleEnum.BILIBILI,"获取b站设备标识失败 status:{} body:{}", response.getStatus(), body);
+            if (response.statusCode() != HttpURLConnection.HTTP_OK || StringUtils.isBlank(body)) {
+                DbLog.warn(BusinessModuleEnum.BILIBILI,"获取b站设备标识失败 status:{} body:{}", response.statusCode(), body);
                 return null;
             }
             JSONObject json = JSONObject.parseObject(body);
@@ -582,16 +610,18 @@ public class BilibiliService {
     }
 
     public String getRedirectUrl(String url){
-        HttpRequest httpRequest = HttpUtil.createGet(url).setFollowRedirects(false)
-                .timeout(REQUEST_TIMEOUT_MILLIS);
-        for (Map.Entry<String, String> entry : getHeaders(false).entrySet()) {
-            httpRequest.header(entry.getKey(), entry.getValue(), true);
-        }
-        try (HttpResponse execute = httpRequest.execute()){
-            if (execute.getStatus() >= HttpStatus.HTTP_BAD_REQUEST) {
+        HttpRequest request = createGetRequest(url, false);
+        try {
+            HttpResponse<Void> execute = HttpClientUtil.sendDiscarding(HttpClientUtil.NO_REDIRECT, request);
+            if (execute.statusCode() >= HttpURLConnection.HTTP_BAD_REQUEST) {
                 return null;
             }
-            return execute.header("Location");
+            return execute.headers().firstValue("Location").orElse(null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("获取b站重定向地址被中断", e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -686,16 +716,17 @@ public class BilibiliService {
             put("hexsign", hexSign);
             put("context[ts]", ts);
         }};
-        String s = HttpUtil.urlWithForm("https://api.bilibili.com/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket",
-                param,
-                StandardCharsets.UTF_8,
-                false);
+        String s = HttpClientUtil.buildUrlWithQuery("https://api.bilibili.com/bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket",
+                param);
 
-        HttpRequest request = HttpRequest.post(s);
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder(URI.create(s))
+                .timeout(Duration.ofMillis(REQUEST_TIMEOUT_MILLIS))
+                .POST(HttpRequest.BodyPublishers.noBody());
         for (Map.Entry<String, String> entry : getHeaders(false).entrySet()) {
-            request.header(entry.getKey(), entry.getValue(), true);
+            requestBuilder.header(entry.getKey(), entry.getValue());
         }
-        try (HttpResponse response = request.execute()){
+        try {
+            HttpResponse<String> response = HttpClientUtil.sendString(requestBuilder.build());
             String body = response.body();
             BilibiliBaseResp<BilibiliTickResp> tickResp = JSONObject.parseObject(body, new TypeReference<BilibiliBaseResp<BilibiliTickResp>>() {
             });
@@ -750,8 +781,9 @@ public class BilibiliService {
                                          boolean wbiSign, boolean refreshWbiKey){
         String s = buildUrl(url, urlParam, wbiSign, refreshWbiKey);
         Map<String, String> headers = getHeaders(true);
-        try (HttpResponse execute = createGetRequest(s, true).execute()){
-            int status = execute.getStatus();
+        try {
+            HttpResponse<String> execute = HttpClientUtil.sendString(createGetRequest(s, true));
+            int status = execute.statusCode();
             String body = execute.body();
             BilibiliBaseResp<T> resp = JSONObject.parseObject(body, responseType);
             if (Objects.isNull(resp)) {
@@ -778,18 +810,16 @@ public class BilibiliService {
     }
 
     /**
-     * 构造GET请求
-     * <p>
-     * 注意必须用 {@code header(name, value, true)} 覆盖hutool自带的默认请求头：
-     * hutool 的 {@code HttpRequest.get()} 自带一个 "Chrome/75 ... Hutool" 的UserAgent和默认Accept，
-     * 用 {@code addHeaders} 是追加，实际会发出两个User-Agent和两个Accept，这本身就是一个很好认的爬虫特征
+     * 构造带统一浏览器请求头的 GET 请求
      */
     private HttpRequest createGetRequest(String url, boolean cookie){
-        HttpRequest httpRequest = HttpRequest.get(url).timeout(REQUEST_TIMEOUT_MILLIS);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMillis(REQUEST_TIMEOUT_MILLIS))
+                .GET();
         for (Map.Entry<String, String> entry : getHeaders(cookie).entrySet()) {
-            httpRequest.header(entry.getKey(), entry.getValue(), true);
+            builder.header(entry.getKey(), entry.getValue());
         }
-        return httpRequest;
+        return builder.build();
     }
 
     /**
@@ -874,11 +904,11 @@ public class BilibiliService {
 
     private String buildUrl(String url, Map<String, Object> urlParam, boolean wbiSign, boolean refreshWbiKey) {
         if (!wbiSign) {
-            return HttpUtil.urlWithForm(url, urlParam, StandardCharsets.UTF_8, false);
+            return HttpClientUtil.buildUrlWithQuery(url, urlParam);
         }
         Map<String, Object> signedParam = signWbiParams(urlParam, refreshWbiKey);
         if (signedParam == null) {
-            return HttpUtil.urlWithForm(url, urlParam, StandardCharsets.UTF_8, false);
+            return HttpClientUtil.buildUrlWithQuery(url, urlParam);
         }
         return url + "?" + buildQueryString(signedParam);
     }
@@ -947,9 +977,10 @@ public class BilibiliService {
     }
 
     private String fetchWbiMixinKey() {
-        try (HttpResponse response = createGetRequest(BILIBILI_NAV_URL, true).execute()) {
-            if (response.getStatus() != HttpStatus.HTTP_OK) {
-                log.error("获取b站wbi key失败 status:{} body:{}", response.getStatus(), response.body());
+        try {
+            HttpResponse<String> response = HttpClientUtil.sendString(createGetRequest(BILIBILI_NAV_URL, true));
+            if (response.statusCode() != HttpURLConnection.HTTP_OK) {
+                log.error("获取b站wbi key失败 status:{} body:{}", response.statusCode(), response.body());
                 return null;
             }
             JSONObject body = JSONObject.parseObject(response.body());
@@ -979,23 +1010,60 @@ public class BilibiliService {
     }
 
     /**
-     * 下载视频，progress 不为空时回调下载进度（hutool 会带上content-length与已下载字节数）
+     * 下载视频，progress 不为空时回调下载进度（回调参数为 content-length 与已下载字节数）
      */
     public void downloadVideo(String url, File file, int timeout, StreamProgress progress){
-        HttpRequest httpRequest = HttpUtil.createGet(url, true)
-                .addHeaders(getHeaders(false))
-                .timeout(timeout);
-        try (HttpResponse response = httpRequest.execute()){
-            int status = response.getStatus();
-            if (status != HttpStatus.HTTP_OK) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMillis(timeout))
+                .GET();
+        for (Map.Entry<String, String> entry : getHeaders(false).entrySet()) {
+            builder.header(entry.getKey(), entry.getValue());
+        }
+        try {
+            HttpResponse<InputStream> response = HttpClientUtil.sendInputStream(builder.build());
+            int status = response.statusCode();
+            if (status != HttpURLConnection.HTTP_OK) {
                 throw new BusinessException("下载视频失败，HTTP状态码：" + status);
             }
-            long contentLength = response.contentLength();
-            long written = response.writeBody(file, progress);
+            long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
+            long written = writeBodyToFile(response.body(), file, contentLength, progress);
             if (contentLength > 0 && written != contentLength) {
                 throw new BusinessException("视频下载不完整：应为" + contentLength + "字节，实际" + written + "字节");
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException("下载视频被中断");
+        } catch (IOException e) {
+            throw new BusinessException("下载视频失败：" + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()));
         }
+    }
+
+    private long writeBodyToFile(InputStream in, File file, long contentLength, StreamProgress progress) throws IOException {
+        if (progress != null) {
+            progress.start();
+        }
+        File parent = file.getParentFile();
+        if (parent != null) {
+            Files.createDirectories(parent.toPath());
+        }
+        long written = 0;
+        byte[] buffer = new byte[8 * 1024];
+        try (InputStream input = in;
+             OutputStream out = Files.newOutputStream(file.toPath(),
+                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+            int read;
+            while ((read = input.read(buffer)) >= 0) {
+                out.write(buffer, 0, read);
+                written += read;
+                if (progress != null) {
+                    progress.progress(contentLength, written);
+                }
+            }
+        }
+        if (progress != null) {
+            progress.finish();
+        }
+        return written;
     }
 
     /**

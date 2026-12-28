@@ -110,8 +110,12 @@ public final class HttpClientUtil {
             return url;
         }
         String query = params.entrySet().stream()
+                .filter(entry -> entry.getKey() != null && entry.getValue() != null)
                 .map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue()))
                 .collect(Collectors.joining("&"));
+        if (query.isEmpty()) {
+            return url;
+        }
         return url + (url.contains("?") ? "&" : "?") + query;
     }
 
