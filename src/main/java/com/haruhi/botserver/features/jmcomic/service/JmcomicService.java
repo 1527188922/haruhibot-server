@@ -6,10 +6,6 @@ import com.haruhi.botserver.configuration.metadata.ConfigKey;
 
 import cn.hutool.core.text.StrFormatter;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.http.HttpException;
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.luciad.imageio.webp.CompressionType;
 import com.luciad.imageio.webp.WebPWriteParam;
@@ -79,9 +75,16 @@ import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
 import java.io.*;
 import java.net.SocketTimeoutException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
@@ -109,6 +112,22 @@ public class JmcomicService {
     public static final String IMAGE_DOMAIN = JmLineCatalog.DEFAULT_IMAGE_HOST;
     public static final String COVER_DOMAIN = "cdn-msp3.18comic.vip";
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
+
+    private static final Duration API_REQUEST_TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration IMAGE_REQUEST_TIMEOUT = Duration.ofSeconds(10);
+
+    /**
+     * HttpClient 线程安全，静态复用一份，避免每次请求都新建连接池
+     */
+    private static final HttpClient API_HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+
+    private static final HttpClient IMAGE_HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(4))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
 
     public static final String JM_DEFAULT_PASSWORD = "1234";
 
@@ -201,16 +220,37 @@ public class JmcomicService {
      * 每次重试都重新建请求（不复用上一次已超时的连接），签名时间戳沿用第一次的，
      * 这样重试拿到的响应依然能用同一个ts解密。
      */
-    private String executeGet(String url, HttpHeaders headerParam, boolean utf8) {
-        HttpRequest httpRequest = HttpUtil.createGet(url)
-                .addHeaders(headerParam.toSingleValueMap())
-                .timeout(10000);
-        if (utf8) {
-            httpRequest.charset(StandardCharsets.UTF_8);
+    private String executeGet(String url, HttpHeaders headerParam) throws IOException, InterruptedException {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
+                .timeout(API_REQUEST_TIMEOUT)
+                .GET();
+        applyHeaders(builder, headerParam);
+        try {
+            HttpResponse<String> response = API_HTTP_CLIENT.send(builder.build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return response.body();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
         }
-        try (HttpResponse httpResponse = httpRequest.execute()) {
-            return httpResponse.body();
+    }
+
+    private static void applyHeaders(HttpRequest.Builder builder, HttpHeaders headers) {
+        headers.forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
+    }
+
+    private static String encodeForm(Map<String, ?> params) {
+        return params.entrySet().stream()
+                .map(entry -> URLEncoder.encode(String.valueOf(entry.getKey()), StandardCharsets.UTF_8)
+                        + "=" + URLEncoder.encode(String.valueOf(entry.getValue()), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+    }
+
+    static String buildUrlWithQuery(String url, Map<String, ?> params) {
+        if (params == null || params.isEmpty()) {
+            return url;
         }
+        return url + "?" + encodeForm(params);
     }
 
     /**
@@ -232,14 +272,13 @@ public class JmcomicService {
 
     /**
      * 异常链上是否存在网络超时。
-     * Hutool 会把 IOException 包成 HttpException，所以这里沿 cause 链找 SocketTimeoutException
-     * （连接超时、读超时、写超时都是它）
+     * JDK HttpClient 的连接/请求超时抛 HttpTimeoutException，读响应体时仍可能是 SocketTimeoutException
      */
     private static boolean isNetworkTimeout(Throwable throwable) {
         Throwable current = throwable;
         // 限制遍历深度，避免异常链异常时死循环
         for (int depth = 0; current != null && depth < 10; depth++) {
-            if (current instanceof SocketTimeoutException) {
+            if (current instanceof HttpTimeoutException || current instanceof SocketTimeoutException) {
                 return true;
             }
             current = current.getCause();
@@ -307,14 +346,16 @@ public class JmcomicService {
         formData.put("username", username);
         formData.put("password", password);
         formData.put("lang", languageOrDefault(language).getCode());
-        HttpRequest httpRequest = HttpUtil.createPost(url).form(formData)
-                .addHeaders(headerParam.toSingleValueMap())
-                .timeout(10000);
-        try (HttpResponse httpResponse = httpRequest.execute()){
-            JSONObject jsonObject = parseJmBody(httpResponse.body(), "/login");
-            String data = decryptData(ts, requireData(jsonObject, "/login"));
-            return JSONObject.parseObject(data, UserProfile.class);
-        }
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
+                .timeout(API_REQUEST_TIMEOUT)
+                .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                .POST(HttpRequest.BodyPublishers.ofString(encodeForm(formData), StandardCharsets.UTF_8));
+        applyHeaders(builder, headerParam);
+        HttpResponse<String> httpResponse = API_HTTP_CLIENT.send(builder.build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        JSONObject jsonObject = parseJmBody(httpResponse.body(), "/login");
+        String data = decryptData(ts, requireData(jsonObject, "/login"));
+        return JSONObject.parseObject(data, UserProfile.class);
     }
 
     /**
@@ -1107,20 +1148,23 @@ public class JmcomicService {
         File downloadTarget = encrypt ? tmpFile : file;
         try {
             boolean result = RetryUtil.retry(maxAttempt, 100, false,
-                    //属于这几个异常表示需要重试
-                    e -> ((e instanceof HttpException) && (e.getCause() instanceof java.net.SocketTimeoutException))
-                            || (e instanceof cn.hutool.core.io.IORuntimeException) && (e.getCause() instanceof java.net.SocketTimeoutException),
+                    // 网络超时需要重试
+                    JmcomicService::isNetworkTimeout,
                     _result -> !_result,
                     () -> {
-                        HttpRequest httpRequest = HttpRequest.get(imgUrl)
+                        HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(imgUrl))
+                                .timeout(IMAGE_REQUEST_TIMEOUT)
                                 .header("User-Agent", USER_AGENT)
-                                .setConnectionTimeout(4 * 1000)
-                                .setReadTimeout(10 * 1000);
-                        try (HttpResponse response = httpRequest.executeAsync()) {
-                            if (!response.isOk()) {
+                                .GET()
+                                .build();
+                        HttpResponse<InputStream> response = IMAGE_HTTP_CLIENT.send(httpRequest,
+                                HttpResponse.BodyHandlers.ofInputStream());
+                        try (InputStream in = response.body()) {
+                            if (response.statusCode() < 200 || response.statusCode() >= 300) {
                                 return false;
                             }
-                            response.writeBody(downloadTarget);
+                            Files.createDirectories(downloadTarget.toPath().getParent());
+                            Files.copy(in, downloadTarget.toPath(), StandardCopyOption.REPLACE_EXISTING);
                         }
                         return downloadTarget.exists() && downloadTarget.length() > 0;
                     }
@@ -1318,21 +1362,29 @@ public class JmcomicService {
     public byte[] downloadImage(String imgUrl) {
         log.debug("开始下载图片：{}", imgUrl);
         long l = System.currentTimeMillis();
-        HttpRequest httpRequest = HttpRequest.get(imgUrl)
-                .setConnectionTimeout(4 * 1000)
-                .setReadTimeout(10 * 1000);
-        try (HttpResponse execute = httpRequest.execute()){
-            byte[] res = execute.bodyBytes();
+        HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(imgUrl))
+                .timeout(IMAGE_REQUEST_TIMEOUT)
+                .GET()
+                .build();
+        try {
+            HttpResponse<byte[]> response = IMAGE_HTTP_CLIENT.send(httpRequest,
+                    HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.error("下载jm图片响应异常 status={} imgUrl={}", response.statusCode(), imgUrl);
+                return null;
+            }
+            byte[] res = response.body();
             log.debug("下载图片完成：{} cost:{}", imgUrl, (System.currentTimeMillis() - l));
             return res;
-        }catch (HttpException e){
-            if (e.getCause() instanceof SocketTimeoutException) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.error("下载jm图片被中断 {}", imgUrl, e);
+        } catch (IOException e) {
+            if (isNetworkTimeout(e)) {
                 log.error("下载jm图片超时 {}", imgUrl, e);
-            }else{
+            } else {
                 log.error("下载jm图片网络异常 {}", imgUrl, e);
             }
-        }catch (Exception e) {
-            log.error("下载jm图片异常 {}", imgUrl, e);
         }
         return null;
     }
@@ -1345,22 +1397,31 @@ public class JmcomicService {
     public void downloadImage(String imgUrl, File tmpImgFile) {
         log.debug("开始下载图片：{}", imgUrl);
         long l = System.currentTimeMillis();
-        HttpRequest httpRequest = HttpUtil.createGet(imgUrl, true)
-                .setConnectionTimeout(4 * 1000)
-                .setReadTimeout(10 * 1000);
-        try (HttpResponse response = httpRequest.executeAsync()){
-            if (!response.isOk()) {
-                return;
+        HttpRequest httpRequest = HttpRequest.newBuilder(URI.create(imgUrl))
+                .timeout(IMAGE_REQUEST_TIMEOUT)
+                .GET()
+                .build();
+        try {
+            HttpResponse<InputStream> response = IMAGE_HTTP_CLIENT.send(httpRequest,
+                    HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream in = response.body()) {
+                if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    log.error("下载jm图片响应异常 status={} imgUrl={}", response.statusCode(), imgUrl);
+                    return;
+                }
+                Files.copy(in, tmpImgFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
-            response.writeBody(tmpImgFile);
             log.debug("下载图片完成：{} cost:{}", imgUrl, (System.currentTimeMillis() - l));
-        }catch (HttpException e){
-            if (e.getCause() instanceof SocketTimeoutException) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.error("下载jm图片被中断 {}", imgUrl, e);
+        } catch (IOException e) {
+            if (isNetworkTimeout(e)) {
                 log.error("下载jm图片超时 {}", imgUrl, e);
-            }else{
+            } else {
                 log.error("下载jm图片网络异常 {}", imgUrl, e);
             }
-        }catch (Exception e) {
+        } catch (Exception e) {
             DbLog.error(BusinessModuleEnum.JMCOMIC,
                     "下载jm图片异常 imgUrl={} tmpImgFile={}", imgUrl, tmpImgFile.getAbsolutePath(), e);
         }
@@ -1601,10 +1662,10 @@ public class JmcomicService {
             urlParam.put("id", aid);
             withLanguage(urlParam, language);
 
-            String s = HttpUtil.urlWithForm(url, urlParam, StandardCharsets.UTF_8, false);
+            String s = buildUrlWithQuery(url, urlParam);
             // 网络超时按 jm.request.album.retry 重试；ts 不变，重试拿到的响应仍能正常解密
             String body = withTimeoutRetry(Configs.getInt(ConfigKey.JM_REQUEST_ALBUM_RETRY, 0),
-                    () -> executeGet(s, headerParam, false));
+                    () -> executeGet(s, headerParam));
             JSONObject jsonObject = parseJmBody(body, "/album");
             String encryptedData = requireData(jsonObject, "/album");
 
@@ -1671,10 +1732,10 @@ public class JmcomicService {
         urlParam.put("page", page < 1 ? DEFAULT_SEARCH_PAGE : page);
         urlParam.put("o", (sort == null ? JmSearchSortEnum.DEFAULT : sort).getSort());
         withLanguage(urlParam, language);
-        String s = HttpUtil.urlWithForm(url, urlParam, StandardCharsets.UTF_8, false);
+        String s = buildUrlWithQuery(url, urlParam);
         // 网络超时按 jm.request.search.retry 重试
         String body = withTimeoutRetry(Configs.getInt(ConfigKey.JM_REQUEST_SEARCH_RETRY, 0),
-                () -> executeGet(s, headerParam, true));
+                () -> executeGet(s, headerParam));
         JSONObject jsonObject = parseJmBody(body, "/search");
         String data = decryptData(ts, requireData(jsonObject, "/search"));
         return JSONObject.parseObject(data, SearchResp.class);
@@ -1841,10 +1902,10 @@ public class JmcomicService {
         urlParam.put("id", chapterId);
         withLanguage(urlParam, language);
 
-        String s = HttpUtil.urlWithForm(url, urlParam, StandardCharsets.UTF_8, false);
+        String s = buildUrlWithQuery(url, urlParam);
         // 网络超时按 jm.request.chapter.retry 重试；下载任务重试时也是从这里继续请求章节
         String body = withTimeoutRetry(Configs.getInt(ConfigKey.JM_REQUEST_CHAPTER_RETRY, 0),
-                () -> executeGet(s, headerParam, false));
+                () -> executeGet(s, headerParam));
         JSONObject jsonObject = parseJmBody(body, "/chapter");
         String data = decryptData(ts, requireData(jsonObject, "/chapter"));
         return JSONObject.parseObject(data, Chapter.class);
@@ -1889,13 +1950,14 @@ public class JmcomicService {
             urlParam.put("express", "off");
             withLanguage(urlParam, language);
 
-            String s = HttpUtil.urlWithForm(url, urlParam, StandardCharsets.UTF_8, false);
-            HttpRequest httpRequest = HttpUtil.createGet(s)
-                    .addHeaders(httpHeaders.toSingleValueMap())
-                    .timeout(10000);
-            try (HttpResponse httpResponse = httpRequest.execute()){
-                return parseScrambleId(httpResponse.body());
-            }
+            String s = buildUrlWithQuery(url, urlParam);
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(s))
+                    .timeout(API_REQUEST_TIMEOUT)
+                    .GET();
+            applyHeaders(builder, httpHeaders);
+            HttpResponse<String> httpResponse = API_HTTP_CLIENT.send(builder.build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return parseScrambleId(httpResponse.body());
         }catch (Exception e){
             log.error("getScrambleId 异常 cid:{}",chapterId,e);
             return 220_980;

@@ -1,10 +1,8 @@
 package com.haruhi.botserver.features.jmcomic.service;
 
-import cn.hutool.http.HttpUtil;
 import com.haruhi.botserver.features.jmcomic.model.JmApiLanguage;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -38,8 +36,8 @@ class JmcomicLanguageTest {
         Map<String, Object> params = new HashMap<>();
         params.put("id", "452699");
         JmcomicService.withLanguage(params, JmApiLanguage.DEFAULT);
-        // 与 JmcomicService 内部拼URL的方式一致（Hutool urlWithForm，空格编码为%20）
-        String url = HttpUtil.urlWithForm("https://example.com/album", params, StandardCharsets.UTF_8, false);
+        // 与 JmcomicService 内部拼URL的方式一致
+        String url = JmcomicService.buildUrlWithQuery("https://example.com/album", params);
         assertTrue(url.contains("lang=CN"), url);
         assertTrue(url.contains("id=452699"), url);
     }
