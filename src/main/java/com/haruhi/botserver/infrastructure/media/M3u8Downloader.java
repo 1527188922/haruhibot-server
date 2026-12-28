@@ -111,6 +111,13 @@ public class M3u8Downloader {
         }
     }
 
+    /**
+     * 下载索引文件到本地目录
+     * 索引文件如果存在且内容非空，则跳过下载直接返回索引txt内容
+     * @param m3u8IndexUrl 索引文件url
+     * @param outputTsFilesPath 下载目录
+     * @return 索引文件txt内容
+     */
     public static String downloadIndexFile(String m3u8IndexUrl, File outputTsFilesPath) {
         String m3u8IndexContent = null;
         String absolutePath = outputTsFilesPath.getAbsolutePath();
@@ -122,7 +129,7 @@ public class M3u8Downloader {
             }
         }
         if (StringUtils.isBlank(m3u8IndexContent)) {
-            // 本地为获取到 请求url
+            // 本地未获取到 请求url
             m3u8IndexContent = getM3u8IndexContent(m3u8IndexUrl, 10 * 1000);
             if (StringUtils.isBlank(m3u8IndexContent)) {
                 return null;
@@ -161,17 +168,20 @@ public class M3u8Downloader {
                 : (input, e) -> URI.create(m3u8IndexUrl).resolve(input.trim()).toString();
         List<MediaSegment> mediaSegments = mediaPlaylist.mediaSegments();
         String absolutePath = outputTsFilesPath.getAbsolutePath();
+        // <ts分片完整url, 文件本地保存路径>
         List<MutablePair<String, File>> needDownload = mediaSegments.stream().map(e -> {
             String uri = e.uri();
             if (!isAbsoluteUrl(uri)) {
                 uri = urlProcessor.process(uri, new MalformedURLException("ts分片url不是完整地址: " + uri));
                 log.info("处理后的url:{} 原url:{}", uri, e.uri());
             }
+            // 从ts分片url提取文件名，取url最后一截作为文件名
             String partFileName = getPartFileName(uri);
             File tsfile = new File(absolutePath + File.separator + partFileName);
             return MutablePair.of(uri, tsfile);
-        }).filter(Objects::nonNull).filter(e -> {
+        }).filter(e -> {
             File tsfile = e.getRight();
+            // 找出不存在本地ts分片文件的进行下载
             return !tsfile.exists() || !tsfile.isFile() || tsfile.length() <= 0;
         }).collect(Collectors.toList());
         List<MutablePair<String, File>> failedMutablePairs = null;
