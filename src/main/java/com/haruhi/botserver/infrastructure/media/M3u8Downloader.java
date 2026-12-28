@@ -8,6 +8,8 @@ import io.lindstrom.m3u8.model.MediaPlaylist;
 import io.lindstrom.m3u8.model.MediaSegment;
 import io.lindstrom.m3u8.parser.MediaPlaylistParser;
 import io.lindstrom.m3u8.parser.PlaylistParserException;
+import lombok.Data;
+import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -135,45 +137,33 @@ public class M3u8Downloader {
     /**
      * 索引文件：outputTsFilesPath + \\ + index.m3u8
      * 合并文件：outputTsFilesPath + \\ + merged.mp4
-     * 使用默认UrlProcessor：相对路径按索引文件url拼接为完整地址
-     * @param m3u8IndexUrl
-     * @param outputTsFilesPath
-     * @param downloadThreads
+     * UrlProcessor未设置时，默认将相对路径按索引文件url拼接为完整地址
+     * @param options 下载配置
      */
-    public static void downloadTsAndMerge(String m3u8IndexUrl, File outputTsFilesPath, int downloadThreads, Comparator<File> sorter) {
-        downloadTsAndMerge(m3u8IndexUrl, outputTsFilesPath, downloadThreads,
-                (input, e) -> URI.create(m3u8IndexUrl).resolve(input.trim()).toString(), sorter);
-    }
-
-    /**
-     * 索引文件：outputTsFilesPath + \\ + index.m3u8
-     * 合并文件：outputTsFilesPath + \\ + merged.mp4
-     * @param m3u8IndexUrl
-     * @param outputTsFilesPath
-     * @param downloadThreads
-     */
-    public static void downloadTsAndMerge(String m3u8IndexUrl, File outputTsFilesPath, int downloadThreads, UrlProcessor urlProcessor, Comparator<File> sorter) {
+    public static void downloadTsAndMerge(DownloadOptions options) {
+        String m3u8IndexUrl = options.getM3u8IndexUrl();
+        File outputTsFilesPath = options.getOutputTsFilesPath();
         String m3u8IndexContent = downloadIndexFile(m3u8IndexUrl, outputTsFilesPath);
         if (StringUtils.isBlank(m3u8IndexContent)) {
-            log.error("索引文件获取失败 {}",m3u8IndexUrl);
+            log.error("索引文件获取失败 {}", m3u8IndexUrl);
             return;
         }
         MediaPlaylist mediaPlaylist = null;
         try {
             mediaPlaylist = readPlaylist(m3u8IndexContent);
         } catch (PlaylistParserException e) {
-            log.error("解析索引内容异常 {}",m3u8IndexContent,e);
+            log.error("解析索引内容异常 {}", m3u8IndexContent, e);
             return;
         }
 
+        UrlProcessor urlProcessor = options.getUrlProcessor() != null
+                ? options.getUrlProcessor()
+                : (input, e) -> URI.create(m3u8IndexUrl).resolve(input.trim()).toString();
         List<MediaSegment> mediaSegments = mediaPlaylist.mediaSegments();
         String absolutePath = outputTsFilesPath.getAbsolutePath();
         List<MutablePair<String, File>> needDownload = mediaSegments.stream().map(e -> {
             String uri = e.uri();
             if (!isAbsoluteUrl(uri)) {
-                if (urlProcessor == null) {
-                    return null;
-                }
                 uri = urlProcessor.process(uri, new MalformedURLException("ts分片url不是完整地址: " + uri));
                 log.info("处理后的url:{} 原url:{}", uri, e.uri());
             }
@@ -188,7 +178,7 @@ public class M3u8Downloader {
         if (CollectionUtils.isNotEmpty(needDownload)) {
             int last = -1;
             do{
-                failedMutablePairs = downloadTs(needDownload, downloadThreads);
+                failedMutablePairs = downloadTs(needDownload);
                 if (last == failedMutablePairs.size()) {
                     log.error("上次失败ts数量和本次相同，结束下载 {}",last);
                     break;
@@ -207,10 +197,10 @@ public class M3u8Downloader {
             log.error("不存在ts后缀的文件 {}",outputTsFilesPath);
             return;
         }
-        mergeTsFiles(Arrays.asList(files), new File(absolutePath + File.separator + MERGED_FILE_NAME), true,sorter);
+        mergeTsFiles(Arrays.asList(files), new File(absolutePath + File.separator + MERGED_FILE_NAME), options.isDelts(), options.getSorter());
     }
 
-    private static List<MutablePair<String, File>> downloadTs(List<MutablePair<String, File>> needDownload, int downloadThreads) {
+    private static List<MutablePair<String, File>> downloadTs(List<MutablePair<String, File>> needDownload) {
         List<MutablePair<String, File>> failed = new ArrayList<>();
         try (ExecutorService executorService = EventContext.wrap(Executors.newVirtualThreadPerTaskExecutor())){
             CountDownLatch countDownLatch = new CountDownLatch(needDownload.size());
@@ -269,10 +259,28 @@ public class M3u8Downloader {
 
     public static void main(String[] args) {
         try {
-            downloadTsAndMerge("https://cdn.ai2done.com/sample-file/video/sample-1MB.m3u8",new File("D:\\temp\\test\\tstest"),4,null);
+            downloadTsAndMerge(new DownloadOptions()
+                    .setM3u8IndexUrl("https://cdn.ai2done.com/sample-file/video/sample-1MB.m3u8")
+                    .setOutputTsFilesPath(new File("D:\\temp\\test\\tstest"))
+                    .setDelts(false));
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    @Data
+    @Accessors(chain = true)
+    public static class DownloadOptions {
+        /** 索引文件url */
+        private String m3u8IndexUrl;
+        /** ts分片输出目录，同时存放 index.m3u8 与 merged.mp4 */
+        private File outputTsFilesPath;
+        /** 非完整url的分片处理器，未设置时默认按索引文件url拼接 */
+        private UrlProcessor urlProcessor;
+        /** ts文件排序器，合并前排序 */
+        private Comparator<File> sorter;
+        /** 合并完成后是否删除ts文件 */
+        private boolean delts = true;
     }
 
     @FunctionalInterface

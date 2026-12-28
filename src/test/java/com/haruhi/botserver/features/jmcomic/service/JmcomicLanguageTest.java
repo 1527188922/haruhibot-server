@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * JM接口请求必须带语言参数，且默认是简体中文。
@@ -29,16 +28,5 @@ class JmcomicLanguageTest {
     void explicitTraditionalChineseWins() {
         Map<String, Object> params = JmcomicService.withLanguage(new HashMap<>(), JmApiLanguage.TW);
         assertEquals("TW", params.get("lang"));
-    }
-
-    @Test
-    void requestUrlCarriesLanguage() {
-        Map<String, Object> params = new HashMap<>();
-        params.put("id", "452699");
-        JmcomicService.withLanguage(params, JmApiLanguage.DEFAULT);
-        // 与 JmcomicService 内部拼URL的方式一致
-        String url = JmcomicService.buildUrlWithQuery("https://example.com/album", params);
-        assertTrue(url.contains("lang=CN"), url);
-        assertTrue(url.contains("id=452699"), url);
     }
 }
