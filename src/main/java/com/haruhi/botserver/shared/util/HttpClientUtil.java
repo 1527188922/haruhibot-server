@@ -2,6 +2,7 @@ package com.haruhi.botserver.shared.util;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,6 +11,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.Inflater;
+import java.util.zip.InflaterInputStream;
 
 /**
  * 全局共享的 JDK HttpClient。
@@ -77,6 +81,39 @@ public final class HttpClientUtil {
     public static HttpResponse<InputStream> sendInputStream(HttpClient client, HttpRequest request)
             throws IOException, InterruptedException {
         return send(client, request, HttpResponse.BodyHandlers.ofInputStream());
+    }
+
+    /**
+     * 使用默认客户端发送请求，并根据响应头 Content-Encoding 返回解压后的响应体输入流，调用方负责关闭流
+     */
+    public static InputStream sendDecodedInputStream(HttpRequest request) throws IOException, InterruptedException {
+        HttpResponse<InputStream> response = sendInputStream(request);
+        InputStream body = response.body();
+        String contentEncoding = response.headers().firstValue("Content-Encoding").orElse("").trim();
+        try {
+            if ("gzip".equalsIgnoreCase(contentEncoding)) {
+                return new GZIPInputStream(body);
+            }
+            if ("deflate".equalsIgnoreCase(contentEncoding)) {
+                return inflate(body);
+            }
+            return body;
+        } catch (IOException e) {
+            body.close();
+            throw e;
+        }
+    }
+
+    /**
+     * 解压deflate流，自动兼容zlib包装与不带zlib头的原始deflate
+     */
+    private static InputStream inflate(InputStream in) throws IOException {
+        PushbackInputStream pbis = new PushbackInputStream(in, 2);
+        byte[] header = pbis.readNBytes(2);
+        pbis.unread(header, 0, header.length);
+        boolean zlibWrapped = header.length == 2 && (header[0] & 0xFF) == 0x78
+                && ((((header[0] & 0xFF) << 8) | (header[1] & 0xFF)) % 31 == 0);
+        return new InflaterInputStream(pbis, new Inflater(!zlibWrapped));
     }
 
     /**

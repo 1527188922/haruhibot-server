@@ -53,6 +53,20 @@ public class XMLUtil {
     }
 
     /**
+     * xml流转换成对象
+     */
+    public static <T> T convertXmlToObject(Class<T> clazz, InputStream xmlStream) {
+        try {
+            JAXBContext context = JAXBContext.newInstance(clazz);
+            Unmarshaller unmarshal = context.createUnmarshaller();
+            return (T)unmarshal.unmarshal(xmlStream);
+        } catch (Exception e) {
+            logger.error("xml流转java对象异常", e);
+        }
+        return null;
+    }
+
+    /**
      * 将对象转xml文件
      *
      * @param obj

@@ -316,8 +316,8 @@ public class BilibiliService {
                 .header("User-Agent", HttpClientUtil.USER_AGENT)
                 .GET()
                 .build();
-        try {
-            return XMLUtil.convertXmlToObject(BulletChatResp.class, HttpClientUtil.sendString(request).body());
+        try (InputStream xmlStream = HttpClientUtil.sendDecodedInputStream(request)) {
+            return XMLUtil.convertXmlToObject(BulletChatResp.class, xmlStream);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("获取b站弹幕被中断", e);
@@ -751,8 +751,12 @@ public class BilibiliService {
 //            System.out.println(liveStatusInfoByUids);
 
 
-            BilibiliBaseResp<VideoDetail> videoDetail = bilibiliService.getVideoDetail("BV1ZsaB6HE2U");
-            System.out.println(videoDetail.getRaw());
+//            BilibiliBaseResp<VideoDetail> videoDetail = bilibiliService.getVideoDetail("BV1ZsaB6HE2U");
+//            System.out.println(videoDetail.getRaw());
+            PlayerInfoResp playerInfoResp = bilibiliService.getPlayerInfo("BV1Js411o76u");
+            Long cid = playerInfoResp.getCid();
+            BulletChatResp chatList = bilibiliService.getChatList(cid);
+            System.out.println();
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
