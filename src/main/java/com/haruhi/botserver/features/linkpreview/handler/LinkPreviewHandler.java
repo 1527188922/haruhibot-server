@@ -1,5 +1,6 @@
 package com.haruhi.botserver.features.linkpreview.handler;
 
+import com.haruhi.botserver.bootstrap.WebResourceConfig;
 import com.haruhi.botserver.bot.handler.IAllMessageHandler;
 
 import com.haruhi.botserver.configuration.service.Configs;
@@ -13,7 +14,11 @@ import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.Sender;
+import com.haruhi.botserver.shared.context.EventContext;
+import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.HttpClientUtil;
+import com.haruhi.botserver.shared.util.IdUtil;
+import com.haruhi.botserver.shared.util.ImageUtil;
 import com.haruhi.botserver.shared.util.LinkUtil;
 import com.haruhi.botserver.shared.util.StringUtil;
 import com.haruhi.botserver.bot.session.Bot;
@@ -22,18 +27,47 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Component
 @Slf4j
 public class LinkPreviewHandler implements IAllMessageHandler {
 
+    /**
+     * 群聊预览图高斯模糊强度（标准差，单位像素），与 avscan 保持一致
+     */
+    private static final double GROUP_IMAGE_BLUR_SIGMA = 4.3;
+    private static final Duration IMAGE_DOWNLOAD_TIMEOUT = Duration.ofSeconds(10);
+    private static final int IMAGE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
+    private static final Set<String> IMAGE_SUFFIXES = Set.of("jpg", "jpeg", "png", "gif", "webp", "bmp");
+
+    private final WebResourceConfig webResourceConfig;
+
+    public LinkPreviewHandler(WebResourceConfig webResourceConfig) {
+        this.webResourceConfig = webResourceConfig;
+    }
 
     @Override
     public int weight() {
@@ -64,25 +98,34 @@ public class LinkPreviewHandler implements IAllMessageHandler {
     private void handle(Bot bot, Message message, String link) {
         AnalysisMagnetLinkResp resp = request(link);
         if(resp == null || resp.getCount() == null || resp.getCount() == 0){
-            send(bot, message, "磁力未解析出结果\n"+link);
+            send(bot, message, MessageHolder.instanceText("磁力未解析出结果\n"+link));
             return;
         }
         if(StringUtils.isNotBlank(resp.getError())){
-            send(bot, message, "磁力解析异常\n"+resp.getError());
+            send(bot, message, MessageHolder.instanceText("磁力解析异常\n"+resp.getError()));
             return;
         }
-        send(bot, message, formatterResp(resp));
+        List<String> urls = collectScreenshotUrls(resp);
+        Map<String, String> imagePaths = processImages(urls, message.isGroupMsg());
+        List<MessageHolder> holders = new ArrayList<>(MessageHolder.instanceText(formatterResp(resp)));
+        for (String url : urls) {
+            String imagePath = imagePaths.get(url);
+            if (imagePath != null) {
+                holders.add(MessageHolder.instanceImage(imagePath));
+            }
+        }
+        send(bot, message, holders);
     }
 
-    private void send(Bot bot, Message message, String text) {
+    private void send(Bot bot, Message message, List<MessageHolder> holders) {
         if (message.isGroupMsg()) {
             ForwardMsgItem item = ForwardMsgItem.instance(message.getUserId(), resolveNickname(bot, message),
-                    MessageHolder.instanceText(text));
+                    holders);
             bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
                     Collections.singletonList(item));
             return;
         }
-        bot.sendPrivateMessage(message.getUserId(), MessageHolder.instanceText(text));
+        bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), holders);
     }
 
     private String resolveNickname(Bot bot, Message message) {
@@ -106,12 +149,144 @@ public class LinkPreviewHandler implements IAllMessageHandler {
             String size = DataSizeUtil.format(resp.getSize());
             stringBuilder.append("\n").append("总大小：").append(size);
         }
-        if (!CollectionUtils.isEmpty(resp.getScreenshots())) {
-            List<String> collect = resp.getScreenshots().stream().map(AnalysisMagnetLinkResp.Screenshots::getScreenshot).collect(Collectors.toList());
-            String join = StringUtils.join(collect, "\n");
-            stringBuilder.append("\n预览图链接：\n").append(join);
-        }
         return stringBuilder.toString();
+    }
+
+    /**
+     * 提取预览图地址，按出现顺序去重并过滤空白
+     */
+    private List<String> collectScreenshotUrls(AnalysisMagnetLinkResp resp) {
+        if (CollectionUtils.isEmpty(resp.getScreenshots())) {
+            return Collections.emptyList();
+        }
+        Set<String> urls = new LinkedHashSet<>();
+        for (AnalysisMagnetLinkResp.Screenshots screenshot : resp.getScreenshots()) {
+            if (screenshot != null && StringUtils.isNotBlank(screenshot.getScreenshot())) {
+                urls.add(screenshot.getScreenshot());
+            }
+        }
+        return new ArrayList<>(urls);
+    }
+
+    /**
+     * 并发下载并处理全部预览图（每个 url 一个虚拟线程，不限制并发）；
+     * 群聊做高斯模糊，私聊直接保留下载的原图；处理失败的 url 不放入结果，后续跳过该图
+     */
+    private Map<String, String> processImages(List<String> urls, boolean blur) {
+        if (urls.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        File dir = FileUtil.mkdirs(FileUtil.getLinkPreviewTempDir());
+        Map<String, String> imagePaths = new ConcurrentHashMap<>();
+        List<Callable<Void>> tasks = new ArrayList<>(urls.size());
+        for (String url : urls) {
+            tasks.add(() -> {
+                File file = processImage(url, dir, blur);
+                if (file != null) {
+                    imagePaths.put(url, buildImageSendPath(file));
+                }
+                return null;
+            });
+        }
+        try (ExecutorService executor = EventContext.wrap(Executors.newVirtualThreadPerTaskExecutor())) {
+            executor.invokeAll(tasks);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return imagePaths;
+    }
+
+    /**
+     * 下载单张预览图：群聊模糊后以 jpg 落盘，私聊直接将原始下载文件转正；
+     * 任一步骤失败返回 null，不中断整条消息
+     */
+    private File processImage(String url, File dir, boolean blur) {
+        File rawFile = new File(dir, "raw-" + IdUtil.uuid() + ".tmp");
+        try {
+            downloadImage(url, rawFile);
+            if (!blur) {
+                File target = new File(dir, "linkpreview-" + IdUtil.uuid() + resolveSuffix(url));
+                Files.move(rawFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                return target;
+            }
+            BufferedImage source = ImageIO.read(rawFile);
+            if (source == null) {
+                throw new IOException("图片解码失败：" + url);
+            }
+            BufferedImage blurred = ImageUtil.gaussianBlur(source, GROUP_IMAGE_BLUR_SIGMA);
+            File target = new File(dir, "linkpreview-" + IdUtil.uuid() + ".jpg");
+            if (!ImageIO.write(blurred, "jpg", target)) {
+                throw new IOException("图片编码失败：" + target.getAbsolutePath());
+            }
+            return target;
+        } catch (Exception e) {
+            log.warn("磁力预览图处理失败 url:{} blur:{}", url, blur, e);
+            return null;
+        } finally {
+            FileUtil.deleteFile(rawFile);
+        }
+    }
+
+    /**
+     * 流式下载图片到指定文件，边下载边写入并校验大小上限
+     */
+    private void downloadImage(String url, File target) throws IOException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(IMAGE_DOWNLOAD_TIMEOUT)
+                .header("User-Agent", HttpClientUtil.USER_AGENT)
+                .GET()
+                .build();
+        HttpResponse<InputStream> response;
+        try {
+            response = HttpClientUtil.sendInputStream(request);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("下载图片被中断：" + url, e);
+        }
+        if (response.statusCode() != 200) {
+            try (InputStream ignored = response.body()) {
+                throw new IOException("图片下载失败 status=" + response.statusCode() + " url=" + url);
+            }
+        }
+        long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
+        long written;
+        try (InputStream in = response.body()) {
+            written = FileUtil.writeToFile(in, target, IMAGE_DOWNLOAD_MAX_BYTES, contentLength, null);
+        }
+        if (written <= 0) {
+            throw new IOException("图片下载失败，内容为空 url=" + url);
+        }
+    }
+
+    /**
+     * 同机部署走 file:// 本地路径，跨机走本服务对外 http 地址
+     */
+    private String buildImageSendPath(File file) {
+        if (Configs.getBool(ConfigKey.SAME_MACHINE_QQCLIENT)) {
+            return "file://" + file.getAbsolutePath();
+        }
+        return webResourceConfig.webHomePath() + "/" + FileUtil.DIR_APP_TEMP + "/" + FileUtil.DIR_LINK_PREVIEW
+                + "/" + file.getName();
+    }
+
+    /**
+     * 从 url 路径推断图片后缀，无法识别时默认 jpg
+     */
+    private String resolveSuffix(String url) {
+        try {
+            String path = URI.create(url).getPath();
+            if (path != null) {
+                int dot = path.lastIndexOf('.');
+                if (dot >= 0 && dot < path.length() - 1) {
+                    String suffix = path.substring(dot + 1).toLowerCase(Locale.ROOT);
+                    if (IMAGE_SUFFIXES.contains(suffix)) {
+                        return "." + suffix;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return ".jpg";
     }
 
     private AnalysisMagnetLinkResp request(String link){

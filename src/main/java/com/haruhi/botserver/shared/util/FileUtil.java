@@ -53,6 +53,7 @@ public class FileUtil {
     public static final String DIR_XPARSE = "xparse";
     public static final String DIR_WEIBO = "weibo";
     public static final String DIR_AVSCAN = "avscan";
+    public static final String DIR_LINK_PREVIEW = "linkPreview";
     
     public static final String FILE_NAME_HUAQ_TEMPLATE = "huaQTemplate.gif";
     public static final String FILE_NAME_JUMP_TEMPLATE = "jumpTemplate.gif";
@@ -616,6 +617,14 @@ public class FileUtil {
      */
     public static String getAvscanTempDir(){
         return getAppTempDir() + File.separator + DIR_AVSCAN;
+    }
+
+    /**
+     * 链接预览图临时目录
+     * /apps/haruhibotServer/temp/linkPreview
+     */
+    public static String getLinkPreviewTempDir(){
+        return getAppTempDir() + File.separator + DIR_LINK_PREVIEW;
     }
 
     public static String getFaceDir(){
