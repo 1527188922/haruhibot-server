@@ -177,7 +177,8 @@ class ConfigsTest {
         assertEquals("url_conf.agefans", ConfigKey.URL_CONF_AGEFANS.getKey());
         // 识图文件里只有识图引擎相关配置
         assertTrue(ConfigKey.of(ConfigFile.SEARCH_IMG).stream()
-                .allMatch(e -> e.getKey().startsWith("searchimg.saucenao.")));
+                .allMatch(e -> e.getKey().startsWith("searchimg.saucenao.")
+                        || e.getKey().startsWith("searchimg.avscan.")));
     }
 
     @Test

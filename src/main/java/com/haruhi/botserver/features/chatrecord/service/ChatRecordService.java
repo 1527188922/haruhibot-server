@@ -675,8 +675,9 @@ public class ChatRecordService{
         boolean dailyCache = groupMode
                 && (regexEnum == GroupWordCloudHandler.RegexEnum.YEAR || regexEnum == GroupWordCloudHandler.RegexEnum.MONTH);
         String targetKey = groupMode ? "group" : "u" + targetUserId;
+        // 非每日缓存每次都生成新文件，避免后一次触发覆盖前一次还没发送完的图片
         String fileName = regexEnum.getUnit() + "-" + message.getSelfId() + "-" + message.getGroupId() + "-" + targetKey
-                + (dailyCache ? "-" + dateKey : "") + ".png";
+                + (dailyCache ? "-" + dateKey : "-" + UUID.randomUUID()) + ".png";
         File wordCloudDir = FileUtil.mkdirs(FileUtil.getWordCloudDir());
         File outPutFile = new File(wordCloudDir, fileName);
 

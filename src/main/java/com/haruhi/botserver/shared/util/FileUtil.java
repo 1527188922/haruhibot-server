@@ -52,6 +52,7 @@ public class FileUtil {
     public static final String DIR_AI_ROLE_BACKUP = ".backups";
     public static final String DIR_XPARSE = "xparse";
     public static final String DIR_WEIBO = "weibo";
+    public static final String DIR_AVSCAN = "avscan";
     
     public static final String FILE_NAME_HUAQ_TEMPLATE = "huaQTemplate.gif";
     public static final String FILE_NAME_JUMP_TEMPLATE = "jumpTemplate.gif";
@@ -607,6 +608,14 @@ public class FileUtil {
      */
     public static String getWeiboTempDir(){
         return getAppTempDir() + File.separator + DIR_WEIBO;
+    }
+
+    /**
+     * avscan 识图预览图模糊处理临时目录
+     * /apps/haruhibotServer/temp/avscan
+     */
+    public static String getAvscanTempDir(){
+        return getAppTempDir() + File.separator + DIR_AVSCAN;
     }
 
     public static String getFaceDir(){

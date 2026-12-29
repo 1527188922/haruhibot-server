@@ -117,10 +117,9 @@ public class BilibiliChatWordCloudHandler implements IAllMessageHandler {
                 bot.sendMessage(message.getUserId(),message.getGroupId(),message.getMessageType(),textMessageHolders1);
                 return;
             }
-            String fileName = bvid + "-" + message.getUserId() + ".png";
+            String fileName = bvid + "-" + message.getUserId() + "-" + IdUtil.uuid() + ".png";
             outPutPath = FileUtil.mkdirs(FileUtil.getBulletWordCloudDir()) + File.separator + fileName;
             File file = new File(outPutPath);
-            FileUtil.deleteFile(file);
             WordCloudUtil.generateWordCloudImageV1(map,outPutPath);
 
             String url = Configs.getBool(ConfigKey.SAME_MACHINE_QQCLIENT) ?

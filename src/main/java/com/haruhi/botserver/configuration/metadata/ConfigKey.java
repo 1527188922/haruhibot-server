@@ -146,6 +146,10 @@ public enum ConfigKey {
             "saucenao识图接口地址", 10, "SauceNao识图接口地址"),
     SEARCH_IMG_SAUCENAO_APIKEY(ConfigFile.SEARCH_IMG, "searchimg.saucenao.apikey", ConfigType.SECRET, "", true,
             "saucenao识图接口认证key，从 https://saucenao.com 获取", 20, "SauceNao识图API KEY"),
+    SEARCH_IMG_AVSCAN_GROUP_BLUR_ENABLED(ConfigFile.SEARCH_IMG, "searchimg.avscan.group.blur.enabled", ConfigType.BOOL,
+            "true", true,
+            "群聊中 avscan 识图结果里的预览图是否开启高斯模糊；开启后会将图片模糊后再发送，私聊不受影响", 30,
+            "群聊预览图高斯模糊"),
 
     // ============================ 新闻 ============================
     NEWS_UAPIS_URL(ConfigFile.NEWS, "news.uapis.url", ConfigType.STRING,

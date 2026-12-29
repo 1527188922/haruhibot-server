@@ -16,13 +16,7 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.AffineTransformOp;
 import java.awt.image.BufferedImage;
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.io.RandomAccessFile;
+import java.io.*;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -152,6 +146,126 @@ public final class ImageUtil {
             throw new IOException("头像解码失败，格式不支持 url=" + url);
         }
         return scale(raw, size);
+    }
+
+    /**
+     * 高斯模糊：横向、纵向各做一次一维高斯卷积（可分离卷积），边缘按最近边缘像素复制。
+     * <p>
+     * 输出统一为不透明 RGB 图片，带透明通道的源图先铺白底再模糊。
+     *
+     * @param src   源图
+     * @param sigma 高斯核标准差（单位像素），越大越模糊；小于等于 0 时仅做 RGB 转换
+     */
+    public static BufferedImage gaussianBlur(BufferedImage src, double sigma) {
+        if (src == null) {
+            throw new IllegalArgumentException("源图不能为空");
+        }
+        BufferedImage source = toOpaqueRgb(src);
+        if (sigma <= 0) {
+            return source;
+        }
+        int width = source.getWidth();
+        int height = source.getHeight();
+        int radius = Math.max(1, (int) Math.ceil(sigma * 3));
+        double[] kernel = new double[radius * 2 + 1];
+        double sum = 0;
+        for (int i = -radius; i <= radius; i++) {
+            double weight = Math.exp(-(i * (double) i) / (2 * sigma * sigma));
+            kernel[i + radius] = weight;
+            sum += weight;
+        }
+        for (int i = 0; i < kernel.length; i++) {
+            kernel[i] /= sum;
+        }
+
+        int[] pixels = source.getRGB(0, 0, width, height, null, 0, width);
+        int[] temp = new int[width * height];
+        blurHorizontal(pixels, temp, width, height, kernel, radius);
+        blurVertical(temp, pixels, width, height, kernel, radius);
+
+        BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        result.setRGB(0, 0, width, height, pixels, 0, width);
+        return result;
+    }
+
+    private static BufferedImage toOpaqueRgb(BufferedImage src) {
+        if (src.getType() == BufferedImage.TYPE_INT_RGB) {
+            return src;
+        }
+        BufferedImage rgb = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = newGraphics(rgb);
+        graphics.setColor(Color.WHITE);
+        graphics.fillRect(0, 0, rgb.getWidth(), rgb.getHeight());
+        graphics.drawImage(src, 0, 0, null);
+        graphics.dispose();
+        return rgb;
+    }
+
+    private static void blurHorizontal(int[] src, int[] dst, int width, int height, double[] kernel, int radius) {
+        int[] padded = new int[width + radius * 2];
+        for (int y = 0; y < height; y++) {
+            int row = y * width;
+            System.arraycopy(src, row, padded, radius, width);
+            int left = src[row];
+            for (int i = 0; i < radius; i++) {
+                padded[i] = left;
+            }
+            int right = src[row + width - 1];
+            for (int i = radius + width; i < padded.length; i++) {
+                padded[i] = right;
+            }
+            for (int x = 0; x < width; x++) {
+                double r = 0;
+                double g = 0;
+                double b = 0;
+                for (int k = 0; k < kernel.length; k++) {
+                    int pixel = padded[x + k];
+                    double weight = kernel[k];
+                    r += ((pixel >> 16) & 0xFF) * weight;
+                    g += ((pixel >> 8) & 0xFF) * weight;
+                    b += (pixel & 0xFF) * weight;
+                }
+                dst[row + x] = (clampColor(r) << 16) | (clampColor(g) << 8) | clampColor(b);
+            }
+        }
+    }
+
+    private static void blurVertical(int[] src, int[] dst, int width, int height, double[] kernel, int radius) {
+        int[] padded = new int[height + radius * 2];
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                padded[radius + y] = src[y * width + x];
+            }
+            int top = src[x];
+            for (int i = 0; i < radius; i++) {
+                padded[i] = top;
+            }
+            int bottom = src[(height - 1) * width + x];
+            for (int i = radius + height; i < padded.length; i++) {
+                padded[i] = bottom;
+            }
+            for (int y = 0; y < height; y++) {
+                double r = 0;
+                double g = 0;
+                double b = 0;
+                for (int k = 0; k < kernel.length; k++) {
+                    int pixel = padded[y + k];
+                    double weight = kernel[k];
+                    r += ((pixel >> 16) & 0xFF) * weight;
+                    g += ((pixel >> 8) & 0xFF) * weight;
+                    b += (pixel & 0xFF) * weight;
+                }
+                dst[y * width + x] = (clampColor(r) << 16) | (clampColor(g) << 8) | clampColor(b);
+            }
+        }
+    }
+
+    private static int clampColor(double value) {
+        int result = (int) (value + 0.5);
+        if (result < 0) {
+            return 0;
+        }
+        return Math.min(result, 255);
     }
 
     /**
@@ -602,6 +716,17 @@ public final class ImageUtil {
             Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
             Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            BufferedImage bufferedImage = gaussianBlur(ImageIO.read(
+                    new File("D:\\temp\\pic\\微信图片_2026-07-18_095028_120.jpg")), 4.3);
+            ImageIO.write(bufferedImage, "jpeg",
+                    new FileOutputStream("D:\\temp\\pic\\Snipaste_2026-12-29_16-22-14_g.png"));
+        }catch (Exception e) {
+            e.printStackTrace();
         }
     }
 }
