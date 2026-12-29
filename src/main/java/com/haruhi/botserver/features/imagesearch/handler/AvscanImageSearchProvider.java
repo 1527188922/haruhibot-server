@@ -56,10 +56,6 @@ public class AvscanImageSearchProvider implements ImageSearchProvider {
     private static final String BASE_URL = "https://www.avscan.cc";
     private static final DecimalFormat SIMILARITY_FORMAT = new DecimalFormat("0.00");
     private static final long FORWARD_SEND_TIMEOUT_MILLIS = 30_000L;
-    /**
-     * 群聊预览图高斯模糊强度（标准差，单位像素），越大越模糊；调整模糊程度直接改这里
-     */
-    private static final double GROUP_IMAGE_BLUR_SIGMA = 4.3;
     private static final Duration IMAGE_DOWNLOAD_TIMEOUT = Duration.ofSeconds(10);
     private static final int IMAGE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -152,7 +148,8 @@ public class AvscanImageSearchProvider implements ImageSearchProvider {
     private String blurAndSaveImage(String url) {
         try {
             BufferedImage source = downloadImage(url);
-            BufferedImage blurred = ImageUtil.gaussianBlur(source, GROUP_IMAGE_BLUR_SIGMA);
+            BufferedImage blurred = ImageUtil.gaussianBlur(source,
+                    Configs.getDouble(ConfigKey.SEARCH_IMG_AVSCAN_GROUP_BLUR_SIGMA));
             File dir = FileUtil.mkdirs(FileUtil.getAvscanTempDir());
             File file = new File(dir, "avscan-" + IdUtil.uuid() + ".jpg");
             if (!ImageIO.write(blurred, "jpg", file)) {

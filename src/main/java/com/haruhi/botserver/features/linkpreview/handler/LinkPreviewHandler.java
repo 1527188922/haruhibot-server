@@ -55,10 +55,6 @@ import java.util.concurrent.Executors;
 @Slf4j
 public class LinkPreviewHandler implements IAllMessageHandler {
 
-    /**
-     * 群聊预览图高斯模糊强度（标准差，单位像素），与 avscan 保持一致
-     */
-    private static final double GROUP_IMAGE_BLUR_SIGMA = 4.3;
     private static final Duration IMAGE_DOWNLOAD_TIMEOUT = Duration.ofSeconds(10);
     private static final int IMAGE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
     private static final Set<String> IMAGE_SUFFIXES = Set.of("jpg", "jpeg", "png", "gif", "webp", "bmp");
@@ -213,7 +209,8 @@ public class LinkPreviewHandler implements IAllMessageHandler {
             if (source == null) {
                 throw new IOException("图片解码失败：" + url);
             }
-            BufferedImage blurred = ImageUtil.gaussianBlur(source, GROUP_IMAGE_BLUR_SIGMA);
+            BufferedImage blurred = ImageUtil.gaussianBlur(source,
+                    Configs.getDouble(ConfigKey.URL_CONF_WHATS_LINK_BLUR_SIGMA));
             File target = new File(dir, "linkpreview-" + IdUtil.uuid() + ".jpg");
             if (!ImageIO.write(blurred, "jpg", target)) {
                 throw new IOException("图片编码失败：" + target.getAbsolutePath());

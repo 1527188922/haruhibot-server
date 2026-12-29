@@ -303,6 +303,23 @@ public class Configs {
         }
     }
 
+    public static double getDouble(ConfigKey key, double defaultValue) {
+        String value = getStr(key, null);
+        if (StringUtils.isBlank(value)) {
+            return defaultValue;
+        }
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException e) {
+            log.warn("配置项[{}]的值不是小数，使用默认值{}，当前值：{}", key.getKey(), defaultValue, value);
+            return defaultValue;
+        }
+    }
+
+    public static double getDouble(ConfigKey key) {
+        return getDouble(key, parseDouble(key.getDefaultValue(), 0));
+    }
+
     public static boolean getBool(ConfigKey key, boolean defaultValue) {
         String value = getStr(key, null);
         return StringUtils.isBlank(value) ? defaultValue : Boolean.parseBoolean(value);
@@ -538,6 +555,14 @@ public class Configs {
     private static int parseInt(String value, int defaultValue) {
         try {
             return Integer.parseInt(value);
+        } catch (Exception e) {
+            return defaultValue;
+        }
+    }
+
+    private static double parseDouble(String value, double defaultValue) {
+        try {
+            return Double.parseDouble(value);
         } catch (Exception e) {
             return defaultValue;
         }

@@ -150,6 +150,10 @@ public enum ConfigKey {
             "true", true,
             "群聊中 avscan 识图结果里的预览图是否开启高斯模糊；开启后会将图片模糊后再发送，私聊不受影响", 30,
             "群聊预览图高斯模糊"),
+    SEARCH_IMG_AVSCAN_GROUP_BLUR_SIGMA(ConfigFile.SEARCH_IMG, "searchimg.avscan.group.blur.sigma", ConfigType.STRING,
+            "3.5", true,
+            "群聊中 avscan 识图预览图高斯模糊强度（标准差，单位像素），越大越模糊；0或小于0表示不模糊；仅在高斯模糊开启时生效", 40,
+            "群聊预览图模糊强度"),
 
     // ============================ 新闻 ============================
     NEWS_UAPIS_URL(ConfigFile.NEWS, "news.uapis.url", ConfigType.STRING,
@@ -405,6 +409,10 @@ public enum ConfigKey {
             "lolicon图片接口，用于pixiv下载任务", 80, "lolicon图片接口"),
     URL_CONF_WHATS_LINK(ConfigFile.URL, "url_conf.whats_link", ConfigType.STRING,
             "https://whatslink.info/api/v1/link", true, "磁力链接预览接口", 90, "磁力链接预览接口"),
+    URL_CONF_WHATS_LINK_BLUR_SIGMA(ConfigFile.URL, "url_conf.whats_link.blur.sigma", ConfigType.STRING,
+            "4.0", true,
+            "磁力链接预览图在群聊中的高斯模糊强度（标准差，单位像素），越大越模糊；0或小于0表示不模糊；私聊不受影响", 91,
+            "磁力预览图模糊强度"),
     URL_CONF_NEWS_163(ConfigFile.URL, "url_conf.news_163", ConfigType.STRING,
             "http://c.m.163.com/nc/article/headline/T1348647853363/0-40.html", true, "网易新闻头条接口", 100, "网易新闻头条接口"),
     URL_CONF_NETEASE_SEARCH_MUSIC(ConfigFile.URL, "url_conf.netease_search_music", ConfigType.STRING,
