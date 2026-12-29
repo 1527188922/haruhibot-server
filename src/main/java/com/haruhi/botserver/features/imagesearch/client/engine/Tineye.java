@@ -29,7 +29,7 @@ public class Tineye extends AbstractSearchEngine<Tineye> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("sort", "score");
             params.put("order", "desc");

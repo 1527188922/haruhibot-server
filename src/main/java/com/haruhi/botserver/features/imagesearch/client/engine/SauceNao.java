@@ -67,7 +67,7 @@ public class SauceNao extends AbstractSearchEngine<SauceNao> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             // 识别接口地址支持配置热更新，每次请求前取最新值
             this.baseUrl(Configs.getStr(ConfigKey.SEARCH_IMG_SAUCENAO_BASEURL));
             Map<String, Object> params = new LinkedHashMap<>();

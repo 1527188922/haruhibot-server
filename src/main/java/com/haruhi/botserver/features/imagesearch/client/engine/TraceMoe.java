@@ -46,7 +46,7 @@ public class TraceMoe extends AbstractSearchEngine<TraceMoe> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("anilistInfo", "");
             params.put("cutBorders", "true");

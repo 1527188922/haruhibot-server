@@ -4,7 +4,6 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
-import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
@@ -12,9 +11,7 @@ import com.haruhi.botserver.features.imagesearch.client.PicImageSearchFactory;
 import com.haruhi.botserver.features.imagesearch.client.SearchInput;
 import com.haruhi.botserver.features.imagesearch.client.SearchItem;
 import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
-import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.bot.session.Bot;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -30,7 +27,6 @@ import java.util.List;
 /**
  * 提供SauceNao识图
  */
-@Slf4j
 @Component
 public class SauceNaoImageSearchProvider implements ImageSearchProvider {
 
@@ -51,7 +47,6 @@ public class SauceNaoImageSearchProvider implements ImageSearchProvider {
     @Override
     public void search(Bot bot, Message message, Message replyMessage, String imageUrl) {
         String apiKey = Configs.getStr(ConfigKey.SEARCH_IMG_SAUCENAO_APIKEY, null);
-        log.info("开始请求搜图接口 图片:{}", imageUrl);
         try {
             SearchResponse searchResponse = picImageSearchFactory.sauceNao()
                     .apiKey(apiKey)
@@ -73,7 +68,6 @@ public class SauceNaoImageSearchProvider implements ImageSearchProvider {
             String s = resolveErrorMessage(e);
             bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
                     MessageHolder.instanceText("SauceNao：" + s));
-            DbLog.error(BusinessModuleEnum.IMAGE_SEARCH,"SauceNao搜图异常："+s, e);
         }
     }
 

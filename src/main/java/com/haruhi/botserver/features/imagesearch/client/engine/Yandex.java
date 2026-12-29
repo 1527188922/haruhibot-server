@@ -29,7 +29,7 @@ public class Yandex extends AbstractSearchEngine<Yandex> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("rpt", "imageview");
             params.put("cbir_page", "sites");

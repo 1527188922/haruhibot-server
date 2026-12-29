@@ -28,7 +28,7 @@ public class Google extends AbstractSearchEngine<Google> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("sbisrc", 1);
             params.put("safe", "off");

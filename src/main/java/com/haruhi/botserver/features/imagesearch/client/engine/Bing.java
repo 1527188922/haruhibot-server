@@ -44,7 +44,7 @@ public class Bing extends AbstractSearchEngine<Bing> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             String respUrl;
             JSONObject json;
             if (input.hasUrl()) {

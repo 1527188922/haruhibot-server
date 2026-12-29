@@ -33,7 +33,7 @@ public class Copyseeker extends AbstractSearchEngine<Copyseeker> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             String discoveryId = discoveryId(input);
             if (StringUtils.isBlank(discoveryId)) {
                 return new SearchResponse(type(), "", new JSONObject(), 200);

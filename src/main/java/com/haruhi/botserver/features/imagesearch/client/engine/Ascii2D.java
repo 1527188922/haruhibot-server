@@ -38,7 +38,7 @@ public class Ascii2D extends AbstractSearchEngine<Ascii2D> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             HttpData http;
             if (input.hasUrl()) {
                 http = postForm("uri", null, Map.of("uri", input.url().orElseThrow()), null);

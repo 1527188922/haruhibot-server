@@ -4,8 +4,13 @@ import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.features.imagesearch.client.HttpData;
 import com.haruhi.botserver.features.imagesearch.client.PicImageSearchException;
 import com.haruhi.botserver.features.imagesearch.client.PicImageSearchUtil;
+import com.haruhi.botserver.features.imagesearch.client.SearchInput;
+import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
+import com.haruhi.botserver.infrastructure.logging.DbLog;
+import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.HttpClientUtil;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
@@ -22,6 +27,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 
+@Slf4j
 public abstract class AbstractSearchEngine<T extends AbstractSearchEngine<T>> implements SearchEngine {
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/99.0.4844.82 Safari/537.36";
@@ -84,6 +90,38 @@ public abstract class AbstractSearchEngine<T extends AbstractSearchEngine<T>> im
     public T cookies(String cookies) {
         this.cookies = cookies;
         return (T) this;
+    }
+
+    @Override
+    public SearchResponse search(SearchInput input) {
+        String inputDesc = describeInput(input);
+        log.info("图片搜索开始 引擎:{} 输入:{}", type(), inputDesc);
+        long start = System.currentTimeMillis();
+        try {
+            SearchResponse response = doSearch(input);
+            DbLog.debug(BusinessModuleEnum.IMAGE_SEARCH, "图片搜索完成 引擎:{} 状态码:{} 结果数:{} 耗时:{}ms 输入:{}",
+                    type(), response.getStatusCode(), response.getRaw().size(),
+                    System.currentTimeMillis() - start, inputDesc);
+            return response;
+        } catch (RuntimeException e) {
+            DbLog.error(BusinessModuleEnum.IMAGE_SEARCH, "图片搜索异常 引擎:{} 输入:{}", type(), inputDesc, e);
+            throw e;
+        }
+    }
+
+    protected abstract SearchResponse doSearch(SearchInput input);
+
+    private String describeInput(SearchInput input) {
+        if (input.hasUrl()) {
+            return "url=" + input.url().orElse("");
+        }
+        if (input.hasFile()) {
+            return "file=" + input.file().map(File::getAbsolutePath).orElse("");
+        }
+        if (input.hasBase64()) {
+            return "base64(length=" + input.base64().map(String::length).orElse(0) + ")";
+        }
+        return "unknown";
     }
 
     protected HttpData get(String endpoint, Map<String, ?> params) {

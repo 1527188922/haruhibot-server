@@ -39,7 +39,7 @@ public class AnimeTrace extends AbstractSearchEngine<AnimeTrace> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> params = new LinkedHashMap<>();
             if (isMulti != null) {
                 params.put("is_multi", isMulti);

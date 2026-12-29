@@ -33,7 +33,7 @@ public class Baidu extends AbstractSearchEngine<Baidu> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> files;
             File file = new File(FileUtil.getAppTempDir() + File.separator + IdUtil.uuid() + ".jpg");
             if (input.hasUrl()) {

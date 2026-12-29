@@ -30,7 +30,7 @@ public class Lenso extends AbstractSearchEngine<Lenso> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             byte[] imageBytes;
             if (input.hasUrl()) {
                 imageBytes = download(input.url().orElseThrow());

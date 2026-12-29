@@ -58,7 +58,7 @@ public class EHentai extends AbstractSearchEngine<EHentai> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> form = new LinkedHashMap<>();
             form.put("f_sfile", "File Search");
             if (covers) {

@@ -47,7 +47,7 @@ public class GoogleLens extends AbstractSearchEngine<GoogleLens> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> params = new LinkedHashMap<>();
             params.put("hl", hl + "-" + country.toUpperCase());
             if (StringUtils.isNotBlank(q) && !"exact_matches".equals(searchType)) {

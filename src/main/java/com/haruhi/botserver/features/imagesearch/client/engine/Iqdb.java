@@ -37,7 +37,7 @@ public class Iqdb extends AbstractSearchEngine<Iqdb> {
         }
 
         @Override
-        public SearchResponse search(SearchInput input) {
+        protected SearchResponse doSearch(SearchInput input) {
             Map<String, Object> form = new LinkedHashMap<>();
             Map<String, Object> files = null;
             if (input.hasUrl()) {

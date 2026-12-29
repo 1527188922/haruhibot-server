@@ -38,7 +38,7 @@ public class Avscan extends AbstractSearchEngine<Avscan> {
     }
 
     @Override
-    public SearchResponse search(SearchInput input) {
+    protected SearchResponse doSearch(SearchInput input) {
         File tempFile = null;
         File uploadFile;
         if (input.hasFile()) {
