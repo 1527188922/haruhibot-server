@@ -779,7 +779,9 @@ public class ChatRecordService{
     }
 
     private void sendWordCloudImageFile(Bot bot, Long groupId, File imageFile) {
-        String url = abstractPathConfig.webWordCloudPath() + "/" + imageFile.getName() + "?t=" + imageFile.lastModified();
+        String url = Configs.getBool(ConfigKey.SAME_MACHINE_QQCLIENT)
+                ? "file://" + imageFile.getAbsolutePath()
+                : abstractPathConfig.webWordCloudPath() + "/" + imageFile.getName() + "?t=" + imageFile.lastModified();
         log.info("群词云图片地址：{}", url);
         bot.sendGroupMessage(groupId, Collections.singletonList(MessageHolder.instanceImage(url)));
     }

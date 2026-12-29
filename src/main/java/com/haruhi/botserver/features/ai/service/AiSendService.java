@@ -1,6 +1,9 @@
 package com.haruhi.botserver.features.ai.service;
 
+import com.haruhi.botserver.bootstrap.WebResourceConfig;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.configuration.metadata.ConfigKey;
+import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.features.ai.model.AiAmbientMessage;
 import com.haruhi.botserver.features.ai.model.AiIncoming;
 import com.haruhi.botserver.features.ai.model.AiReplyMessage;
@@ -14,6 +17,8 @@ import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -29,11 +34,14 @@ public class AiSendService {
     private final AiSessionService sessionService;
     private final AiRateLimiter rateLimiter;
     private final EmojiService emojiService;
+    private final WebResourceConfig webResourceConfig;
 
-    public AiSendService(AiSessionService sessionService, AiRateLimiter rateLimiter, EmojiService emojiService) {
+    public AiSendService(AiSessionService sessionService, AiRateLimiter rateLimiter, EmojiService emojiService,
+                         WebResourceConfig webResourceConfig) {
         this.sessionService = sessionService;
         this.rateLimiter = rateLimiter;
         this.emojiService = emojiService;
+        this.webResourceConfig = webResourceConfig;
     }
 
     public void send(Bot bot, AiSessionState state, AiSessionKey key, List<AiReplyMessage> messages,
@@ -115,7 +123,7 @@ public class AiSendService {
             }
             EmojiService.Emoji emoji = emojiService.find(message.getEmoji()).orElse(null);
             if (emoji != null) {
-                holders.add(MessageHolder.instanceImage(emoji.path().toString().replace('\\', '/')));
+                holders.add(MessageHolder.instanceImage(resolveEmojiUrl(emoji)));
             }
             if (holders.isEmpty()) {
                 DbLog.debug(BusinessModuleEnum.AI_CHAT, "AI消息组装后为空，跳过 index:{} key:{}", i, key.cacheKey());
@@ -135,6 +143,15 @@ public class AiSendService {
                 return;
             }
         }
+    }
+
+    private String resolveEmojiUrl(EmojiService.Emoji emoji) {
+        if (Configs.getBool(ConfigKey.SAME_MACHINE_QQCLIENT)) {
+            return "file://" + emoji.path().toAbsolutePath();
+        }
+        String fileName = URLEncoder.encode(emoji.path().getFileName().toString(), StandardCharsets.UTF_8)
+                .replace("+", "%20");
+        return webResourceConfig.webAiChatEmojiPath() + "/" + fileName;
     }
 
     private String historyText(AiReplyMessage message, EmojiService.Emoji emoji) {

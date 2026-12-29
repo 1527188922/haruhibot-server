@@ -9,7 +9,6 @@ import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.text.StrFormatter;
 import com.alibaba.fastjson.JSONObject;
-import com.haruhi.botserver.bootstrap.SysConstants;
 import com.haruhi.botserver.bootstrap.WebResourceConfig;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.bot.handler.HandlerWeightEnum;
@@ -37,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.time.Duration;
@@ -180,8 +180,8 @@ public class JmcomicHandler implements IAllMessageHandler {
         );
         forwardMsgs.add(instance1);
 
-        String fileUrl = isPdf ? webResourceConfig.webHomePath()+ SysConstants.CONTEXT_PATH+"/jmcomic/download/pdf/"+albumId
-                : webResourceConfig.webHomePath()+ SysConstants.CONTEXT_PATH+"/jmcomic/download/"+albumId;
+        String fileUrl = webResourceConfig.webResourcesJmcomicPath() + "/"
+                + URLEncoder.encode(file.getName(), StandardCharsets.UTF_8).replace("+", "%20");
 
         ForwardMsgItem instance3 = ForwardMsgItem.instance(message.getSelfId(), bot.getBotName(),
                 MessageHolder.instanceText(

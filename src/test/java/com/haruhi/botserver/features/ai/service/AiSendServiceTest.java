@@ -1,5 +1,6 @@
 package com.haruhi.botserver.features.ai.service;
 
+import com.haruhi.botserver.bootstrap.WebResourceConfig;
 import com.haruhi.botserver.bot.session.Bot;
 import com.haruhi.botserver.configuration.service.Configs;
 import com.haruhi.botserver.features.ai.model.AiAmbientMessage;
@@ -43,7 +44,7 @@ class AiSendServiceTest {
         Configs.useConfigDirForTest(dir.toString());
 
         AiSessionService sessionService = new AiSessionService(null, null, null);
-        AiSendService sendService = new AiSendService(sessionService, new AiRateLimiter(), new EmojiService());
+        AiSendService sendService = new AiSendService(sessionService, new AiRateLimiter(), new EmojiService(), mock(WebResourceConfig.class));
         Bot bot = mock(Bot.class);
         when(bot.isOnline()).thenReturn(true);
 

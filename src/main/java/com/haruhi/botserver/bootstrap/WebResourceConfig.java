@@ -140,4 +140,8 @@ public class WebResourceConfig implements ConfigApplier {
     public String webVideoBiliPath() {
         return webHomePath() + "/" + FileUtil.DIR_VIDEO + "/" + FileUtil.DIR_VIDEO_BILIBILI;
     }
+
+    public String webAiChatEmojiPath() {
+        return webHomePath() + "/" + FileUtil.DIR_AI_CHAT + "/" + FileUtil.DIR_AI_EMOJIS;
+    }
 }
