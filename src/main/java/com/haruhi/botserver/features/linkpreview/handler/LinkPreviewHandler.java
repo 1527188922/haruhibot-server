@@ -13,7 +13,9 @@ import com.haruhi.botserver.features.torrent.client.model.whatslink.AnalysisMagn
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
+import com.haruhi.botserver.integration.onebot.model.SendMsgResp;
 import com.haruhi.botserver.integration.onebot.model.Sender;
+import com.haruhi.botserver.integration.onebot.model.SyncResponse;
 import com.haruhi.botserver.shared.context.EventContext;
 import com.haruhi.botserver.shared.util.FileUtil;
 import com.haruhi.botserver.shared.util.HttpClientUtil;
@@ -55,6 +57,7 @@ import java.util.concurrent.Executors;
 @Slf4j
 public class LinkPreviewHandler implements IAllMessageHandler {
 
+    private static final long FORWARD_SEND_TIMEOUT_MILLIS = 30_000L;
     private static final Duration IMAGE_DOWNLOAD_TIMEOUT = Duration.ofSeconds(10);
     private static final int IMAGE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
     private static final Set<String> IMAGE_SUFFIXES = Set.of("jpg", "jpeg", "png", "gif", "webp", "bmp");
@@ -117,8 +120,13 @@ public class LinkPreviewHandler implements IAllMessageHandler {
         if (message.isGroupMsg()) {
             ForwardMsgItem item = ForwardMsgItem.instance(message.getUserId(), resolveNickname(bot, message),
                     holders);
-            bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-                    Collections.singletonList(item));
+            SyncResponse<SendMsgResp> response = bot.sendSyncForwardMessage(message.getUserId(), message.getGroupId(),
+                    message.getMessageType(), Collections.singletonList(item), FORWARD_SEND_TIMEOUT_MILLIS);
+            if (response != null && response.isSuccess()) {
+                return;
+            }
+            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+                    MessageHolder.instanceText("预览图被风控，请私发磁力"));
             return;
         }
         bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), holders);
@@ -166,7 +174,7 @@ public class LinkPreviewHandler implements IAllMessageHandler {
 
     /**
      * 并发下载并处理全部预览图（每个 url 一个虚拟线程，不限制并发）；
-     * 群聊做高斯模糊，私聊直接保留下载的原图；处理失败的 url 不放入结果，后续跳过该图
+     * 群聊做高斯模糊，私聊保留下载的原图，所有图片统一改哈希；处理失败的 url 不放入结果，后续跳过该图
      */
     private Map<String, String> processImages(List<String> urls, boolean blur) {
         if (urls.isEmpty()) {
@@ -193,27 +201,33 @@ public class LinkPreviewHandler implements IAllMessageHandler {
     }
 
     /**
-     * 下载单张预览图：群聊模糊后以 jpg 落盘，私聊直接将原始下载文件转正；
+     * 下载单张预览图：群聊模糊后以 jpg 落盘，私聊保留下载的原图；
+     * 无论是否模糊，最终都通过 {@link ImageUtil#randomizeImageFile} 改哈希后再发送；
      * 任一步骤失败返回 null，不中断整条消息
      */
     private File processImage(String url, File dir, boolean blur) {
         File rawFile = new File(dir, "raw-" + IdUtil.uuid() + ".tmp");
+        File processedFile = rawFile;
+        String suffix = resolveSuffix(url);
         try {
             downloadImage(url, rawFile);
-            if (!blur) {
-                File target = new File(dir, "linkpreview-" + IdUtil.uuid() + resolveSuffix(url));
-                Files.move(rawFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                return target;
+            if (blur) {
+                BufferedImage source = ImageIO.read(rawFile);
+                if (source == null) {
+                    throw new IOException("图片解码失败：" + url);
+                }
+                BufferedImage blurred = ImageUtil.gaussianBlur(source,
+                        Configs.getDouble(ConfigKey.URL_CONF_WHATS_LINK_BLUR_SIGMA));
+                processedFile = new File(dir, "blur-" + IdUtil.uuid() + ".jpg");
+                if (!ImageIO.write(blurred, "jpg", processedFile)) {
+                    throw new IOException("图片编码失败：" + processedFile.getAbsolutePath());
+                }
+                suffix = ".jpg";
             }
-            BufferedImage source = ImageIO.read(rawFile);
-            if (source == null) {
-                throw new IOException("图片解码失败：" + url);
-            }
-            BufferedImage blurred = ImageUtil.gaussianBlur(source,
-                    Configs.getDouble(ConfigKey.URL_CONF_WHATS_LINK_BLUR_SIGMA));
-            File target = new File(dir, "linkpreview-" + IdUtil.uuid() + ".jpg");
-            if (!ImageIO.write(blurred, "jpg", target)) {
-                throw new IOException("图片编码失败：" + target.getAbsolutePath());
+            File target = new File(dir, "linkpreview-" + IdUtil.uuid() + suffix);
+            if (!ImageUtil.randomizeImageFile(processedFile.toPath(), target.toPath())) {
+                // 格式不支持改哈希（如 webp）时降级直接使用原文件，不丢图
+                Files.move(processedFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             return target;
         } catch (Exception e) {
@@ -221,6 +235,7 @@ public class LinkPreviewHandler implements IAllMessageHandler {
             return null;
         } finally {
             FileUtil.deleteFile(rawFile);
+            FileUtil.deleteFile(processedFile);
         }
     }
 
