@@ -1,5 +1,6 @@
 package com.haruhi.botserver.features.imagesearch.handler;
 
+import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
@@ -7,8 +8,10 @@ import com.haruhi.botserver.features.imagesearch.client.PicImageSearchFactory;
 import com.haruhi.botserver.features.imagesearch.client.SearchInput;
 import com.haruhi.botserver.features.imagesearch.client.SearchItem;
 import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
+import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.bot.session.Bot;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -20,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 @Component
+@Slf4j
 public class TraceMoeAnimeSearchProvider implements ImageSearchProvider {
 
     private static final double MIN_SIMILARITY = 80D;
@@ -39,8 +43,10 @@ public class TraceMoeAnimeSearchProvider implements ImageSearchProvider {
     public void search(Bot bot, Message message, Message replyMessage, String imageUrl) {
         SearchResponse searchResponse = picImageSearchFactory.traceMoe().search(SearchInput.byUrl(imageUrl));
         Object error = searchResponse.getExtra().get("error");
-        if (error != null && StringUtils.isNotBlank(String.valueOf(error))) {
-            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), MessageHolder.instanceText(String.valueOf(error)));
+        String s = String.valueOf(error);
+        if (error != null && StringUtils.isNotBlank(s)) {
+            DbLog.error(BusinessModuleEnum.IMAGE_SEARCH, "trace.moe接口响应错误信息：{}", s);
+            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), MessageHolder.instanceText(s));
             return;
         }
         List<SearchItem> result = new ArrayList<>(searchResponse.getRaw());
@@ -51,8 +57,10 @@ public class TraceMoeAnimeSearchProvider implements ImageSearchProvider {
         }
         result.removeIf(item -> item.getSimilarity() < MIN_SIMILARITY);
         if (CollectionUtils.isEmpty(result)) {
+            String format = MessageFormat.format("trace.moe：没有相似度达到{0}%的搜索结果", String.valueOf((int) MIN_SIMILARITY));
+            log.info(format);
 //            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-//                    MessageHolder.instanceText(MessageFormat.format("trace.moe：没有相似度达到{0}%的搜索结果", String.valueOf((int) MIN_SIMILARITY))));
+//                    MessageHolder.instanceText(format));
             return;
         }
         bot.sendForwardMessage(message.getUserId(), message.getGroupId(), message.getMessageType(), resultToForwardMsgItems(bot, message, result));

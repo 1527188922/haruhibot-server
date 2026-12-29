@@ -7,9 +7,12 @@ import com.haruhi.botserver.features.imagesearch.client.PicImageSearchFactory;
 import com.haruhi.botserver.features.imagesearch.client.SearchInput;
 import com.haruhi.botserver.features.imagesearch.client.SearchItem;
 import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
+import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
+import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -21,6 +24,7 @@ import java.util.List;
  * AnimeTrace 按识别区域返回角色与作品信息，无图片链接
  */
 @Component
+@Slf4j
 public class AnimeTraceImageSearchProvider implements ImageSearchProvider {
 
     private static final int MAX_OTHER_CHARACTERS = 3;
@@ -41,14 +45,16 @@ public class AnimeTraceImageSearchProvider implements ImageSearchProvider {
         SearchResponse searchResponse = picImageSearchFactory.animeTrace().search(SearchInput.byUrl(imageUrl));
         Object errorMessage = searchResponse.getExtra().get("message");
         if (errorMessage != null && StringUtils.isNotBlank(String.valueOf(errorMessage))) {
+            DbLog.error(BusinessModuleEnum.IMAGE_SEARCH, "Anime trace search error: {}", errorMessage);
             bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
                     MessageHolder.instanceText("AnimeTrace：" + errorMessage));
             return;
         }
         List<SearchItem> results = searchResponse.getRaw();
         if (CollectionUtils.isEmpty(results)) {
-            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-                    MessageHolder.instanceText("AnimeTrace：未搜索到结果"));
+            log.info("Anime trace search results is empty");
+//            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+//                    MessageHolder.instanceText("AnimeTrace：未搜索到结果"));
             return;
         }
         List<ForwardMsgItem> forwardMsgs = new ArrayList<>();

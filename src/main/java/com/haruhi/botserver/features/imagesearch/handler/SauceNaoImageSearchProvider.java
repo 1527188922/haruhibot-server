@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.configuration.metadata.ConfigKey;
 import com.haruhi.botserver.configuration.service.Configs;
+import com.haruhi.botserver.infrastructure.logging.DbLog;
 import com.haruhi.botserver.integration.onebot.model.ForwardMsgItem;
 import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
@@ -12,6 +13,8 @@ import com.haruhi.botserver.features.imagesearch.client.SearchInput;
 import com.haruhi.botserver.features.imagesearch.client.SearchItem;
 import com.haruhi.botserver.features.imagesearch.client.SearchResponse;
 import com.haruhi.botserver.bot.session.Bot;
+import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -28,6 +31,7 @@ import java.util.List;
  * 提供SauceNao识图
  */
 @Component
+@Slf4j
 public class SauceNaoImageSearchProvider implements ImageSearchProvider {
 
     private static final double MIN_SIMILARITY = 70D;
@@ -58,14 +62,17 @@ public class SauceNaoImageSearchProvider implements ImageSearchProvider {
             }
             resultList.removeIf(item -> item.getSimilarity() < MIN_SIMILARITY);
             if (CollectionUtils.isEmpty(resultList)) {
+                String format = MessageFormat.format("SauceNao：没有相似度达到{0}%的搜索结果", String.valueOf((int) MIN_SIMILARITY));
+                log.info(format);
 //                bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-//                        MessageHolder.instanceText(MessageFormat.format("SauceNao：没有相似度达到{0}%的搜索结果", String.valueOf((int) MIN_SIMILARITY))));
+//                        MessageHolder.instanceText(format));
                 return;
             }
             resultList.sort(Comparator.comparingDouble(SearchItem::getSimilarity).reversed());
             sendResult(bot, resultList, message);
         } catch (Exception e) {
             String s = resolveErrorMessage(e);
+            DbLog.error(BusinessModuleEnum.IMAGE_SEARCH, "SauceNao：{}", s);
             bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
                     MessageHolder.instanceText("SauceNao：" + s));
         }

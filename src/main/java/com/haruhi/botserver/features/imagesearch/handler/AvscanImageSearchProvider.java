@@ -12,6 +12,7 @@ import com.haruhi.botserver.integration.onebot.model.Message;
 import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.integration.onebot.model.SendMsgResp;
 import com.haruhi.botserver.integration.onebot.model.SyncResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -24,6 +25,7 @@ import java.util.List;
  * avscan 识图提供者：按番号展示相似度与预览图
  */
 @Component
+@Slf4j
 public class AvscanImageSearchProvider implements ImageSearchProvider {
 
     private static final String BASE_URL = "https://www.avscan.cc";
@@ -46,8 +48,9 @@ public class AvscanImageSearchProvider implements ImageSearchProvider {
         SearchResponse searchResponse = picImageSearchFactory.avscan().search(SearchInput.byUrl(imageUrl));
         List<SearchItem> results = searchResponse.getRaw();
         if (CollectionUtils.isEmpty(results)) {
-            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
-                    MessageHolder.instanceText("avscan：未搜索到结果"));
+            log.info("avscan：未搜索到结果");
+//            bot.sendMessage(message.getUserId(), message.getGroupId(), message.getMessageType(),
+//                    MessageHolder.instanceText("avscan：未搜索到结果"));
             return;
         }
         List<ForwardMsgItem> forwardMsgs = new ArrayList<>();
