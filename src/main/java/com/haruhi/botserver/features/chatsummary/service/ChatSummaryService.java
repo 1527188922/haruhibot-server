@@ -28,6 +28,7 @@ import com.haruhi.botserver.integration.onebot.model.MessageHolder;
 import com.haruhi.botserver.shared.constant.BusinessModuleEnum;
 import com.haruhi.botserver.shared.util.DateTimeUtil;
 import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.util.IdUtil;
 import com.haruhi.botserver.shared.util.ImageUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -345,7 +346,7 @@ public class ChatSummaryService {
         String html = HtmlToImageUtils.renderTemplate(template, buildTemplateParams(content, groupId, summaryDate));
         File dir = FileUtil.mkdirs(FileUtil.getChatSummaryDir());
         File temp = new File(dir, "chat-summary-" + selfId + "-" + groupId + "-"
-                + summaryDate.format(DateTimeUtil.DATE_KEY_FORMAT) + "-" + UUID.randomUUID().toString().replace("-", "") + ".png");
+                + summaryDate.format(DateTimeUtil.DATE_KEY_FORMAT) + "-" + IdUtil.uuid() + ".png");
         try {
             HtmlToImageUtils.htmlToImage(html, temp.getAbsolutePath(), IMAGE_WIDTH);
             if (!temp.exists() || temp.length() == 0) {

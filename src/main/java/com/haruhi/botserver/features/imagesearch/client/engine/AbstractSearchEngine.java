@@ -1,18 +1,25 @@
 package com.haruhi.botserver.features.imagesearch.client.engine;
 
-import cn.hutool.http.HttpRequest;
-import cn.hutool.http.HttpResponse;
-import cn.hutool.http.HttpUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.haruhi.botserver.features.imagesearch.client.HttpData;
 import com.haruhi.botserver.features.imagesearch.client.PicImageSearchException;
 import com.haruhi.botserver.features.imagesearch.client.PicImageSearchUtil;
+import com.haruhi.botserver.shared.util.FileUtil;
+import com.haruhi.botserver.shared.util.HttpClientUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 
 public abstract class AbstractSearchEngine<T extends AbstractSearchEngine<T>> implements SearchEngine {
@@ -92,51 +99,118 @@ public abstract class AbstractSearchEngine<T extends AbstractSearchEngine<T>> im
     }
 
     protected byte[] download(String url) {
-        try (HttpResponse response = baseRequest(HttpRequest.get(url)).execute()) {
-            if (!response.isOk()) {
-                throw new PicImageSearchException("download failed: " + response.getStatus());
+        HttpRequest request = createRequestBuilder(url).GET().build();
+        try {
+            HttpResponse<byte[]> response = HttpClientUtil.sendByteArray(request);
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new PicImageSearchException("download failed: " + response.statusCode());
             }
-            return response.bodyBytes();
+            return response.body();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new PicImageSearchException("download failed: interrupted", e);
+        } catch (IOException e) {
+            throw new PicImageSearchException("download failed: " + errorMessage(e), e);
         }
     }
+
     protected File downloadFile(String url, File file) {
-        // 下载外部图片不携带引擎自身的 Origin/Referer 等请求头，避免被图床拒绝，仅应用超时设置
-        HttpUtil.downloadFile(url, file, timeoutMillis);
+        // 下载外部图片不携带引擎自身的 Origin/Referer/Cookie 等请求头，避免被图床拒绝，仅设置超时与浏览器 UA
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMillis(timeoutMillis))
+                .header("User-Agent", USER_AGENT)
+                .GET()
+                .build();
+        try {
+            HttpResponse<InputStream> response = HttpClientUtil.sendInputStream(request);
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new PicImageSearchException("download failed: " + response.statusCode());
+            }
+            try (InputStream in = response.body()) {
+                FileUtil.writeToFile(in, file, -1, -1, null);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new PicImageSearchException("download failed: interrupted", e);
+        } catch (IOException e) {
+            throw new PicImageSearchException("download failed: " + errorMessage(e), e);
+        }
         return file;
     }
 
     protected String buildUrl(String url, Map<String, ?> params) {
-        return HttpUtil.urlWithForm(url, PicImageSearchUtil.toObjectMap(params), StandardCharsets.UTF_8, false);
+        return HttpClientUtil.buildUrlWithQuery(url, PicImageSearchUtil.toObjectMap(params));
     }
 
     private HttpData request(String method, String endpoint, Map<String, ?> params, Map<String, ?> form,
                              Map<String, ?> files, String body) {
         String url = buildUrl(endpoint);
         if (params != null && !params.isEmpty()) {
-            url = HttpUtil.urlWithForm(url, PicImageSearchUtil.toObjectMap(params), StandardCharsets.UTF_8, false);
+            url = HttpClientUtil.buildUrlWithQuery(url, PicImageSearchUtil.toObjectMap(params));
         }
-        HttpRequest request = "POST".equalsIgnoreCase(method) ? HttpRequest.post(url) : HttpRequest.get(url);
-        baseRequest(request);
-        if (form != null) {
-            form.forEach(request::form);
+        HttpRequest.Builder builder = createRequestBuilder(url);
+        if ("POST".equalsIgnoreCase(method)) {
+            if (body != null) {
+                builder.header("Content-Type", "application/json;charset=UTF-8")
+                        .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+            } else if (files != null && !files.isEmpty()) {
+                HttpClientUtil.MultipartBody multipartBody = HttpClientUtil.multipartBody(form, files);
+                builder.header("Content-Type", multipartBody.contentType())
+                        .POST(multipartBody.publisher());
+            } else {
+                String formBody = buildFormBody(form);
+                if (StringUtils.isNotEmpty(formBody)) {
+                    builder.header("Content-Type", "application/x-www-form-urlencoded;charset=UTF-8")
+                            .POST(HttpRequest.BodyPublishers.ofString(formBody, StandardCharsets.UTF_8));
+                } else {
+                    builder.POST(HttpRequest.BodyPublishers.noBody());
+                }
+            }
+        } else {
+            builder.GET();
         }
-        if (files != null) {
-            files.forEach(request::form);
-        }
-        if (body != null) {
-            request.body(body, "application/json;charset=UTF-8");
-        }
-        try (HttpResponse response = request.execute()) {
-            return new HttpData(response.body(), response.getStatus(), url);
+        try {
+            HttpResponse<InputStream> response = HttpClientUtil.sendInputStream(builder.build());
+            try (InputStream in = HttpClientUtil.decodeBody(response.body(),
+                    response.headers().firstValue("Content-Encoding").orElse(""))) {
+                return new HttpData(new String(in.readAllBytes(), StandardCharsets.UTF_8),
+                        response.statusCode(), url);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new PicImageSearchException("request failed: interrupted", e);
+        } catch (IOException e) {
+            throw new PicImageSearchException("request failed: " + errorMessage(e), e);
         }
     }
 
-    private HttpRequest baseRequest(HttpRequest request) {
-        request.timeout(timeoutMillis).headerMap(headers, true);
-        if (StringUtils.isNotBlank(cookies)) {
-            request.cookie(cookies);
+    private HttpRequest.Builder createRequestBuilder(String url) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMillis(timeoutMillis));
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null) {
+                builder.header(entry.getKey(), entry.getValue());
+            }
         }
-        return request;
+        if (StringUtils.isNotBlank(cookies)) {
+            builder.header("cookie", cookies);
+        }
+        return builder;
+    }
+
+    private String buildFormBody(Map<String, ?> form) {
+        if (form == null || form.isEmpty()) {
+            return "";
+        }
+        return form.entrySet().stream()
+                .filter(entry -> entry.getKey() != null && entry.getValue() != null)
+                .map(entry -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8)
+                        + "=" + URLEncoder.encode(String.valueOf(entry.getValue()), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+    }
+
+    private String errorMessage(IOException e) {
+        return StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName());
     }
 
     protected String buildUrl(String endpoint) {

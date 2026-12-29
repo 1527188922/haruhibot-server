@@ -1,14 +1,19 @@
 package com.haruhi.botserver.shared.util;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
+import java.io.UncheckedIOException;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
@@ -88,13 +93,19 @@ public final class HttpClientUtil {
      */
     public static InputStream sendDecodedInputStream(HttpRequest request) throws IOException, InterruptedException {
         HttpResponse<InputStream> response = sendInputStream(request);
-        InputStream body = response.body();
-        String contentEncoding = response.headers().firstValue("Content-Encoding").orElse("").trim();
+        return decodeBody(response.body(), response.headers().firstValue("Content-Encoding").orElse(""));
+    }
+
+    /**
+     * 根据 Content-Encoding 包装响应体输入流，支持 gzip / deflate，其他情况原样返回
+     */
+    public static InputStream decodeBody(InputStream body, String contentEncoding) throws IOException {
+        String encoding = contentEncoding == null ? "" : contentEncoding.trim();
         try {
-            if ("gzip".equalsIgnoreCase(contentEncoding)) {
+            if ("gzip".equalsIgnoreCase(encoding)) {
                 return new GZIPInputStream(body);
             }
-            if ("deflate".equalsIgnoreCase(contentEncoding)) {
+            if ("deflate".equalsIgnoreCase(encoding)) {
                 return inflate(body);
             }
             return body;
@@ -158,5 +169,73 @@ public final class HttpClientUtil {
 
     private static String encode(Object value) {
         return URLEncoder.encode(String.valueOf(value), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * multipart/form-data 请求体
+     */
+    public record MultipartBody(String contentType, HttpRequest.BodyPublisher publisher) {
+    }
+
+    private static final byte[] CRLF = "\r\n".getBytes(StandardCharsets.UTF_8);
+
+    /**
+     * 构造 multipart/form-data 请求体，支持普通表单字段与文件字段同时提交
+     *
+     * @param form  普通表单字段，可为 null
+     * @param files 文件字段（值为 File），可为 null
+     */
+    public static MultipartBody multipartBody(Map<String, ?> form, Map<String, ?> files) {
+        String boundary = "----HaruhiBotBoundary" + IdUtil.uuid();
+        List<byte[]> parts = new ArrayList<>();
+        if (form != null) {
+            for (Map.Entry<String, ?> entry : form.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) {
+                    continue;
+                }
+                parts.add(partHeader(boundary, entry.getKey(), null));
+                parts.add(String.valueOf(entry.getValue()).getBytes(StandardCharsets.UTF_8));
+                parts.add(CRLF);
+            }
+        }
+        if (files != null) {
+            for (Map.Entry<String, ?> entry : files.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) {
+                    continue;
+                }
+                Object value = entry.getValue();
+                if (value instanceof File file) {
+                    parts.add(partHeader(boundary, entry.getKey(), file.getName()));
+                    try {
+                        parts.add(Files.readAllBytes(file.toPath()));
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                } else {
+                    parts.add(partHeader(boundary, entry.getKey(), null));
+                    parts.add(String.valueOf(value).getBytes(StandardCharsets.UTF_8));
+                }
+                parts.add(CRLF);
+            }
+        }
+        parts.add(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return new MultipartBody("multipart/form-data; boundary=" + boundary,
+                HttpRequest.BodyPublishers.ofByteArrays(parts));
+    }
+
+    private static byte[] partHeader(String boundary, String name, String filename) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("--").append(boundary).append("\r\n");
+        sb.append("Content-Disposition: form-data; name=\"").append(escapeHeaderParam(name)).append("\"");
+        if (filename != null) {
+            sb.append("; filename=\"").append(escapeHeaderParam(filename)).append("\"");
+            sb.append("\r\nContent-Type: application/octet-stream");
+        }
+        sb.append("\r\n\r\n");
+        return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String escapeHeaderParam(String value) {
+        return value.replace("\"", "\\\"").replace("\r", "").replace("\n", "");
     }
 }
