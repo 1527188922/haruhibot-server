@@ -35,9 +35,9 @@
 
 	<!-- 业务数据库日志：只有 DbLog 打出的 DB_LOG Marker 日志才会入库 -->
 	<appender name="databaseAppender" class="com.haruhi.botserver.infrastructure.logging.DatabaseLogAppender">
-		<queueSize>5000</queueSize>
-		<maxMessageLength>4000</maxMessageLength>
-		<maxThrowableLength>8000</maxThrowableLength>
+		<queueSize>1000</queueSize>
+		<maxMessageLength>-1</maxMessageLength>
+		<maxThrowableLength>-1</maxThrowableLength>
 		<discardInfoWhenQueueFull>true</discardInfoWhenQueueFull>
 	</appender>
 

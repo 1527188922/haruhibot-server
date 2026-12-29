@@ -802,7 +802,7 @@ public class BilibiliService {
             } else if (!resp.isSuccess()) {
                 DbLog.error(BusinessModuleEnum.BILIBILI,"b站接口响应异常 url:{} status:{} headers:{} body:{}", s, status, maskHeaders(headers), body);
             } else {
-                DbLog.info(BusinessModuleEnum.BILIBILI,"b站接口响应 url:{} status:{} headers:{} body:{}", s, status, maskHeaders(headers), body);
+                DbLog.debug(BusinessModuleEnum.BILIBILI,"b站接口响应 url:{} status:{} headers:{} body:{}", s, status, maskHeaders(headers), body);
             }
             return resp;
         } catch (Exception e) {
