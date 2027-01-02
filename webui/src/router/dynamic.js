@@ -392,13 +392,6 @@ const release = [{
             component: 'views/system/database-manage/index',
             children: []
     }, {
-        label: '系统日志',
-        path: '/logs',
-        icon: 'el-icon-document',
-        iconBgColor: randomColor(),
-        component: 'views/system/log-list/index',
-        children: []
-    }, {
         label: '连接记录',
         path: '/bot-online-record',
         icon: 'el-icon-connection',
@@ -407,6 +400,13 @@ const release = [{
         meta: {
             keepAlive: true
         },
+        children: []
+    }, {
+        label: '系统日志',
+        path: '/logs',
+        icon: 'el-icon-document',
+        iconBgColor: randomColor(),
+        component: 'views/system/log-list/index',
         children: []
     }, {
         label: '日志监控',

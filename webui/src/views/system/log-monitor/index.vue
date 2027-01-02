@@ -16,7 +16,8 @@ export default {
   data() {
     return {
       sseClient: null,
-      logs: []
+      logs: [],
+      initLine: 300
     }
   },
   mounted() {
@@ -40,7 +41,7 @@ export default {
   methods:{
     initSSEClient(){
       this.closeSSEClient()
-      this.sseClient = createLogSSEClient(50,this.handleLineLog)
+      this.sseClient = createLogSSEClient(this.initLine, this.handleLineLog)
       this.sseClient.connect()
     },
     closeSSEClient(){
