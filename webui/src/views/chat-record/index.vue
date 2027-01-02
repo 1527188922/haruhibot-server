@@ -141,8 +141,16 @@
           </template>
         </el-table-column>
       </el-table>
-      <div class="pagination-box">
-        <el-pagination v-bind="responsivePagination(pagination)" @size-change="sizeChange" @current-change="currentChange" />
+      <div class="pagination-box chat-record-pager">
+        <el-button size="mini" icon="el-icon-arrow-left" :disabled="tableLoading || pagination.currentPage <= 1"
+                   @click="prevPage">上一页</el-button>
+        <span class="chat-record-pager__page">第 {{ pagination.currentPage }} 页</span>
+        <el-button size="mini" :disabled="tableLoading || !pagination.hasNextPage"
+                   @click="nextPage">下一页<i class="el-icon-arrow-right el-icon--right"></i></el-button>
+        <el-select v-model="pagination.pageSize" size="mini" class="chat-record-pager__size" @change="sizeChange">
+          <el-option v-for="size in pagination.pageSizes" :key="size" :label="`${size} 条/页`" :value="size"/>
+        </el-select>
+        <span v-if="pagination.total != null" class="chat-record-pager__total">共 {{ pagination.total }} 条</span>
       </div>
     </basic-container>
     <raw-message-dialog ref="rawMessageDialog"></raw-message-dialog>
@@ -258,13 +266,14 @@ export default {
         group:'群聊'
       },
       tableData:[],
+      // 预留：是否统计总数，开启后后端返回 total
+      needCount:false,
       pagination:{
         currentPage: 1,
         pageSizes: [5, 10, 30, 50, 100, 500],
         pageSize: 5,
-        layout: 'total, sizes, prev, pager, next, jumper',
-        background: true,
-        total: 0
+        total: null,
+        hasNextPage: false
       },
       hisKey:'search-chat-his'
     }
@@ -364,24 +373,50 @@ export default {
     },
     sizeChange(v){
       this.pagination.pageSize = v
+      this.pagination.currentPage = 1
       this.selectTableData()
     },
-    currentChange(v){
-      this.pagination.currentPage = v
+    prevPage(){
+      if (this.tableLoading || this.pagination.currentPage <= 1) {
+        return
+      }
+      this.pagination.currentPage--
       this.selectTableData()
+    },
+    nextPage(){
+      if (this.tableLoading || !this.pagination.hasNextPage) {
+        return
+      }
+      this.pagination.currentPage++
+      this.selectTableData()
+    },
+    resolveHasNextPage(data){
+      if (this.needCount && data.total != null) {
+        return this.pagination.currentPage * this.pagination.pageSize < data.total
+      }
+      return this.tableData.length >= this.pagination.pageSize
     },
     selectTableData(){
       this.tableLoading = true
-      searchApiV2({
+      return searchApiV2({
         ...this.queryFormObj,
         currentPage:this.pagination.currentPage,
-        pageSize:this.pagination.pageSize
+        pageSize:this.pagination.pageSize,
+        needCount:this.needCount
       }).then(({data:{code,message,data}})=>{
         if(code !== 200){
           return this.$message.error(message)
         }
         this.tableData = data.list || []
-        this.pagination.total = data.total
+        if (this.needCount) {
+          this.pagination.total = data.total
+        }
+        // 上一页刚好满页时下一页可能为空，自动退回上一页
+        if (!this.tableData.length && this.pagination.currentPage > 1) {
+          this.pagination.currentPage--
+          return this.selectTableData()
+        }
+        this.pagination.hasNextPage = this.resolveHasNextPage(data)
       }).finally(()=>{
         this.tableLoading = false
       })
@@ -402,6 +437,26 @@ export default {
     &__days-ago{
       font-size: 12px;
       color: #909399;
+    }
+  }
+  .chat-record-pager{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    &__page,
+    &__total{
+      font-size: 13px;
+      color: #606266;
+      white-space: nowrap;
+    }
+    &__total{
+      color: #909399;
+    }
+    &__size{
+      width: 100px;
     }
   }
 }

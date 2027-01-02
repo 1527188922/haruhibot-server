@@ -27,4 +27,7 @@ public class ChatRecordQueryReq extends PageReq {
     private String startTime;
     private String endTime;
     private String sort = "desc";
+
+    // 是否统计总数，默认不统计
+    private Boolean needCount = false;
 }
